@@ -27,7 +27,7 @@ cat > "$app/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Dustpaw</string>
   <key>CFBundleIconFile</key><string>Dustpaw</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.1</string>
+  <key>CFBundleShortVersionString</key><string>1.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string></array>

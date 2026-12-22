@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 · 2026-12-23 · a familiar layout
+
+- **A sidebar on the left**: Overview, then a Checkup group with Clean, Optimize and History, each on its own page. **Run a checkup** (⌘R) scans your caches, then your system, and the cat tells you what it found. The look is lighter, with new icons everywhere (#4)
+
 ## 1.0.1 · 2026-12-22 · honest cleanups
 
 - **An incomplete cleanup no longer looks finished**: very large caches now get enough time to be deleted, and if something is left, the app says what and why (#2)
