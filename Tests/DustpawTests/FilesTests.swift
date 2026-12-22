@@ -122,3 +122,35 @@ private final class Home {
     #expect(ids("ete") == "c" && ids(" movies ") == "a" && ids("zzz").isEmpty)
     #expect(ids("", "Hidden") == "b" && ids("mov", "Visible") == "a")
 }
+
+@Test func datesFitInAColumn() throws {
+    let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 9)))
+    #expect(shortDay(now, now: now) == "Today")
+    #expect(shortDay(now - 86400, now: now) == "Yesterday")
+    #expect(shortDay(now - 40 * 86400, now: now) == "Jan 20")
+    #expect(shortDay(now - 400 * 86400, now: now) == "Jan 25, 2025")
+}
+
+@MainActor @Test func aDeletedFileLeavesTheLists() throws {
+    let home = try Home()
+    let first = try home.add("a.mov"), files = FilesModel(home: home.url)
+    try home.add("b/a copy.mov")
+    files.scan = HomeScan.read(home.url); files.copies = HomeScan.copies(in: files.scan!.items)
+    #expect(files.scan!.large.count == 2 && files.copies!.count == 1)
+    try FileManager.default.removeItem(at: first)
+    files.forgetMissing()
+    #expect(home.names(files.scan!.large) == ["b/a copy.mov"] && files.copies!.isEmpty)
+    #expect(files.folder(of: files.scan!.large[0].path) == "b" && files.folder(of: first.path) == "Home folder")
+}
+
+@MainActor @Test func theModelReadsOnceForThreePages() async throws {
+    let home = try Home()
+    try home.add("a.mov"); try home.add("b.mov")
+    let files = FilesModel(home: home.url)
+    files.open(.large); files.open(.duplicates)
+    while files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
+    let date = files.scan!.date
+    #expect(files.copies!.count == 1)
+    files.open(.old); try await Task.sleep(for: .milliseconds(100))
+    #expect(files.scan!.date == date, "fresh enough")
+}

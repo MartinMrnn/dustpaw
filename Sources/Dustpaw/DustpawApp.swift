@@ -4,11 +4,13 @@ import SwiftUI
 struct DustpawApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = Model()
+    @State private var files = FilesModel()
 
     var body: some Scene {
         Window("Dustpaw", id: "main") {
             RootView()
                 .environment(model)
+                .environment(files)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { delegate.model = model; model.start() }
@@ -48,8 +50,8 @@ struct RootView: View {
                 GeometryReader { geo in HStack(spacing: 0) {
                     SidebarView().frame(width: 208)
                     VStack(spacing: 0) {
-                        let isList = model.page == .history, height = min(190, max(142, geo.size.height * 0.21))
-                        // Out of sight on History, not gone: the cat would load again on the way back.
+                        let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
+                        // Out of sight on the lists, not gone: the cat would load again on the way back.
                         HeroView(height: height, isNarrow: geo.size.width < 1010)
                             .frame(height: isList ? 0 : height, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
                         ZStack { content }
@@ -82,6 +84,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
+        case .apps, .large, .old, .duplicates: FilesView(page: model.page).transition(.opacity)
         case .history: HistoryView().transition(.opacity)
         case .clean, .optimize:
             if let run = model.current {
