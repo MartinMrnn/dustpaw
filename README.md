@@ -44,7 +44,7 @@ Past scans and cleanups stay in the history. Click one to read its report again.
 | | |
 | --- | --- |
 | ![Worried: your disk is almost full](docs/cat-worried.png) | ![Three dots while it works](docs/cat-busy.png) |
-| ![Waiting for your decision](docs/cat-asking.png) | ![Asleep while monitoring is paused](docs/cat-asleep.png) |
+| ![Happy after a cleanup](docs/cat-happy.png) | ![Asleep while monitoring is paused](docs/cat-asleep.png) |
 
 ## Install
 
