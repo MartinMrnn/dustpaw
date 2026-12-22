@@ -5,12 +5,14 @@ struct DustpawApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = Model()
     @State private var files = FilesModel()
+    @State private var ai = AIModel()
 
     var body: some Scene {
         Window("Dustpaw", id: "main") {
             RootView()
                 .environment(model)
                 .environment(files)
+                .environment(ai)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { delegate.model = model; model.start() }
@@ -85,6 +87,8 @@ struct RootView: View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
         case .apps, .large, .old, .duplicates: FilesView(page: model.page).transition(.opacity)
+        case .conversations: ConversationsView().transition(.opacity)
+        case .repos: ReposView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)
         case .clean, .optimize:
             if let run = model.current {

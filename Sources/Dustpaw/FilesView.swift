@@ -76,14 +76,18 @@ struct FilesView: View {
         files.scan == nil ? ("\(files.seen.formatted(.number.locale(english))) files read", "This takes a few seconds. Nothing is changed.") : nil
     }
 
+    private var notice: Listing.Notice? { files.scan.flatMap { .init(refused: $0.refused, home: files.home) } }
+}
+
+extension Listing.Notice {
     /// Never call a page empty without saying what was left out.
-    private var notice: Listing.Notice? {
-        guard let refused = files.scan?.refused, !refused.isEmpty else { return nil }
+    init?(refused: [HomeScan.Refusal], home: URL) {
+        guard !refused.isEmpty else { return nil }
         let names = refused.map { URL(fileURLWithPath: $0.path).deletingPathExtension().lastPathComponent }
         let text = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
-        guard refused.contains(where: \.isProtected) else { return .init(text: "Not included, you don’t have access: \(text).") }
-        let pane = refused.allSatisfy { files.asked.contains($0.path) } ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
-        return .init(text: "Not included, macOS blocked access: \(text).", link: "Open Settings", url: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"))
+        guard refused.contains(where: \.isProtected) else { self.init(text: "Not included, you don’t have access: \(text)."); return }
+        let pane = refused.allSatisfy { FilesModel.asked(in: home).contains($0.path) } ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
+        self.init(text: "Not included, macOS blocked access: \(text).", link: "Open Settings", url: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"))
     }
 }
 
@@ -125,12 +129,12 @@ private struct HiddenNote: View {
 
 // MARK: words
 
-private let english = Locale(identifier: "en_US")
+let english = Locale(identifier: "en_US")
 private let unknown = "macOS doesn’t know"
 private func name(_ path: String) -> String { (path as NSString).lastPathComponent }
-private func total(_ sizes: [Int]) -> String { bytes(Double(sizes.reduce(0, +))) }
-private func count(_ n: Int, _ thing: String) -> String { "\(n.formatted(.number.locale(english))) \(thing)\(n == 1 ? "" : "s")" }
-private func date(_ date: Date) -> String { date.formatted(.dateTime.day().month().year().locale(english)) }
+func total(_ sizes: [Int]) -> String { bytes(Double(sizes.reduce(0, +))) }
+func count(_ n: Int, _ thing: String) -> String { "\(n.formatted(.number.locale(english))) \(thing)\(n == 1 ? "" : "s")" }
+func date(_ date: Date) -> String { date.formatted(.dateTime.day().month().year().locale(english)) }
 /// Short enough for a column; the year only when it is another one.
 func shortDay(_ day: Date, now: Date = .now) -> String {
     let calendar = Calendar.current
@@ -142,12 +146,11 @@ private func values(_ path: String, _ keys: Set<URLResourceKey>) -> URLResourceV
 private func kind(_ path: String) -> String { values(path, [.localizedTypeDescriptionKey])?.localizedTypeDescription ?? "Unknown" }
 private func added(_ path: String) -> String { values(path, [.addedToDirectoryDateKey])?.addedToDirectoryDate.map(date) ?? "Unknown" }
 
-extension FilesModel {
-    /// "Documents › School", starting from the home folder.
-    func folder(of path: String) -> String {
-        let folder = (path as NSString).deletingLastPathComponent
-        guard folder.hasPrefix(home.path) else { return folder.split(separator: "/").joined(separator: " › ") }
-        let inside = folder.dropFirst(home.path.count).split(separator: "/").joined(separator: " › ")
-        return inside.isEmpty ? "Home folder" : inside
-    }
+/// "Documents › School", starting from the home folder.
+func place(of path: String, in home: URL) -> String {
+    let folder = (path as NSString).deletingLastPathComponent
+    guard folder.hasPrefix(home.path) else { return folder.split(separator: "/").joined(separator: " › ") }
+    let inside = folder.dropFirst(home.path.count).split(separator: "/").joined(separator: " › ")
+    return inside.isEmpty ? "Home folder" : inside
 }
+extension FilesModel { func folder(of path: String) -> String { place(of: path, in: home) } }

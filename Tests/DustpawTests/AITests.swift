@@ -193,3 +193,27 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     try home.git("status", in: "trap")
     #expect(FileManager.default.fileExists(atPath: trace))
 }
+
+@MainActor @Test func theRepoPageReadsTheConversationsFirst() async throws {
+    let home = try Home()
+    try home.repo("Developer/shop-app")
+    try home.write(".claude/projects/-a/a.jsonl", #"{"type":"custom-title","customTitle":"One","cwd":"\#(home.url.path)/Developer/shop-app"}"#)
+    let model = AIModel(home: home.url)
+    model.open(.conversations)
+    model.open(.repos)
+    for _ in 0..<100 where model.sizes.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+    let repo = try #require(model.repos?.first)
+    #expect(model.conversations?.count == 1 && repo.talks == [.claude: 1] && model.sizes[repo.id] ?? 0 > 0)
+}
+
+@Test func theDetailSaysOnlyWhatIsKnown() {
+    let home = URL(fileURLWithPath: "/Users/ada")
+    let talk = Conversation(tool: .cursor, key: "", title: "", folder: nil, started: nil, used: nil, bytes: 2_400_000, file: home)
+    #expect(talk.subtitle(home: home) == "Cursor" && talk.facts(nil, home: home).map(\.value) == ["None", "Cursor", "Unknown", "Unknown", "…", bytes(2_400_000)])
+    #expect(!talk.facts(Exchange(), home: home).map(\.name).contains("Messages"), "a format that is not understood shows no number")
+    #expect(Conversation.excerpt(String(repeating: "word ", count: 100)).count == 300)
+    let repo = Repo(folder: home.appending(path: "Developer/shop-app"), original: "shop", branch: "main")
+    #expect(repo.subtitle(home: home) == "main · Developer")
+    #expect(repo.facts(size: nil, pending: .known(changes: 0, toPush: 1), home: home).map(\.value) == ["main", "None", "…", "shop", "Developer", "None", "1 commit"])
+    #expect(repo.facts(size: 1, pending: .unknown, home: home).suffix(2).map(\.value) == ["Unknown", "Unknown"])
+}

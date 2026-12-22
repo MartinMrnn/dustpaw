@@ -118,6 +118,8 @@ struct BrowseView<Details: View>: View {
         // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
         .padding(.leading, 14).padding([.top, .trailing, .bottom], 20)
         .onAppear { isListFocused = true }
+        // Without its last line, a filter goes away: it must not keep the page empty.
+        .onChange(of: listing.filters) { _, filters in if let filter, !filters.contains(filter) { self.filter = nil } }
         .onChange(of: listing.progress == nil) { _, isDone in
             // The list was not there to take the focus before.
             if isDone { isListFocused = true; AccessibilityNotification.Announcement(listing.summary).post() }
@@ -125,13 +127,14 @@ struct BrowseView<Details: View>: View {
     }
 
     private var tools: some View {
-        HStack(spacing: 4) {
+        // Tight on purpose: five filters fit on one line in the smallest window.
+        HStack(spacing: 2) {
             HStack(spacing: 6) {
                 IconView(.search).foregroundStyle(Theme.secondary)
                 TextField("Search", text: $search).textFieldStyle(.plain).font(Theme.body)
             }
             .padding(.horizontal, 10).frame(minWidth: 90, maxWidth: 160, minHeight: 30, maxHeight: 30)
-            .background(Theme.backdrop, in: .rect(cornerRadius: 8)).padding(.trailing, 4)
+            .background(Theme.backdrop, in: .rect(cornerRadius: 8)).padding(.trailing, 6)
             if !listing.filters.isEmpty {
                 pill("All", value: nil)
                 ForEach(listing.filters, id: \.self) { pill($0, value: $0) }
@@ -142,7 +145,7 @@ struct BrowseView<Details: View>: View {
     }
     private func pill(_ title: String, value: String?) -> some View {
         Button { filter = value } label: {
-            Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 10).frame(height: 28)
+            Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 8).frame(height: 28)
                 .foregroundStyle(filter == value ? Mood.Level.busy.ink : Theme.secondary)
                 .background(filter == value ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
         }
