@@ -11,6 +11,8 @@ struct FileItem: Identifiable, Equatable, Sendable {
     /// What it holds: identical files share it, whatever they take on the disk.
     let length: Int
     var changed: Date
+    /// Old files only: the last time it was changed, added to its folder or opened.
+    var untouched: Date?
     let inode: UInt64
     let isPackage: Bool
     let isHidden: Bool
@@ -39,11 +41,16 @@ struct HomeScan: Sendable {
     struct Refusal: Hashable, Sendable { let path: String; let isProtected: Bool }
     static let floor = 1_000_000
 
-    /// `progress` gets the number of files seen so far.
-    static func read(_ home: URL, now: Date = .now, progress: (Int) -> Void = { _ in }) -> HomeScan {
-        // Listing or reading a file that stayed in iCloud would download it.
+    /// Listing or reading a file that stayed in iCloud would download it. For this thread; returns what to put back.
+    private static func stopDownloads() -> Int32 {
         let policy = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
         setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        return policy
+    }
+
+    /// `progress` gets the number of files seen so far.
+    static func read(_ home: URL, now: Date = .now, progress: (Int) -> Void = { _ in }) -> HomeScan {
+        let policy = stopDownloads()
         defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
 
         var scan = HomeScan(), seen = 0
@@ -54,11 +61,14 @@ struct HomeScan: Sendable {
         // fts brings the size and dates along: much faster than FileManager on a whole home folder.
         var roots: [UnsafeMutablePointer<CChar>?] = [strdup(root), nil]
         defer { free(roots[0]) }
-        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return scan }
+        // COMFOLLOW: the home folder itself may be a link to another disk.
+        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_COMFOLLOW | FTS_NOCHDIR | FTS_XDEV, nil) else { return scan }
         defer { fts_close(tree) }
         while let entry = fts_read(tree) {
             let level = entry.pointee.fts_level
             switch Int32(entry.pointee.fts_info) {
+            // A folder that stayed in iCloud takes nothing here: it is not a refusal.
+            case FTS_DNR where entry.pointee.fts_errno == EDEADLK: continue
             case FTS_DNR:
                 let path = String(cString: entry.pointee.fts_path)
                 scan.refused.append(Refusal(path: package?.item.path ?? path, isProtected: entry.pointee.fts_errno == EPERM))
@@ -100,15 +110,19 @@ struct HomeScan: Sendable {
         scan.old = scan.items.filter { $0.changed < limit }.compactMap { item in
             let added = (try? URL(fileURLWithPath: item.path).resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
             var item = item
-            item.changed = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
-            return item.changed < limit ? item : nil
-        }.sorted { $0.changed < $1.changed }
+            let last = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
+            item.untouched = last
+            return last < limit ? item : nil
+        }.sorted { $0.untouched! < $1.untouched! }
         scan.refused = Array(Set(scan.refused)).sorted { $0.path < $1.path }
         return scan
     }
 
     /// The files with the very same content, biggest first. `comparing` gets how many share their size with another.
     static func copies(in items: [FileItem], comparing: (Int) -> Void = { _ in }) -> [[FileItem]] {
+        // A file may have left for iCloud since the scan.
+        let policy = stopDownloads()
+        defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
         func groups<Key: Hashable>(_ files: [FileItem], by key: (FileItem) -> Key?) -> [[FileItem]] {
             Dictionary(grouping: files, by: key).filter { $0.key != nil && $0.value.count > 1 }.map(\.value)
         }
@@ -166,10 +180,10 @@ struct HomeScan: Sendable {
         return MDItemCopyAttribute(known, kMDItemLastUsedDate) as? Date
     }
 
-    /// Opening a program or a script could run it in the Terminal.
+    /// Opening a program, a script or a Terminal profile could run commands.
     static func canOpen(_ path: String) -> Bool {
         guard let type = (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentTypeKey]))?.contentType else { return true }
-        return !type.conforms(to: .unixExecutable) && !type.conforms(to: .script)
+        return !type.conforms(to: .unixExecutable) && !type.conforms(to: .script) && type.identifier != "com.apple.terminal.settings"
     }
 }
 

@@ -110,6 +110,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads. The page names what it could not read.
 - A file is old when it was changed, created and added to its folder more than 6 months ago. When macOS knows that it was opened since, it is not old.
+- Only files over 1 MB are listed.
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded, and nothing is saved. See `Files.swift`.
 

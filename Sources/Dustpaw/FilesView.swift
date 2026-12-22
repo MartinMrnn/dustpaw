@@ -19,8 +19,9 @@ struct FilesView: View {
             }
         }
         .id(page)
-        .onAppear { files.open(page) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.forgetMissing() }
+        // Not onAppear: from one Files page to another, this view stays.
+        .onChange(of: page, initial: true) { files.open(page) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack(to: page) }
     }
 
     // MARK: the four lists
@@ -67,7 +68,8 @@ struct FilesView: View {
         }
     }
     private func entry(_ item: FileItem) -> Entry {
-        Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(item.changed), order: item.changed.timeIntervalSince1970,
+        let day = item.untouched ?? item.changed
+        return Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(day), order: day.timeIntervalSince1970,
               size: Double(item.size), filters: [item.isHidden ? "Hidden" : "Visible"])
     }
     private var reading: (title: String, text: String)? {
@@ -80,8 +82,7 @@ struct FilesView: View {
         let names = refused.map { URL(fileURLWithPath: $0.path).deletingPathExtension().lastPathComponent }
         let text = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
         guard refused.contains(where: \.isProtected) else { return .init(text: "Not included, you don’t have access: \(text).") }
-        let asked = ["Desktop", "Documents", "Downloads"].map { files.home.appending(path: $0).path }
-        let pane = refused.allSatisfy { asked.contains($0.path) } ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
+        let pane = refused.allSatisfy { files.asked.contains($0.path) } ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
         return .init(text: "Not included, macOS blocked access: \(text).", link: "Open Settings", url: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"))
     }
 }

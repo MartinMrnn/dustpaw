@@ -55,7 +55,8 @@ private final class Home {
     let later = Calendar.current.date(byAdding: .month, value: 7, to: .now)!
     let scan = HomeScan.read(home.url, now: later)
     #expect(home.names(scan.old) == ["unzipped.pdf"])
-    #expect(abs(scan.old[0].changed.timeIntervalSinceNow) < 60, "and that is the date to show")
+    #expect(abs(scan.old[0].untouched!.timeIntervalSinceNow) < 60, "and that is the date to show")
+    #expect(abs(scan.old[0].changed.timeIntervalSince(long)) < 60, "but it was not changed then")
 }
 
 @Test func aRefusedFolderIsNamedAndTheRestIsListed() throws {
@@ -95,7 +96,7 @@ private final class Home {
     let program = try home.add("tool", 10)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
     #expect(!HomeScan.canOpen(program.path))
-    #expect(try !HomeScan.canOpen(home.add("run.command", 10).path) && !HomeScan.canOpen(home.add("run.sh", 10).path))
+    #expect(try !HomeScan.canOpen(home.add("run.command", 10).path) && !HomeScan.canOpen(home.add("run.sh", 10).path) && !HomeScan.canOpen(home.add("run.terminal", 10).path))
     #expect(try HomeScan.canOpen(home.add("lease.pdf", 10).path))
 }
 
@@ -153,4 +154,25 @@ private final class Home {
     #expect(files.copies!.count == 1)
     files.open(.old); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
+}
+
+@MainActor @Test func anAllowedFolderIsReadOnTheWayBack() async throws {
+    let home = try Home(), folder = home.url.appending(path: "Documents").path
+    try home.add("Documents/a.mov")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder)
+    let files = FilesModel(home: home.url)
+    files.scan = HomeScan.read(home.url)
+    files.comeBack(to: .large); #expect(files.scan!.large.isEmpty && files.scan!.refused.count == 1)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+    files.comeBack(to: .large)
+    for _ in 0..<500 where files.scan!.large.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(files.scan!.large.count == 1 && files.scan!.refused.isEmpty)
+}
+
+@Test func aHomeFolderBehindALinkIsRead() throws {
+    let home = try Home(), place = try Home()
+    try home.add("a.mov")
+    let link = place.url.appending(path: "me")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home.url)
+    #expect(HomeScan.read(link).items.map(\.path) == [link.path + "/a.mov"])
 }

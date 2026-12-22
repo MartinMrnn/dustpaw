@@ -119,7 +119,8 @@ struct BrowseView<Details: View>: View {
         .padding(.leading, 14).padding([.top, .trailing, .bottom], 20)
         .onAppear { isListFocused = true }
         .onChange(of: listing.progress == nil) { _, isDone in
-            if isDone { AccessibilityNotification.Announcement(listing.summary).post() }
+            // The list was not there to take the focus before.
+            if isDone { isListFocused = true; AccessibilityNotification.Announcement(listing.summary).post() }
         }
     }
 
