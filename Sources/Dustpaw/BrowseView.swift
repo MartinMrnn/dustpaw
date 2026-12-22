@@ -1,0 +1,310 @@
+import SwiftUI
+
+/// One line of a list, whatever it stands for.
+struct Entry: Identifiable, Equatable {
+    let id: String
+    let name: String
+    /// Under the name.
+    var detail = ""
+    /// The middle column, and what sorts it.
+    var value = "–"
+    var order = -Double.infinity
+    /// Nil as long as it is not known.
+    var size: Double?
+    /// The filters it answers to.
+    var filters: Set<String> = []
+    /// The app whose icon it wears.
+    var app: String?
+}
+
+/// A page made of a list and the details of one line. It knows nothing about files.
+struct Listing {
+    enum Column { case name, value, size }
+    struct Notice { let text: String; var link: String?; var url: URL? }
+    struct Empty { let icon: Icon; let title: String; let text: String }
+
+    let title: String
+    let summary: String
+    /// Name of the middle column.
+    let value: String
+    var sort = Column.size
+    var isAscending = false
+    var filters: [String] = []
+    var notice: Notice?
+    let empty: Empty
+    /// While there is nothing to show yet: what is going on.
+    var progress: (title: String, text: String)?
+    var entries: [Entry] = []
+
+    /// What is left of the entries, in order. Without a value or a size, last.
+    func shown(search: String, filter: String?, by column: Column, ascending: Bool) -> [Entry] {
+        let words = search.trimmingCharacters(in: .whitespaces)
+        let kept = entries.filter { entry in
+            (filter.map(entry.filters.contains) ?? true) && (words.isEmpty || entry.name.localizedStandardContains(words) || entry.detail.localizedStandardContains(words))
+        }
+        func isBefore(_ a: Entry, _ b: Entry) -> Bool {
+            switch column {
+            case .name: let order = a.name.localizedStandardCompare(b.name); return ascending ? order == .orderedAscending : order == .orderedDescending
+            case .value, .size:
+                let x = column == .value ? a.order : a.size ?? -.infinity, y = column == .value ? b.order : b.size ?? -.infinity
+                if x == -.infinity || y == -.infinity { return x > y }
+                return ascending ? x < y : x > y
+            }
+        }
+        return kept.sorted(by: isBefore)
+    }
+}
+
+/// `details` goes on the right: facts, then whatever the page has to add, then the buttons.
+struct BrowseView<Details: View>: View {
+    let listing: Listing
+    @ViewBuilder let details: (Entry) -> Details
+
+    @State private var search = ""
+    @State private var filter: String?
+    @State private var column: Listing.Column
+    @State private var isAscending: Bool
+    @State private var selection: Entry.ID?
+    @FocusState private var isListFocused: Bool
+    /// The chosen line gets an outline as soon as the arrows are used.
+    @State private var usesKeys = false
+
+    init(_ listing: Listing, @ViewBuilder details: @escaping (Entry) -> Details) {
+        self.listing = listing
+        self.details = details
+        _column = State(initialValue: listing.sort)
+        _isAscending = State(initialValue: listing.isAscending)
+    }
+
+    private var isEmpty: Bool { listing.progress != nil || listing.entries.isEmpty }
+
+    var body: some View {
+        let shown = listing.shown(search: search, filter: filter, by: column, ascending: isAscending)
+        let selected = shown.first { $0.id == selection } ?? shown.first
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(listing.title).font(.system(size: 22, weight: .semibold)).padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
+                Text(listing.summary).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.top, 2)
+                if !isEmpty { tools.padding(.top, 14) }
+                if let notice = listing.notice { NoticeLine(notice: notice).padding(.top, 10) }
+                if let progress = listing.progress {
+                    Message(title: progress.title, text: progress.text) { ProgressView().controlSize(.small) }
+                } else if listing.entries.isEmpty {
+                    Message(title: listing.empty.title, text: listing.empty.text) { IconView(listing.empty.icon) }
+                } else if shown.isEmpty {
+                    Message(title: search.isEmpty ? "Nothing in \((filter ?? "").lowercased()) folders" : "Nothing matches “\(search)”",
+                            text: search.isEmpty ? "Choose All to see everything." : "Try part of a name or a folder.") { IconView(.search) }
+                } else {
+                    header.padding(.top, 10)
+                    list(shown, selected: selected)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if !isEmpty, let selected {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let app = selected.app { AppIcon(path: app, size: 52) }
+                        Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                        details(selected)
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .id(selected.id)
+                .frame(width: 232)
+                .background(Theme.backdrop, in: .rect(cornerRadius: 10))
+            }
+        }
+        // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
+        .padding(.leading, 14).padding([.top, .trailing, .bottom], 20)
+        .onAppear { isListFocused = true }
+        .onChange(of: listing.progress == nil) { _, isDone in
+            if isDone { AccessibilityNotification.Announcement(listing.summary).post() }
+        }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 6) {
+                IconView(.search).foregroundStyle(Theme.secondary)
+                TextField("Search", text: $search).textFieldStyle(.plain).font(Theme.body)
+            }
+            .padding(.horizontal, 10).frame(minWidth: 90, maxWidth: 160, minHeight: 30, maxHeight: 30)
+            .background(Theme.backdrop, in: .rect(cornerRadius: 8)).padding(.trailing, 4)
+            if !listing.filters.isEmpty {
+                pill("All", value: nil)
+                ForEach(listing.filters, id: \.self) { pill($0, value: $0) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 10)
+    }
+    private func pill(_ title: String, value: String?) -> some View {
+        Button { filter = value } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 10).frame(height: 28)
+                .foregroundStyle(filter == value ? Mood.Level.busy.ink : Theme.secondary)
+                .background(filter == value ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(filter == value ? .isSelected : [])
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            title("Name", .name).frame(maxWidth: .infinity, alignment: .leading)
+            title(listing.value, .value).frame(width: 112, alignment: .leading)
+            title("Size", .size).frame(width: 74, alignment: .trailing)
+        }
+        .padding(.horizontal, 10).frame(height: 24)
+    }
+    private func title(_ text: String, _ own: Listing.Column) -> some View {
+        Button { if column == own { isAscending.toggle() } else { column = own; isAscending = own == .name } } label: {
+            HStack(spacing: 2) {
+                Text(text).font(.system(size: 11, weight: column == own ? .semibold : .medium)).fixedSize()
+                if column == own { Text(isAscending ? "↑" : "↓").font(.system(size: 11, weight: .semibold)) }
+            }
+            .foregroundStyle(column == own ? Theme.text : Theme.secondary).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sort by \(text.lowercased())")
+        .accessibilityValue(column == own ? (isAscending ? "Ascending" : "Descending") : "")
+    }
+
+    private func list(_ shown: [Entry], selected: Entry?) -> some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(shown) { entry in
+                        EntryRow(entry: entry, value: listing.value, isSelected: entry.id == selected?.id, isOutlined: usesKeys && isListFocused) { selection = entry.id; isListFocused = true; usesKeys = false }
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+            .focusable().focused($isListFocused).focusEffectDisabled()
+            .onMoveCommand { direction in
+                guard let index = shown.firstIndex(where: { $0.id == selected?.id }), direction == .up || direction == .down else { return }
+                let next = shown[min(max(index + (direction == .down ? 1 : -1), 0), shown.count - 1)]
+                selection = next.id
+                usesKeys = true
+                reader.scrollTo(next.id)
+            }
+        }
+    }
+}
+
+private struct EntryRow: View {
+    let entry: Entry
+    let value: String
+    let isSelected: Bool
+    let isOutlined: Bool
+    let choose: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 10) {
+                if let app = entry.app { AppIcon(path: app, size: 28) }
+                VStack(alignment: .leading, spacing: 1) {
+                    // Cut in the middle: the end of a file name says what it is.
+                    Text(entry.name).font(Theme.label).foregroundStyle(Theme.text).truncationMode(.middle)
+                    if !entry.detail.isEmpty { Text(entry.detail).truncationMode(.middle) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(entry.value).monospacedDigit().frame(width: 112, alignment: .leading)
+                Text(entry.size.map { bytes($0) } ?? "–").monospacedDigit().frame(width: 74, alignment: .trailing)
+            }
+            .font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+            .padding(.horizontal, 10).frame(height: 46)
+            .background(isSelected ? Theme.selection : isHovered ? Theme.backdrop : .clear, in: .rect(cornerRadius: 8))
+            .overlay { if isSelected, isOutlined { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 1.5) } }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).focusable(false)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([entry.name, entry.detail].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue("\(value): \(entry.value), \(entry.size.map { bytes($0) } ?? "size not known yet")")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { choose() }
+    }
+}
+
+private struct Message<Mark: View>: View {
+    let title: String
+    let text: String
+    @ViewBuilder let mark: Mark
+    var body: some View {
+        VStack(spacing: 4) {
+            mark.foregroundStyle(Theme.secondary).frame(width: 48, height: 48).background(Theme.backdrop, in: .circle).padding(.bottom, 8)
+            Text(title).font(Theme.title).monospacedDigit()
+            Text(text).font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: 340)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 60)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct NoticeLine: View {
+    let notice: Listing.Notice
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(notice.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            if let link = notice.link, let url = notice.url {
+                Button(link) { openURL(url) }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent).fixedSize()
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Theme.backdrop, in: .rect(cornerRadius: 8))
+    }
+}
+
+struct AppIcon: View {
+    let path: String
+    let size: Double
+    var body: some View {
+        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+// MARK: what goes in the details
+
+/// Names on the left, values on the right.
+struct Facts: View {
+    let rows: [(name: String, value: String)]
+    init(_ rows: [(name: String, value: String)]) { self.rows = rows }
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
+            ForEach(rows, id: \.name) { row in
+                GridRow {
+                    Text(row.name).foregroundStyle(Theme.secondary).frame(width: 76, alignment: .leading)
+                    Text(row.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(Theme.caption)
+    }
+}
+
+struct FileButtons: View {
+    let url: URL
+    /// Nil when it should not be opened from here.
+    var openTitle: String? = "Open"
+    var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Called instead when the file is gone.
+    var missing: () -> Void = {}
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let openTitle { button(openTitle, .externalLink, open) }
+            button("Show in Finder", .folderOpen) { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+        }
+    }
+    private func button(_ title: String, _ icon: Icon, _ action: @escaping (URL) -> Void) -> some View {
+        Button { FileManager.default.fileExists(atPath: url.path) ? action(url) : missing() } label: {
+            HStack(spacing: 7) { IconView(icon); Text(title) }
+        }
+        .buttonStyle(ActionButtonStyle())
+    }
+}

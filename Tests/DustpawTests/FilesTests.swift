@@ -107,3 +107,18 @@ private final class Home {
     #expect(Set(apps.map { ($0.path as NSString).lastPathComponent }) == ["Paint.app", "Draw.app"])
     #expect(apps.allSatisfy { $0.size >= 1_100_000 }, "worked out here when Spotlight does not know")
 }
+
+@Test func theListSearchesFiltersAndSorts() {
+    let listing = Listing(title: "", summary: "", value: "", empty: .init(icon: .copy, title: "", text: ""), entries: [
+        Entry(id: "a", name: "b10.mov", detail: "Movies", value: "x", order: 2, size: 5, filters: ["Visible"]),
+        Entry(id: "b", name: "B2.mov", detail: ".cache", order: 3, size: nil, filters: ["Hidden"]),
+        Entry(id: "c", name: "été.pdf", detail: "Documents", size: 9, filters: ["Visible"]),
+    ])
+    func ids(_ search: String = "", _ filter: String? = nil, _ column: Listing.Column = .size, _ ascending: Bool = false) -> String {
+        listing.shown(search: search, filter: filter, by: column, ascending: ascending).map(\.id).joined()
+    }
+    #expect(ids() == "cab" && ids("", nil, .size, true) == "acb", "an unknown size stays last")
+    #expect(ids("", nil, .value) == "bac" && ids("", nil, .name, true) == "bac")
+    #expect(ids("ete") == "c" && ids(" movies ") == "a" && ids("zzz").isEmpty)
+    #expect(ids("", "Hidden") == "b" && ids("mov", "Visible") == "a")
+}
