@@ -13,7 +13,7 @@ struct HeroView: View {
     var body: some View {
         let mood = model.mood
         HStack(spacing: 14) {
-            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page == .history ? 10 : activeState == .inactive && !model.isRunning ? 12 : 30)
+            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive && !model.isRunning ? 12 : 30)
                 .frame(width: height * 1.05, height: height - 8)
                 .background(alignment: .bottom) {
                     // Contact shadow: puts the cat on the ground.

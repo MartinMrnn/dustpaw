@@ -10,6 +10,8 @@ enum Theme {
     static let text = Color(hex: 0x1F2328)
     static let secondary = Color(hex: 0x59636E)
     static let accent = Color(hex: 0x0969DA)
+    /// Behind the chosen line or filter.
+    static let selection = Color(hex: 0xE4F0FE)
 
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)

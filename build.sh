@@ -34,6 +34,9 @@ cat > "$app/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSDesktopFolderUsageDescription</key><string>Dustpaw lists your large, old and duplicate files. It only reads them.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Dustpaw lists your large, old and duplicate files. It only reads them.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Dustpaw lists your large, old and duplicate files. It only reads them.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - Dustpaw.app

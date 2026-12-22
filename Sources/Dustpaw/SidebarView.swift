@@ -7,9 +7,12 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             SidebarItem(page: .overview, icon: .gauge)
-            Text("Checkup").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 6)
-                .accessibilityAddTraits(.isHeader)
+            group("Files")
+            SidebarItem(page: .apps, icon: .appWindow)
+            SidebarItem(page: .large, icon: .hardDriveMenu)
+            SidebarItem(page: .old, icon: .clock)
+            SidebarItem(page: .duplicates, icon: .copy)
+            group("Checkup")
             SidebarItem(page: .clean, icon: .brush, selected: .brushSolid)
             SidebarItem(page: .optimize, icon: .sliders)
             SidebarItem(page: .history, icon: .history)
@@ -30,6 +33,12 @@ struct SidebarView: View {
         // Under the window's own three buttons.
         .padding(.top, 46).padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func group(_ title: String) -> some View {
+        Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

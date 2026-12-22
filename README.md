@@ -39,6 +39,12 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ![The optimize report: what can be improved, what is already fine, and what was skipped](docs/optimize.png)
 
+### Shows what is on your Mac
+
+**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to read its details, open it, or show it in the Finder. These pages only read: nothing is deleted from there.
+
+![Large files: the biggest files of the home folder, and the details of one of them](docs/files.png)
+
 ### Remembers
 
 Past scans and cleanups stay in the history. Click one to read its report again.
@@ -75,6 +81,7 @@ Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Ma
 - **Unknown places are never called safe.**
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
+- **The Files pages only read.** To delete something, you do it yourself in the Finder.
 - **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Like any cleaner, use it at your own risk and keep a backup.
@@ -95,6 +102,17 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - After: Mole’s own log of deletions, so what was really removed.
 - The sorting by use and by risk is in `Report.swift` (`Category`).
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
+
+</details>
+
+<details>
+<summary>What the Files pages read</summary>
+
+- Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads. The page names what it could not read.
+- A file is old when it was changed, created and added to its folder more than 6 months ago. When macOS knows that it was opened since, it is not old.
+- Only files over 1 MB are listed.
+- Duplicates have the same content, compared in full, whatever their names.
+- Files that stayed in iCloud are not downloaded, and nothing is saved. See `Files.swift`.
 
 </details>
 
