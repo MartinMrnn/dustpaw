@@ -1,0 +1,179 @@
+import CoreServices
+import CryptoKit
+import Foundation
+import UniformTypeIdentifiers
+
+/// A file, or a folder the Finder shows as one file.
+struct FileItem: Identifiable, Equatable, Sendable {
+    let path: String
+    /// What it takes on the disk: nothing for a file that stayed in iCloud.
+    var size: Int
+    /// What it holds: identical files share it, whatever they take on the disk.
+    let length: Int
+    var changed: Date
+    let inode: UInt64
+    let isPackage: Bool
+    let isHidden: Bool
+    var id: String { path }
+}
+
+struct AppItem: Identifiable, Equatable, Sendable {
+    let path: String
+    let version: String?
+    let size: Int
+    /// macOS only knows it for some apps.
+    let opened: Date?
+    var id: String { path }
+}
+
+/// What is in the home folder. Everything here reads, nothing writes.
+struct HomeScan: Sendable {
+    /// Everything from 1 MB up.
+    var items: [FileItem] = []
+    var large: [FileItem] = []
+    var old: [FileItem] = []
+    /// The folders that could not be read, and whether macOS is the one that said no.
+    var refused: [Refusal] = []
+    var date = Date.now
+
+    struct Refusal: Hashable, Sendable { let path: String; let isProtected: Bool }
+    static let floor = 1_000_000
+
+    /// `progress` gets the number of files seen so far.
+    static func read(_ home: URL, now: Date = .now, progress: (Int) -> Void = { _ in }) -> HomeScan {
+        // Listing or reading a file that stayed in iCloud would download it.
+        let policy = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+        setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
+
+        var scan = HomeScan(), seen = 0
+        var package: (item: FileItem, level: Int16, isWhole: Bool)?
+        let root = home.path
+        func isHidden(_ path: String) -> Bool { path.dropFirst(root.count).contains("/.") }
+
+        // fts brings the size and dates along: much faster than FileManager on a whole home folder.
+        var roots: [UnsafeMutablePointer<CChar>?] = [strdup(root), nil]
+        defer { free(roots[0]) }
+        guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return scan }
+        defer { fts_close(tree) }
+        while let entry = fts_read(tree) {
+            let level = entry.pointee.fts_level
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_DNR:
+                let path = String(cString: entry.pointee.fts_path)
+                scan.refused.append(Refusal(path: package?.item.path ?? path, isProtected: entry.pointee.fts_errno == EPERM))
+                // Better named as missing than listed with a size that is too small.
+                package?.isWhole = false
+                if package?.level == level { package = nil }
+            case FTS_DP:
+                if let done = package, done.level == level {
+                    if done.isWhole, done.item.size >= floor { scan.items.append(done.item) }
+                    package = nil
+                }
+            case FTS_D:
+                guard level > 0, package == nil, let info = entry.pointee.fts_statp?.pointee else { continue }
+                let path = String(cString: entry.pointee.fts_path), name = (path as NSString).lastPathComponent
+                if ["node_modules", ".git"].contains(name) || level == 1 && ["Library", "Applications", ".Trash"].contains(name) {
+                    fts_set(tree, entry, FTS_SKIP)
+                } else if name.dropFirst().contains("."), (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true {
+                    package = (FileItem(path: path, size: 0, length: 0, changed: info.latest, inode: info.st_ino, isPackage: true, isHidden: isHidden(path)), level, true)
+                }
+            case FTS_F:
+                seen += 1
+                if seen.isMultiple(of: 5000) { progress(seen) }
+                guard let info = entry.pointee.fts_statp?.pointee else { continue }
+                let size = Int(info.st_blocks) * 512
+                if package != nil {
+                    package!.item.size += size
+                    package!.item.changed = max(package!.item.changed, info.latest)
+                } else if size >= floor {
+                    let path = String(cString: entry.pointee.fts_path)
+                    scan.items.append(FileItem(path: path, size: size, length: Int(info.st_size), changed: info.latest, inode: info.st_ino, isPackage: false, isHidden: isHidden(path)))
+                }
+            default: continue
+            }
+        }
+        scan.items.sort { $0.size > $1.size }
+        scan.large = Array(scan.items.prefix(100))
+        let limit = Calendar.current.date(byAdding: .month, value: -6, to: now)!
+        // An unzipped file keeps the date of its author: when it arrived here counts too, and when it was opened, if known.
+        scan.old = scan.items.filter { $0.changed < limit }.compactMap { item in
+            let added = (try? URL(fileURLWithPath: item.path).resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
+            var item = item
+            item.changed = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
+            return item.changed < limit ? item : nil
+        }.sorted { $0.changed < $1.changed }
+        scan.refused = Array(Set(scan.refused)).sorted { $0.path < $1.path }
+        return scan
+    }
+
+    /// The files with the very same content, biggest first. `comparing` gets how many share their size with another.
+    static func copies(in items: [FileItem], comparing: (Int) -> Void = { _ in }) -> [[FileItem]] {
+        func groups<Key: Hashable>(_ files: [FileItem], by key: (FileItem) -> Key?) -> [[FileItem]] {
+            Dictionary(grouping: files, by: key).filter { $0.key != nil && $0.value.count > 1 }.map(\.value)
+        }
+        // Two names for one file are not two copies.
+        let files = Dictionary(grouping: items.filter { !$0.isPackage }, by: \.inode).values.map { $0.min { $0.path < $1.path }! }
+        let sameLength = groups(files) { $0.length }
+        comparing(sameLength.reduce(0) { $0 + $1.count })
+        return sameLength
+            .flatMap { groups($0) { digest(of: $0.path, upTo: 65_536) } }
+            .flatMap { groups($0) { digest(of: $0.path, upTo: .max) } }
+            // The plainest name first: "photo.jpg" before "photo copy.jpg".
+            .map { $0.sorted { (($0.path as NSString).lastPathComponent.count, $0.path) < (($1.path as NSString).lastPathComponent.count, $1.path) } }
+            .sorted { ($0[0].length, $1[0].path) > ($1[0].length, $0[0].path) }
+    }
+
+    /// Nil when the file cannot be read. One buffer for the whole file: a film must not fill the memory.
+    private static func digest(of path: String, upTo limit: Int) -> SHA256Digest? {
+        let file = Darwin.open(path, O_RDONLY)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        var hash = SHA256(), left = limit, buffer = [UInt8](repeating: 0, count: min(limit, 1 << 20))
+        while left > 0 {
+            let count = Darwin.read(file, &buffer, min(left, buffer.count))
+            guard count >= 0 else { return nil }
+            if count == 0 { break }
+            hash.update(data: buffer.prefix(count))
+            left -= count
+        }
+        return hash.finalize()
+    }
+
+    /// The apps of these folders and of the folders right inside. Links lead to macOS's own.
+    static func apps(in folders: [URL]) -> [AppItem] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        func inside(_ folder: URL) -> [URL] {
+            ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? [])
+                .filter { let v = try? $0.resourceValues(forKeys: keys); return v?.isDirectory == true && v?.isSymbolicLink != true }
+        }
+        return folders.flatMap(inside).flatMap { $0.pathExtension == "app" ? [$0] : inside($0).filter { $0.pathExtension == "app" } }.map { app in
+            let known = MDItemCreateWithURL(nil, app as CFURL)
+            return AppItem(path: app.path, version: Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+                           size: known.flatMap { MDItemCopyAttribute($0, "kMDItemPhysicalSize" as CFString) as? Int } ?? weight(of: app),
+                           opened: lastOpened(app.path))
+        }.sorted { $0.size > $1.size }
+    }
+    /// Only when Spotlight does not know.
+    private static func weight(of folder: URL) -> Int {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+        return files?.reduce(0) { $0 + (((try? ($1 as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize) ?? 0) } ?? 0
+    }
+
+    /// macOS makes up a date for the files Spotlight does not follow. Only the real ones come with a count.
+    static func lastOpened(_ path: String) -> Date? {
+        guard let known = MDItemCreate(nil, path as CFString), MDItemCopyAttribute(known, "kMDItemUseCount" as CFString) != nil else { return nil }
+        return MDItemCopyAttribute(known, kMDItemLastUsedDate) as? Date
+    }
+
+    /// Opening a program or a script could run it in the Terminal.
+    static func canOpen(_ path: String) -> Bool {
+        guard let type = (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentTypeKey]))?.contentType else { return true }
+        return !type.conforms(to: .unixExecutable) && !type.conforms(to: .script)
+    }
+}
+
+private extension stat {
+    /// The last time something happened to it.
+    var latest: Date { Date(timeIntervalSince1970: Double(max(st_mtimespec.tv_sec, st_birthtimespec.tv_sec))) }
+}
