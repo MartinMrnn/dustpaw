@@ -116,10 +116,11 @@ private struct HistoryRow: View {
     @Environment(Model.self) private var model
     @State private var isHovered = false
 
+    private var isPartial: Bool { report?.block(.left) != nil }
     private var title: String {
         switch (session.action, session.isPreview) {
         case (.clean, true): "Caches scanned"
-        case (.clean, false): "Caches cleaned"
+        case (.clean, false): isPartial ? "Partly cleaned" : "Caches cleaned"
         case (_, true): "System checked"
         case (_, false): "System tuned"
         }
@@ -132,8 +133,8 @@ private struct HistoryRow: View {
     var body: some View {
         Button { if let report { model.open(report) } } label: {
             HStack(spacing: 10) {
-                Image(systemName: session.isPreview ? "magnifyingglass" : "checkmark").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(session.isPreview ? Theme.secondary : Mood.Level.good.fill).frame(width: 14)
+                Image(systemName: session.isPreview ? "magnifyingglass" : isPartial ? "exclamationmark.triangle.fill" : "checkmark").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(session.isPreview ? Theme.secondary : isPartial ? Mood.Level.warning.fill : Mood.Level.good.fill).frame(width: 14)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Theme.body).lineLimit(1)
                     Text(session.ended.map(day) ?? "Interrupted").font(Theme.caption).foregroundStyle(Theme.secondary)

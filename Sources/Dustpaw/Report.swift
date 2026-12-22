@@ -2,7 +2,7 @@ import AppKit
 
 /// What a finished run means, in plain words: grouped by use, sorted by risk. Kept in the history.
 struct Report: Codable, Identifiable {
-    enum Kind: String, Codable { case safe, notice, removed, kept, improvement, improved, yours, failed, aside, fine }
+    enum Kind: String, Codable { case safe, notice, left, removed, kept, improvement, improved, yours, failed, aside, fine }
     struct Row: Codable { var name: String; var text: String; var contents = ""; var bytes = 0.0 }
     struct Block: Codable { var kind: Kind; var rows: [Row]; var bytes: Double { rows.reduce(0) { $0 + $1.bytes } } }
 
@@ -26,14 +26,14 @@ struct Report: Codable, Identifiable {
     /// The verdicts Mole can clean, for the user to pick from.
     var choices: [Block] { isPreview && action == .clean ? blocks.filter { $0.kind == .safe || $0.kind == .notice } : [] }
 
-    /// `kept` is what the user chose to leave in place.
-    init(_ run: Run, items: [Item] = [], kept: [Block] = []) {
+    /// `left` is what Mole did not finish, `kept` what the user chose to leave in place.
+    init(_ run: Run, items: [Item] = [], left: [(item: Item, reason: String)] = [], kept: [Block] = []) {
         action = run.action; isPreview = run.isPreview
         total = run.total; bytes = run.totalBytes
         count = run.optimizations ?? 0
         sections = run.sections.count
         skippedApps = run.skippedApps; listPath = run.listPath
-        blocks = (run.action == .clean ? Self.clean(run, items, kept) : Self.optimize(run)).filter { !$0.rows.isEmpty }
+        blocks = (run.action == .clean ? Self.clean(run, items, left, kept) : Self.optimize(run)).filter { !$0.rows.isEmpty }
     }
 }
 
@@ -55,12 +55,32 @@ struct Item {
         return items
     }
 
-    /// What one real run removed, from Mole's log: `[2026-12-22 16:44:46] [clean run=…] REMOVED /path (15.2MB)`.
-    static func removed(_ log: String, since start: Date) -> [Item] {
+    /// The verdict this path falls under.
+    var kind: Report.Kind { Category.of(self).category.hasEffect ? .notice : .safe }
+
+    /// What one real run did, from Mole's log: `[2026-12-22 16:44:46] [clean run=…] REMOVED /path (15.2MB)`.
+    /// After FAILED or SKIPPED, the brackets hold the reason.
+    private static func logged(_ log: String, since start: Date) -> [(verb: String, path: String, note: String)] {
         let start = Mole.dates.string(from: start)
         return log.split(separator: "\n").compactMap { line in
-            guard let m = line.wholeMatch(of: /\[(.{19})\] \[clean run=[^\]]*\] REMOVED (.+?)(?: \(([^()]*)\))?/), m.1 >= start else { return nil }
-            return Item(section: "", path: String(m.2), bytes: Run.bytes(in: String(m.3 ?? "")))
+            guard let m = line.wholeMatch(of: /\[(.{19})\] \[clean run=[^\]]*\] (REMOVED|FAILED|SKIPPED) (.+?)(?: \(([^()]*)\))?/), m.1 >= start else { return nil }
+            return (String(m.2), String(m.3), String(m.4 ?? ""))
+        }
+    }
+    static func removed(_ log: String, since start: Date) -> [Item] {
+        logged(log, since: start).filter { $0.verb == "REMOVED" }.map { Item(section: "", path: $0.path, bytes: Run.bytes(in: $0.note)) }
+    }
+    /// What the preview promised and Mole did not finish, with Mole's reason. Mole only says it in its log.
+    /// The size is the promised one: part of a folder may be gone.
+    static func left(_ log: String, since start: Date, of promised: [Item]) -> [(item: Item, reason: String)] {
+        let lines = logged(log, since: start), removed = Set(lines.filter { $0.verb == "REMOVED" }.map(\.path))
+        var seen = Set<String>()
+        return lines.compactMap { line in
+            guard line.verb != "REMOVED", !removed.contains(line.path) else { return nil }
+            let isFailure = line.verb == "FAILED"
+            let inside = promised.filter { $0.path == line.path || (isFailure && $0.path.hasPrefix(line.path + "/")) }
+            guard let owner = inside.first ?? promised.first(where: { isFailure && line.path.hasPrefix($0.path + "/") }), seen.insert(line.path).inserted else { return nil }
+            return (Item(section: owner.section, path: line.path, bytes: inside.reduce(0) { $0 + $1.bytes }), line.note)
         }
     }
 }
@@ -142,17 +162,16 @@ extension Report {
     /// The paths Mole must leave alone to clean only `kinds`, as few as possible: the highest folders that hold nothing to clean.
     /// Nil when Mole's list is no longer the one this report was made from.
     func protections(keepingAllBut kinds: Set<Kind>, list: String, home: String = NSHomeDirectory()) -> [String]? {
-        func kind(_ item: Item) -> Kind { Category.of(item).category.hasEffect ? .notice : .safe }
         func parent(_ path: String) -> String { (path as NSString).deletingLastPathComponent }
         func line(_ path: String) -> [String] { Array(sequence(first: path) { $0 == "/" ? nil : parent($0) }) }
 
         let counted = Item.preview(list)
-        guard choices.allSatisfy({ block in abs(counted.filter { kind($0) == block.kind }.reduce(0) { $0 + $1.bytes } - block.bytes) < 1 }) else { return nil }
+        guard choices.allSatisfy({ block in abs(counted.filter { $0.kind == block.kind }.reduce(0) { $0 + $1.bytes } - block.bytes) < 1 }) else { return nil }
         let items = Item.preview(list, all: true)
-        let taken = Set(items.filter { kinds.contains(kind($0)) }.map(\.path)), above = Set(taken.flatMap(line))
+        let taken = Set(items.filter { kinds.contains($0.kind) }.map(\.path)), above = Set(taken.flatMap(line))
         guard !taken.isEmpty else { return nil }
 
-        var kept = items.filter { !kinds.contains(kind($0)) }.map(\.path)
+        var kept = items.filter { !kinds.contains($0.kind) }.map(\.path)
         if !kinds.contains(.notice) { kept += Category.effectFolders.map { "\(home)/\($0)" }.filter { !above.contains($0) && taken.isDisjoint(with: line($0)) } }
         return Set(kept.map { path in
             var path = path
@@ -162,7 +181,7 @@ extension Report {
         }).sorted()
     }
 
-    private static func clean(_ run: Run, _ items: [Item], _ kept: [Block]) -> [Block] {
+    private static func clean(_ run: Run, _ items: [Item], _ left: [(item: Item, reason: String)], _ kept: [Block]) -> [Block] {
         var found: [Category: [String: Double]] = [:]
         for item in items {
             let (category, name) = Category.of(item)
@@ -180,8 +199,25 @@ extension Report {
             let known = reviews[step.name]
             return Row(name: known?.name ?? step.name, text: known?.text ?? "Mole would rather let you decide.", bytes: step.bytes)
         }.sorted { $0.bytes > $1.bytes })
-        guard run.isPreview else { return [Block(kind: .removed, rows: rows.map(\.row)), Block(kind: .kept, rows: kept.flatMap(\.rows).map { Row(name: $0.name, text: "", contents: $0.contents, bytes: $0.bytes) }), yours] }
+        guard run.isPreview else { return [unfinished(left), Block(kind: .removed, rows: rows.map(\.row)), Block(kind: .kept, rows: kept.flatMap(\.rows).map { Row(name: $0.name, text: "", contents: $0.contents, bytes: $0.bytes) }), yours] }
         return [Block(kind: .safe, rows: rows.filter { !$0.hasEffect }.map(\.row)), Block(kind: .notice, rows: rows.filter(\.hasEffect).map(\.row)), yours]
+    }
+
+    /// One row per app and reason, the biggest first.
+    private static func unfinished(_ left: [(item: Item, reason: String)]) -> Block {
+        var sizes: [[String]: Double] = [:]
+        for (item, reason) in left {
+            let text = switch reason {
+            case "removal timed out", "section time limit reached": "Mole ran out of time. Scan again to finish."
+            case "live user cache": "In use during the cleanup. Quit the app, then scan again."
+            case "auth required", "auth failed": "Needs an admin password."
+            case "permission denied", "sip/mdm protected", "readonly filesystem": "macOS didn’t allow it."
+            default: "Mole couldn’t delete it. Scan again to retry."
+            }
+            sizes[[readable(Category.of(item).name), text], default: 0] += item.bytes
+        }
+        return Block(kind: .left, rows: sizes.sorted { ($1.value, $0.key[0]) < ($0.value, $1.key[0]) }
+            .map { Row(name: $0.key[0], text: $0.key[1], contents: $0.value > 0 ? "up to \(Dustpaw.bytes($0.value)) left" : "") })
     }
 
     /// The three biggest: "Chrome 3.56 GB, Safari 1.2 GB, Firefox 841.3 MB". Under a megabyte, the name is enough.

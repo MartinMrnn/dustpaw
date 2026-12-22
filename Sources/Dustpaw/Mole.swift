@@ -157,6 +157,9 @@ enum Mole {
         var errorDescription: String? { "Mole stopped with code \(code)." }
     }
 
+    /// Mole gives up on a folder after 30 seconds: too short for a cache of 100,000 files. The variable comes from its own `timeouts.sh`.
+    static let patience = ["MOLE_TIMEOUT_DISK_VERIFY_SEC": "600"]
+
     /// How Mole writes dates, in its history and its log.
     static let dates: DateFormatter = {
         let formatter = DateFormatter()

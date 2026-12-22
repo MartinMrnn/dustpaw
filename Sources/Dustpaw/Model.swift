@@ -187,13 +187,14 @@ final class Model {
         report = nil
         failure = nil
         run = new
+        let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0).filter { selection.contains($0.kind) } } ?? []
         work = Task {
             var stop: String?
             do {
                 var shield: Shield?
                 if let preview, !kept.isEmpty { shield = try await protect(preview) }
                 if Task.isCancelled { shield?.lower(); return }
-                for try await line in Mole.lines([new.action.rawValue] + (new.isPreview ? ["--dry-run"] : []), adding: shield == nil ? [:] : Shield.environment, onExit: { [shield] in shield?.lower() }) {
+                for try await line in Mole.lines([new.action.rawValue] + (new.isPreview ? ["--dry-run"] : []), adding: (shield == nil ? [:] : Shield.environment).merging(new.isPreview ? [:] : Mole.patience) { $1 }, onExit: { [shield] in shield?.lower() }) {
                     if Task.isCancelled { return }
                     run?.ingest(line)
                 }
@@ -202,12 +203,13 @@ final class Model {
             // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
             guard let done = run, done.isComplete else { return failure = stop ?? "Mole stopped before the end." }
             let log = await loadHistory()?.logs?.operations
-            var items: [Item] = []
+            var items: [Item] = [], left: [(item: Item, reason: String)] = []
             if done.action == .clean, let path = done.isPreview ? done.listPath : log, let text = try? String(contentsOfFile: path, encoding: .utf8) {
                 items = done.isPreview ? Item.preview(text) : Item.removed(text, since: done.started)
+                if !done.isPreview { left = Item.left(text, since: done.started, of: promised) }
             }
             if Task.isCancelled { return }
-            let report = Report(done, items: items, kept: kept)
+            let report = Report(done, items: items, left: left, kept: kept)
             reports = (reports + [report]).suffix(20)
             save()
             self.report = report
@@ -263,6 +265,8 @@ final class Model {
             let title = report.count == 1 ? "1 thing to improve." : "\(report.count) things to improve."
             return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "No rush, and nothing has changed yet.")
                 : Mood(level: .asleep, act: .clean, title: title, detail: "\(old) Check again to apply them.")
+        case (.clean, false) where report.block(.left) != nil:
+            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but not all." } ?? "Not everything was deleted.", detail: isNew ? "Mole couldn’t finish. What’s left is listed below." : old)
         case (.clean, false):
             let free = snapshot?.disk.map { " You now have \(bytes($0.total - $0.used)) free." } ?? ""
             return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? "All tidied up.\(free)" : old)
