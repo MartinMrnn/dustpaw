@@ -11,7 +11,6 @@ enum Theme {
     static let secondary = Color(hex: 0x59636E)
     static let accent = Color(hex: 0x0969DA)
 
-    static let accentSoft = Color(hex: 0xE4F0FE)
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)
 
@@ -54,9 +53,9 @@ extension Mood.Level {
     }
 }
 
-/// Blue is for actions: solid for the next step, tinted for the other one, white to step back.
+/// Blue is for actions: solid for the next step, white to step back.
 struct ActionButtonStyle: ButtonStyle {
-    enum Kind { case primary, tinted, plain }
+    enum Kind { case primary, plain }
     var kind = Kind.plain
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -64,7 +63,6 @@ struct ActionButtonStyle: ButtonStyle {
     private var background: Color {
         switch kind {
         case .primary: isHovered ? Color(hex: 0x0757B5) : Theme.accent
-        case .tinted: isHovered ? Color(hex: 0xD3E6FD) : Theme.accentSoft
         case .plain: isHovered ? Theme.backdrop : .white
         }
     }
@@ -75,7 +73,7 @@ struct ActionButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .foregroundStyle(kind == .primary ? .white : kind == .tinted ? Mood.Level.busy.ink : Theme.text)
+            .foregroundStyle(kind == .primary ? .white : Theme.text)
             .background(background, in: .rect(cornerRadius: 8))
             .overlay { if kind == .plain { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xCDD4DB)) } }
             .opacity(isEnabled ? 1 : 0.5)

@@ -14,7 +14,7 @@ struct Mood: Equatable {
 
 /// Something about the Mac that deserves attention, worst first.
 struct Issue: Equatable {
-    enum Subject: String, CaseIterable { case disk = "Disk", memory = "Memory", processor = "Processor", battery = "Battery" }
+    enum Subject { case disk, memory, processor, battery }
     let level: Mood.Level
     let subject: Subject
     /// Short form, next to the subject's name.
