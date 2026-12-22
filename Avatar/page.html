@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: default }
+  #cat { position: absolute; width: 84vh; height: 84vh; left: calc(50% - 42vh); bottom: 5vh }
+  i { position: absolute; left: calc(50% + 26vh); bottom: 70vh; font: 600 10vh -apple-system; color: #3b8cff; opacity: 0 }
+  .asleep i { animation: z 4.5s ease-out infinite }
+  .asleep i:nth-of-type(2) { animation-delay: 1.5s } .asleep i:nth-of-type(3) { animation-delay: 3s }
+  @keyframes z { 0% { opacity: 0; transform: scale(.5) } 25% { opacity: 1 } 100% { opacity: 0; transform: translate(13vh, -20vh) scale(1.15) } }
+  @media (prefers-reduced-motion: reduce) { .asleep i { animation: none } .asleep i:first-of-type { opacity: 1 } }
+</style>
+<body><div id="cat"></div><i>z</i><i>z</i><i>z</i>

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Builds Dustpaw.app next to this script. Works with the Command Line Tools alone.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# The macOS 27 SDK needs Xcode's SwiftUI macro plugin; the 26 SDK does not.
+sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+if ! xcodebuild -version >/dev/null 2>&1 && [ -d "$sdk" ]; then export SDKROOT="$sdk"; fi
+
+swift build -c release
+bin=$(swift build -c release --show-bin-path)
+app=Dustpaw.app/Contents
+rm -rf Dustpaw.app
+mkdir -p "$app/MacOS" "$app/Resources" .build/Dustpaw.iconset
+cp "$bin/Dustpaw" "$app/MacOS/Dustpaw"
+for s in 16 32 128 256 512; do
+  sips -z $s $s icon.png --out ".build/Dustpaw.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) icon.png --out ".build/Dustpaw.iconset/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns .build/Dustpaw.iconset -o "$app/Resources/Dustpaw.icns"
+cat > "$app/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Dustpaw</string>
+  <key>CFBundleIdentifier</key><string>local.dustpaw</string>
+  <key>CFBundleExecutable</key><string>Dustpaw</string>
+  <key>CFBundleIconFile</key><string>Dustpaw</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string></array>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+codesign --force --sign - Dustpaw.app
+echo "Ready: $PWD/Dustpaw.app"

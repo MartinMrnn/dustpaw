@@ -1,0 +1,130 @@
+<p align="center"><img src="icon.png" width="112" alt="Dustpaw icon: a blue fluffy cat"></p>
+<h1 align="center">Dustpaw</h1>
+<p align="center">See how your Mac is doing, clean it up safely, and let a fluffy blue cat tell you when it’s all clean.<br>
+A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</a>.</p>
+
+![The dashboard: health score, processor, memory, disk, network, battery and busiest processes](docs/dashboard.png)
+
+*Screenshots use made-up data.*
+
+## What it does
+
+### Shows your Mac’s health at a glance
+
+Processor, memory, disk, network, battery and the busiest processes, live, on one screen.
+
+### Tells you what is safe to delete
+
+A scan changes nothing. It ends with a report sorted by risk, in plain words:
+
+- **Safe to delete**: caches and logs your Mac rebuilds on its own.
+- **Has a side effect**: fine to delete, but you should know what happens next.
+- **Your call**: things only you can judge, like Docker data. These are never deleted.
+
+![The report: what is safe to delete, what has a side effect, and what is your call](docs/report.png)
+
+### Cleans only what you check
+
+Only “Safe to delete” is checked at first. You confirm, it cleans, and it shows what was really removed and what was kept.
+
+![After a cleanup: what was cleaned and what was kept](docs/cleaned.png)
+
+### Tunes macOS
+
+It looks for small fixes, such as blank file previews or a site that won’t open, and explains each one before you apply them.
+
+![The optimize report: what can be improved, what is already fine, and what was skipped](docs/optimize.png)
+
+### Remembers
+
+Past scans and cleanups stay in the history. Click one to read its report again.
+
+### Has a cat
+
+| | |
+| --- | --- |
+| ![Worried: your disk is almost full](docs/cat-worried.png) | ![Three dots while it works](docs/cat-busy.png) |
+| ![Waiting for your decision](docs/cat-asking.png) | ![Asleep while monitoring is paused](docs/cat-asleep.png) |
+
+## Install
+
+You need a Mac with macOS 14 or later, [Homebrew](https://brew.sh), and Apple’s Command Line Tools (`xcode-select --install`). Xcode is not needed.
+
+```bash
+brew install mole
+git clone https://github.com/MartinMrnn/dustpaw.git
+cd dustpaw
+./build.sh
+open Dustpaw.app
+```
+
+Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
+
+There is no ready-made download yet: macOS blocks downloaded apps that are not notarized by Apple. An app you build yourself opens normally.
+
+Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Macs should work but have not been tested.
+
+## How it stays safe
+
+- **Nothing is deleted without a report on screen and your confirmation.** Deletion is permanent: files do not go through the Trash.
+- **No admin password.** Tasks that need one are skipped.
+- **Unknown places are never called safe.**
+- **A report can be used once, within an hour.** After that, you scan again.
+- **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
+- **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
+
+Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Like any cleaner, use it at your own risk and keep a backup.
+
+## How it works
+
+<details>
+<summary>Cleaning only part of the list</summary>
+
+`mo clean` cleans everything it finds, except the paths in `~/.config/mole/whitelist`, which it reads when it starts. For the time of a cleanup, Dustpaw writes there what must be kept, on top of your own rules (or Mole’s defaults), then puts your file back. Yours waits in `whitelist.before-dustpaw`. If the app is killed in the meantime, your file comes back the next time it opens. See `Shield.swift`.
+
+</details>
+
+<details>
+<summary>Where the numbers come from</summary>
+
+- Before: the list of paths Mole writes at each scan, without the paths it counts twice.
+- After: Mole’s own log of deletions, so what was really removed.
+- The sorting by use and by risk is in `Report.swift` (`Category`).
+- The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
+
+</details>
+
+<details>
+<summary>Running the tests</summary>
+
+With the Command Line Tools alone:
+
+```bash
+CLT=/Library/Developer/CommandLineTools
+SDKROOT=$CLT/SDKs/MacOSX26.sdk swift test -Xswiftc -plugin-path -Xswiftc $CLT/usr/lib/swift/host/plugins/testing
+```
+
+Set `DUSTPAW_MOLE=/path/to/a/script` to replace Mole with a fake one and try the app without deleting anything.
+
+</details>
+
+<details>
+<summary>Changing the cat</summary>
+
+`Sources/Dustpaw/cat.html` is a self-contained page generated from `Avatar/`. `cat.js` links each state of the cat to what the app is doing. After a change:
+
+```bash
+git clone https://github.com/DominikScholz/open-bot-avatar /tmp/open-bot-avatar
+Avatar/build.sh /tmp/open-bot-avatar /path/to/esbuild
+```
+
+</details>
+
+## Credits
+
+- [Mole](https://github.com/tw93/Mole) by tw93 does the real work (GPL-3.0). Dustpaw runs the `mo` command you installed and contains none of its code. **Dustpaw is an independent project, not affiliated with or endorsed by Mole.**
+- The cat and its engine come from [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) by Dominik Scholz (MIT, notice included in `cat.html`).
+
+## License
+
+[GPL-3.0](LICENSE)
