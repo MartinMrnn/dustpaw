@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 · 2026-12-23 · see what is on your Mac
+
+- **A Files group in the sidebar**: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to read its details, open it, or show it in the Finder. These pages only read: nothing is deleted from there, and files that stayed in iCloud are not downloaded (#7)
+
 ## 1.1.0 · 2026-12-23 · a familiar layout
 
 - **A sidebar on the left**: Overview, then a Checkup group with Clean, Optimize and History, each on its own page. **Run a checkup** (⌘R) scans your caches, then your system, and the cat tells you what it found. The look is lighter, with new icons everywhere (#4)
