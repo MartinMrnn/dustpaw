@@ -42,7 +42,7 @@ struct HomeScan: Sendable {
     static let floor = 1_000_000
 
     /// Listing or reading a file that stayed in iCloud would download it. For this thread; returns what to put back.
-    private static func stopDownloads() -> Int32 {
+    static func stopDownloads() -> Int32 {
         let policy = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
         setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
         return policy
@@ -168,10 +168,13 @@ struct HomeScan: Sendable {
                            opened: lastOpened(app.path))
         }.sorted { $0.size > $1.size }
     }
-    /// Only when Spotlight does not know.
-    private static func weight(of folder: URL) -> Int {
-        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
-        return files?.reduce(0) { $0 + (((try? ($1 as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize) ?? 0) } ?? 0
+    /// What a file takes on the disk, or a folder with all it holds.
+    static func weight(of item: URL) -> Int {
+        let policy = stopDownloads()
+        defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
+        func size(_ file: Any) -> Int { (try? (file as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0 }
+        let files = FileManager.default.enumerator(at: item, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+        return files?.reduce(size(item)) { $0 + size($1) } ?? size(item)
     }
 
     /// macOS makes up a date for the files Spotlight does not follow. Only the real ones come with a count.
