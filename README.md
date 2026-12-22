@@ -13,6 +13,10 @@ A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</
 
 Processor, memory, disk, network, battery and the busiest processes, live, on one screen.
 
+### Checks everything in one click
+
+**Run a checkup** scans your caches, then your system, and the cat tells you what it found. Nothing changes until you decide.
+
 ### Tells you what is safe to delete
 
 A scan changes nothing. It ends with a report sorted by risk, in plain words:
@@ -124,6 +128,7 @@ Avatar/build.sh /tmp/open-bot-avatar /path/to/esbuild
 
 - [Mole](https://github.com/tw93/Mole) by tw93 does the real work (GPL-3.0). Dustpaw runs the `mo` command you installed and contains none of its code. **Dustpaw is an independent project, not affiliated with or endorsed by Mole.**
 - The cat and its engine come from [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) by Dominik Scholz (MIT, notice included in `cat.html`).
+- The icons are [Hairline Icons](https://github.com/Hairline-UI/hairline-icons) by Hairline UI (MIT, notice included in `Icons.swift`).
 
 ## License
 

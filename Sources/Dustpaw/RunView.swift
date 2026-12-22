@@ -8,25 +8,27 @@ struct RunView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                // The number of areas comes from the last run: the bar only fills up once Mole is done.
-                let expected = max(run.expectedSections, run.sections.count), done = max(0, run.sections.count - 1)
-                HStack(spacing: 3) {
-                    ForEach(0..<expected, id: \.self) { i in
-                        Capsule().fill(i < done ? Theme.accent : i == done && model.isRunning ? Theme.accent.opacity(0.4) : Theme.track)
+            // Once it failed, only the steps done are worth showing.
+            if model.isRunning {
+                HStack(spacing: 14) {
+                    // The number of areas comes from the last run: the bar only fills up once Mole is done.
+                    let expected = max(run.expectedSections, run.sections.count), done = max(0, run.sections.count - 1)
+                    HStack(spacing: 3) {
+                        ForEach(0..<expected, id: \.self) { i in
+                            Capsule().fill(i < done ? Theme.accent : i == done ? Theme.accent.opacity(0.4) : Theme.track)
+                        }
                     }
-                }
-                .frame(height: 6)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Progress").accessibilityValue("Step \(run.sections.count) of \(expected)")
-                if model.isRunning {
+                    .frame(height: 6)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Progress").accessibilityValue("Step \(run.sections.count) of \(expected)")
                     Text(run.started, style: .timer).font(Theme.figure).foregroundStyle(Theme.secondary).fixedSize().accessibilityLabel("Elapsed time")
                 }
+                .frame(height: 20)
             }
-            .frame(height: 20)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 32), count: run.action == .clean ? 1 : 2), spacing: 0) {
                 ForEach(run.sections) { section in
-                    SectionRow(section: section, isCurrent: model.isRunning && section.id == run.sections.count - 1,
+                    let isLast = section.id == run.sections.count - 1
+                    SectionRow(section: section, isCurrent: model.isRunning && isLast, isFailed: !model.isRunning && isLast,
                                largest: run.action == .clean ? run.sections.map(\.bytes).max() ?? 0 : nil)
                         .transition(.opacity)
                 }
@@ -44,6 +46,8 @@ struct RunView: View {
 private struct SectionRow: View {
     let section: Run.Section
     let isCurrent: Bool
+    /// Mole stopped here.
+    let isFailed: Bool
     /// Scale of the bars, nil when sizes mean nothing.
     let largest: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,10 +55,10 @@ private struct SectionRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Group {
-                if isCurrent { ProgressView().controlSize(.mini) } else { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Mood.Level.good.fill) }
+                if isCurrent { ProgressView().controlSize(.mini) } else { IconView(isFailed ? .circleXSolid : .check).foregroundStyle((isFailed ? Mood.Level.critical : .good).fill) }
             }
             .frame(width: 16)
-            .accessibilityLabel(isCurrent ? "In progress" : "Done")
+            .accessibilityLabel(isCurrent ? "In progress" : isFailed ? "Stopped here" : "Done")
             Text(label(section: section.title)).font(isCurrent ? Theme.label : Theme.body).lineLimit(1).frame(width: 200, alignment: .leading)
             if let largest {
                 GeometryReader { geo in

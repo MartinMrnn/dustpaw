@@ -14,7 +14,7 @@ struct Mood: Equatable {
 
 /// Something about the Mac that deserves attention, worst first.
 struct Issue: Equatable {
-    enum Subject: String, CaseIterable { case disk = "Disk", memory = "Memory", processor = "Processor", battery = "Battery" }
+    enum Subject { case disk, memory, processor, battery }
     let level: Mood.Level
     let subject: Subject
     /// Short form, next to the subject's name.
@@ -56,6 +56,13 @@ struct Issue: Equatable {
     }
 }
 
+/// What the sidebar opens.
+enum Page: String, CaseIterable {
+    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History"
+    var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }
+}
+extension Action { var page: Page { self == .clean ? .clean : .optimize } }
+
 @MainActor @Observable
 final class Model {
 
@@ -71,10 +78,16 @@ final class Model {
     /// The run going on, or the one that failed.
     private(set) var run: Run?
     private(set) var failure: String?
-    /// The report on screen, and all the kept ones, oldest first.
-    private(set) var report: Report? { didSet { if let first = report?.choices.first { selection = [first.kind] } } }
+    private(set) var page = Page.overview
+    /// Finished while their page was closed: the cat tells about them on Overview.
+    private(set) var news: [Report] = []
+    /// The second half of a checkup.
+    var next: Action?
+    /// An older report, opened from the history.
+    private var reopened: Report?
     /// The verdicts to clean. Without a word from the user, only what is safe.
     var selection: Set<Report.Kind> = []
+    /// The kept ones, oldest first.
     private(set) var reports: [Report]
 
     private var applied: Report.ID?
@@ -88,7 +101,27 @@ final class Model {
     init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json")) {
         self.file = file
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
+        selection = Self.safest(pending(.clean))
     }
+
+    private static func safest(_ report: Report?) -> Set<Report.Kind> { report?.choices.first.map { [$0.kind] } ?? [] }
+
+    // MARK: pages
+
+    /// The run and the report of the open page.
+    var current: Run? { run?.action == page.action ? run : nil }
+    var report: Report? { page.action.flatMap { action in reopened ?? reports.last { $0.action == action } } }
+    /// The one to read first.
+    var unread: Report? { news.first(where: \.canApply) ?? news.last }
+
+    func go(_ page: Page) {
+        // A failure has been read once its page is left.
+        if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
+        reopened = nil
+        self.page = page
+        news.removeAll { $0.action == page.action }
+    }
+    func open(_ report: Report) { go(report.action.page); reopened = report }
 
     // MARK: live metrics
 
@@ -133,7 +166,34 @@ final class Model {
 
     // MARK: actions
 
-    func preview(_ action: Action) { launch(Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections)) }
+    func preview(_ action: Action) {
+        guard !isRunning else { return }
+        next = nil
+        go(action.page)
+        launch(scan(action))
+    }
+    /// Both scans in a row. Neither changes anything.
+    func checkup() {
+        guard !isRunning else { return }
+        go(.overview)
+        news = []
+        next = .optimize
+        launch(scan(.clean))
+    }
+    private func scan(_ action: Action) -> Run { Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections) }
+
+    /// Keeps the report, and announces it when its page is closed. Returns what is left of a checkup.
+    @discardableResult
+    func finish(_ report: Report) -> Action? {
+        reports = (reports + [report]).suffix(20)
+        save()
+        if report.action == .clean, report.isPreview { selection = Self.safest(report) }
+        if reopened?.action == report.action { reopened = nil }
+        run = nil
+        if page != report.action.page { news.append(report) }
+        defer { next = nil }
+        return next
+    }
 
     /// The last preview, as long as it can be trusted: under an hour old, and nothing was applied since.
     func pending(_ action: Action) -> Report? {
@@ -151,21 +211,12 @@ final class Model {
     }
 
     func cancel() {
+        next = nil
         work?.cancel()
         work = nil
         run = nil
         failure = nil
         Task { await loadHistory() }
-    }
-
-    func open(_ report: Report) { if !isRunning { self.report = report } }
-
-    /// Back to the measures. The report stays in the history.
-    func dismiss() {
-        guard !isRunning else { return }
-        run = nil
-        failure = nil
-        report = nil
     }
 
     func report(for session: History.Session) -> Report? {
@@ -184,9 +235,9 @@ final class Model {
 
     private func launch(_ new: Run, from preview: Report? = nil, keeping kept: [Report.Block] = []) {
         guard !isRunning else { return }
-        report = nil
         failure = nil
         run = new
+        news.removeAll { $0.action == new.action }
         let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0).filter { selection.contains($0.kind) } } ?? []
         work = Task {
             var stop: String?
@@ -201,7 +252,7 @@ final class Model {
             } catch { stop = error.localizedDescription }
             if Task.isCancelled { return }
             // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
-            guard let done = run, done.isComplete else { return failure = stop ?? "Mole stopped before the end." }
+            guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
             let log = await loadHistory()?.logs?.operations
             var items: [Item] = [], left: [(item: Item, reason: String)] = []
             if done.action == .clean, let path = done.isPreview ? done.listPath : log, let text = try? String(contentsOfFile: path, encoding: .utf8) {
@@ -209,11 +260,7 @@ final class Model {
                 if !done.isPreview { left = Item.left(text, since: done.started, of: promised) }
             }
             if Task.isCancelled { return }
-            let report = Report(done, items: items, left: left, kept: kept)
-            reports = (reports + [report]).suffix(20)
-            save()
-            self.report = report
-            run = nil
+            if let next = finish(Report(done, items: items, left: left, kept: kept)) { launch(scan(next)) }
         }
     }
 
@@ -228,7 +275,7 @@ final class Model {
     var issues: [Issue] { snapshot.map(Issue.all) ?? [] }
 
     var mood: Mood {
-        if let run {
+        if let run, isRunning || page == .overview || run.action == page.action {
             if let failure { return Mood(level: .critical, act: .failed, title: "Something went wrong.", detail: failure) }
             let title = switch (run.action, run.isPreview) {
             case (.clean, true): "Scanning your caches."
@@ -238,7 +285,13 @@ final class Model {
             }
             return Mood(level: .busy, act: .busy, title: title, detail: run.isPreview ? "Just looking, nothing changes." : "Keep the app open until it’s done.")
         }
-        if let report { return mood(of: report) }
+        if page == .overview, let announcement { return announcement }
+        if let action = page.action {
+            if let report { return mood(of: report) }
+            return action == .clean
+                ? Mood(level: .good, act: .clean, title: "Let’s find what can go.", detail: "Caches, logs and leftovers from deleted apps.")
+                : Mood(level: .good, act: .clean, title: "Let’s tune things up.", detail: "Small macOS fixes to keep it in shape.")
+        }
         if isPaused { return Mood(level: .asleep, act: .asleep, title: "Taking a nap.", detail: "Monitoring is paused.") }
         if let streamError { return Mood(level: .critical, act: .failed, title: "I can’t see a thing.", detail: streamError) }
         guard snapshot != nil else { return Mood(level: .busy, act: .busy, title: "Looking at your Mac.", detail: "First reading in progress.") }
@@ -246,6 +299,16 @@ final class Model {
             return Mood(level: .good, act: .clean, title: "All clean.", detail: "Disk, memory and battery are fine.")
         }
         return Mood(level: worst.level, act: .worried, title: worst.title, detail: worst.detail)
+    }
+
+    /// The unread results in one breath.
+    private var announcement: Mood? {
+        guard let unread else { return nil }
+        guard news.count > 1, news.allSatisfy(\.isPreview) else { return mood(of: unread) }
+        let toDo = news.filter(\.canApply)
+        if toDo.isEmpty { return Mood(level: .good, act: .clean, title: "All clean.", detail: "Nothing to delete, nothing to fix.") }
+        guard toDo.count > 1, let clean = toDo.first(where: { $0.action == .clean }), let optimize = toDo.first(where: { $0.action == .optimize }) else { return mood(of: toDo[0]) }
+        return Mood(level: .busy, act: .asking, title: mood(of: clean).title, detail: "Also \(optimize.count == 1 ? "1 thing" : "\(optimize.count) things") to improve.\nNothing has changed yet.")
     }
 
     private func mood(of report: Report) -> Mood {
@@ -259,7 +322,7 @@ final class Model {
             guard isPending else { return Mood(level: .asleep, act: .clean, title: "\(total) to free up.", detail: "\(old) Scan again to clean.") }
             let effect = report.block(.notice)?.bytes ?? 0
             return Mood(level: .busy, act: .asking, title: "\(total) to free up.",
-                        detail: effect < 1e6 ? "All of it is safe. Nothing is deleted yet." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe, \(bytes(effect)) with a side effect. Nothing is deleted yet.")
+                        detail: effect < 1e6 ? "All of it is safe. Nothing is deleted yet." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe, \(bytes(effect)) with a side effect.\nNothing is deleted yet.")
         case (.optimize, true):
             guard report.count > 0 else { return Mood(level: .good, act: .clean, title: "Everything’s in order.", detail: "Nothing to fix.") }
             let title = report.count == 1 ? "1 thing to improve." : "\(report.count) things to improve."

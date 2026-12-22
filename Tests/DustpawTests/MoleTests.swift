@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Dustpaw
@@ -255,4 +256,58 @@ private func sleeping(_ marker: String) -> Bool {
     p.standardOutput = FileHandle.nullDevice
     try? p.run(); p.waitUntilExit()
     return p.terminationStatus == 0
+}
+
+/// macOS reads the icons itself: one it cannot read, or a solid one with its detail filled in, would go unnoticed.
+@MainActor @Test(arguments: Icon.allCases) func everyIconIsDrawn(icon: Icon) throws {
+    let side = Int(icon.size) * 4
+    let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    icon.image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    NSGraphicsContext.restoreGraphicsState()
+    func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+    let ink = (0..<side).flatMap { x in (0..<side).map { alpha(x, $0) } }.filter { $0 > 0.5 }.count
+    #expect(Double(ink) / Double(side * side) > 0.03 && Double(ink) / Double(side * side) < 0.8)
+    if [.circleCheckSolid, .circleXSolid, .circleMinusSolid, .warningSolid].contains(icon) {
+        let middle = side / 4..<side * 3 / 4
+        #expect(middle.contains { x in middle.contains { alpha(x, $0) < 0.05 } }, "the detail is cut out")
+    }
+}
+
+private func cleanScan(_ size: String) -> Report { Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · \(size) dry\n=====\nPotential space: \(size)\n=====")) }
+private func systemCheck(_ count: Int) -> Report { Report(run(.optimize, "➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply \(count) optimizations\n=====")) }
+private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json") }
+
+@MainActor @Test func theMenuOpensTheLastReportAndHistoryAnOlderOne() throws {
+    let file = reportsFile(), old = cleanScan("1.20GB"), last = cleanScan("3.56GB")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try JSONEncoder().encode([old, last]).write(to: file)
+    let model = Model(file: file)
+    #expect(model.page == .overview && model.report == nil)
+    model.go(.clean); #expect(model.report?.id == last.id)
+    model.open(old); #expect(model.page == .clean && model.report?.id == old.id)
+    model.go(.optimize); #expect(model.report == nil)
+    model.go(.clean); #expect(model.report?.id == last.id)
+}
+
+@MainActor @Test func aResultIsAnnouncedUntilItIsRead() {
+    let file = reportsFile(), model = Model(file: file), scan = cleanScan("3.56GB"), check = systemCheck(2)
+    defer { try? FileManager.default.removeItem(at: file) }
+    model.finish(scan); #expect(model.unread?.id == scan.id && model.mood.act == .asking)
+    model.finish(check)
+    #expect(model.mood.title.hasPrefix("3.56") && model.mood.detail == "Also 2 things to improve.\nNothing has changed yet.")
+    model.go(.clean); #expect(model.unread?.id == check.id)
+    model.go(.overview); #expect(model.mood.title == "2 things to improve.")
+    model.go(.optimize); #expect(model.unread == nil)
+    // Its page is open: nothing to announce.
+    model.finish(systemCheck(1)); #expect(model.unread == nil && model.report?.count == 1)
+}
+
+@MainActor @Test func aCheckupGoesOnWithTheSystem() {
+    let file = reportsFile(), model = Model(file: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    model.next = .optimize
+    #expect(model.finish(cleanScan("3.56GB")) == .optimize && model.next == nil)
+    #expect(model.finish(systemCheck(2)) == nil)
 }
