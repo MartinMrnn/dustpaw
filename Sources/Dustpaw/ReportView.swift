@@ -113,7 +113,6 @@ private struct BlockView: View {
                 }
             default:
                 ForEach(block.rows.indices, id: \.self) { i in
-                    if i > 0 { Theme.line.frame(height: 1).padding(.leading, 23) }
                     row(block.rows[i])
                 }
             }

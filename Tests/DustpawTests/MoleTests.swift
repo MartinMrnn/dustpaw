@@ -274,3 +274,40 @@ private func sleeping(_ marker: String) -> Bool {
         #expect(middle.contains { x in middle.contains { alpha(x, $0) < 0.05 } }, "the detail is cut out")
     }
 }
+
+private func cleanScan(_ size: String) -> Report { Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · \(size) dry\n=====\nPotential space: \(size)\n=====")) }
+private func systemCheck(_ count: Int) -> Report { Report(run(.optimize, "➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply \(count) optimizations\n=====")) }
+private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json") }
+
+@MainActor @Test func theMenuOpensTheLastReportAndHistoryAnOlderOne() throws {
+    let file = reportsFile(), old = cleanScan("1.20GB"), last = cleanScan("3.56GB")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try JSONEncoder().encode([old, last]).write(to: file)
+    let model = Model(file: file)
+    #expect(model.page == .overview && model.report == nil)
+    model.go(.clean); #expect(model.report?.id == last.id)
+    model.open(old); #expect(model.page == .clean && model.report?.id == old.id)
+    model.go(.optimize); #expect(model.report == nil)
+    model.go(.clean); #expect(model.report?.id == last.id)
+}
+
+@MainActor @Test func aResultIsAnnouncedUntilItIsRead() {
+    let file = reportsFile(), model = Model(file: file), scan = cleanScan("3.56GB"), check = systemCheck(2)
+    defer { try? FileManager.default.removeItem(at: file) }
+    model.finish(scan); #expect(model.unread?.id == scan.id && model.mood.act == .asking)
+    model.finish(check)
+    #expect(model.mood.title.hasPrefix("3.56") && model.mood.detail == "Also 2 things to improve.\nNothing has changed yet.")
+    model.go(.clean); #expect(model.unread?.id == check.id)
+    model.go(.overview); #expect(model.mood.title == "2 things to improve.")
+    model.go(.optimize); #expect(model.unread == nil)
+    // Its page is open: nothing to announce.
+    model.finish(systemCheck(1)); #expect(model.unread == nil && model.report?.count == 1)
+}
+
+@MainActor @Test func aCheckupGoesOnWithTheSystem() {
+    let file = reportsFile(), model = Model(file: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    model.next = .optimize
+    #expect(model.finish(cleanScan("3.56GB")) == .optimize && model.next == nil)
+    #expect(model.finish(systemCheck(2)) == nil)
+}

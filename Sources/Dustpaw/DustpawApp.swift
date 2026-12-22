@@ -17,6 +17,8 @@ struct DustpawApp: App {
         .defaultSize(width: 1080, height: 770)
         .commands {
             CommandMenu("Mole") {
+                Button("Run a checkup") { model.checkup() }
+                    .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
                 Button("Scan caches") { model.preview(.clean) }
                     .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
                 Button("Check system") { model.preview(.optimize) }
@@ -44,24 +46,23 @@ struct RootView: View {
         Group {
             if model.hasMole {
                 GeometryReader { geo in HStack(spacing: 0) {
+                    SidebarView().frame(width: 208)
                     VStack(spacing: 0) {
-                        HeroView(height: min(200, max(142, geo.size.height * 0.21)))
-                        Theme.line.frame(height: 1)
-                        ZStack {
-                            if let run = model.run {
-                                RunView(run: run).transition(.opacity)
-                            } else if let report = model.report {
-                                ReportView(report: report, isPending: report.id == model.pending(report.action)?.id).id(report.id).transition(.opacity)
-                            } else {
-                                MetricsView().transition(.opacity)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.run == nil).animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
+                        let isList = model.page == .history, height = min(190, max(142, geo.size.height * 0.21))
+                        // Out of sight on History, not gone: the cat would load again on the way back.
+                        HeroView(height: height, isNarrow: geo.size.width < 1010)
+                            .frame(height: isList ? 0 : height, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
+                        ZStack { content }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.current == nil)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
                     }
-                    Theme.line.frame(width: 1)
-                    RailView().frame(width: 264)
+                    .clipShape(.rect(cornerRadius: 10))
+                    .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
+                    .padding([.top, .trailing, .bottom], 8)
                 } }
+                .background(Theme.backdrop)
             } else {
                 MissingMoleView()
             }
@@ -75,6 +76,25 @@ struct RootView: View {
         }
         .onChange(of: model.mood.title) { _, title in
             AccessibilityNotification.Announcement("\(title) \(model.mood.detail)").post()
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.page {
+        case .overview: MetricsView().transition(.opacity)
+        case .history: HistoryView().transition(.opacity)
+        case .clean, .optimize:
+            if let run = model.current {
+                RunView(run: run).transition(.opacity)
+            } else if let report = model.report {
+                ReportView(report: report, isPending: report.id == model.pending(report.action)?.id).id(report.id).transition(.opacity)
+            } else {
+                Text(model.page == .clean
+                     ? "A scan takes 1 to 4 minutes and changes nothing. You get a report sorted by risk, then you decide what goes."
+                     : "A check changes nothing. You get the list of possible fixes, then you decide.")
+                    .font(Theme.body).foregroundStyle(Theme.secondary)
+                    .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).transition(.opacity)
+            }
         }
     }
 }

@@ -1,16 +1,19 @@
 import SwiftUI
 
-/// The cat, what it has to say, and the state of the Mac at a glance.
+/// The cat, what it has to say, and what to do next on this page.
 struct HeroView: View {
     let height: CGFloat
+    /// Not enough room for two buttons side by side.
+    let isNarrow: Bool
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.controlActiveState) private var activeState
+    @State private var isConfirming = false
 
     var body: some View {
         let mood = model.mood
-        HStack(spacing: 12) {
-            CatView(act: mood.act, framesPerSecond: mood.act == .asleep ? 10 : activeState == .inactive && !model.isRunning ? 12 : 30)
+        HStack(spacing: 14) {
+            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page == .history ? 10 : activeState == .inactive && !model.isRunning ? 12 : 30)
                 .frame(width: height * 1.05, height: height - 8)
                 .background(alignment: .bottom) {
                     // Contact shadow: puts the cat on the ground.
@@ -18,53 +21,74 @@ struct HeroView: View {
                         // The three dots and the "!" float.
                         .opacity(mood.act == .busy || mood.act == .failed ? 0 : 1)
                 }
+                .background { DotHalo().frame(width: height * 1.55, height: height * 1.3) }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(mood.title)
-                    .font(.system(size: height < 155 ? 26 : 32, weight: .semibold)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.8)
+                    .font(.system(size: isNarrow ? 26 : 30, weight: .semibold)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
-                Text(mood.detail)
-                    .font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                    .lineLimit(2)
-                if model.snapshot != nil, isHome, !model.isPaused {
-                    let subjects = Issue.Subject.allCases.filter(isKnown)
-                    ViewThatFits(in: .horizontal) {
-                        chips(subjects)
-                        VStack(alignment: .leading, spacing: 6) { chips(subjects.prefix(2)); chips(subjects.dropFirst(2)) }
-                    }
-                    .padding(.top, 8)
-                }
+                Text(mood.detail).font(.system(size: 14)).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             // Not the detail: it follows Mole's steps and would blur into the next one.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: mood.title)
             Spacer(minLength: 0)
-            if let snapshot = model.snapshot, isHome {
-                ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.trailing, 28)
-            }
+            (isNarrow ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) { buttons }.fixedSize()
+            if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
         }
-        .padding(.top, 8)
+        .padding(.leading, 12).padding(.trailing, 24).padding(.top, 8)
         .frame(height: height)
-        .background(DotGrid())
-        .clipped()
+        .confirmationDialog(confirmTitle, isPresented: $isConfirming) {
+            Button(model.page == .optimize ? "Apply" : "Delete", role: model.page == .optimize ? nil : .destructive) { model.apply() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.page == .optimize
+                 ? "Mole applies the improvements in the report. Anything that needs an admin password is skipped."
+                 : "\(effects)Deleted for good, without going through the Trash. The total may shift a little if apps changed since the scan.")
+        }
     }
 
-    private var isHome: Bool { model.run == nil && model.report == nil }
+    // MARK: what to do next
 
-    private func chips(_ subjects: some RandomAccessCollection<Issue.Subject>) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Array(subjects), id: \.self) { subject in
-                let issue = model.issues.first { $0.subject == subject }
-                Chip(text: subject.rawValue, level: issue?.level ?? .good, word: issue?.word ?? "all good")
+    @ViewBuilder private var buttons: some View {
+        if let action = model.page.action {
+            if model.isRunning, let run = model.current {
+                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)
+            } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
+                Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)
+                Button(applyLabel(report)) { isConfirming = true }.buttonStyle(ActionButtonStyle(kind: .primary))
+                    .disabled(model.isRunning || (action == .clean && model.selection.isEmpty))
+            } else {
+                let isFirst = model.report == nil && model.current == nil
+                Button(action == .clean ? (isFirst ? "Scan caches" : "Scan again") : (isFirst ? "Check system" : "Check again")) { model.preview(action) }
+                    .buttonStyle(ActionButtonStyle(kind: .primary)).disabled(model.isRunning)
+            }
+        } else if model.page == .overview {
+            if model.isRunning, let run = model.run {
+                Button("See progress") { model.go(run.action.page) }.buttonStyle(ActionButtonStyle())
+            } else if model.failure == nil, let report = model.unread {
+                Button("See the report") { model.go(report.action.page) }.buttonStyle(ActionButtonStyle(kind: .primary))
+            } else {
+                Button("Run a checkup") { model.checkup() }.buttonStyle(ActionButtonStyle(kind: .primary))
             }
         }
     }
 
-    private func isKnown(_ subject: Issue.Subject) -> Bool {
-        switch subject {
-        case .disk: model.snapshot?.disk != nil
-        case .battery: model.snapshot?.batteries?.isEmpty == false
-        default: true
-        }
+    private func applyLabel(_ report: Report) -> String {
+        report.action == .clean ? (model.selection.isEmpty ? "Nothing checked" : "Free \(amount(report))…") : report.count == 1 ? "Apply…" : "Apply all…"
+    }
+    private var confirmTitle: String {
+        guard let report = model.report else { return "" }
+        return report.action == .optimize ? "Apply the improvements?" : "Delete \(amount(report))?"
+    }
+    private var effects: String {
+        guard let rows = model.report?.block(.notice)?.rows, !rows.isEmpty else { return "" }
+        return (model.selection.contains(.notice) ? "Has a side effect: " : "You keep: ")
+            + rows.map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }.joined(separator: ", ") + ".\n\n"
+    }
+    /// Mole's own total when everything goes, else the sum of what is ticked.
+    private func amount(_ report: Report) -> String {
+        let ticked = report.choices.filter { model.selection.contains($0.kind) }
+        return ticked.count == report.choices.count ? report.total ?? "these caches" : bytes(ticked.reduce(0) { $0 + $1.bytes })
     }
 }
 

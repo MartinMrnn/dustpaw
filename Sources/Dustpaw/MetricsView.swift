@@ -18,7 +18,7 @@ struct MetricsView: View {
                         ProcessCard(processes: Array((s.topProcesses ?? []).prefix(5)))
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.bottom, 20).padding(.top, 4)
             } else if model.streamError != nil {
                 Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 200).padding(40)
             } else {

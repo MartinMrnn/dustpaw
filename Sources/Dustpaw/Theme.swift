@@ -3,7 +3,8 @@ import SwiftUI
 /// Design tokens: white and neutral greys, one blue accent, and colour for states only. Every text pair is at least 4.5:1.
 enum Theme {
     static let background = Color.white
-    static let rail = Color(hex: 0xF6F8FA)
+    /// Under the sidebar and around the white panel.
+    static let backdrop = Color(hex: 0xF3F5F8)
     static let line = Color(hex: 0xE1E5EA)
     static let track = Color(hex: 0xE9EDF1)
     static let text = Color(hex: 0x1F2328)
@@ -51,14 +52,6 @@ extension Mood.Level {
         case .asleep: Color(hex: 0x4B5560)
         }
     }
-    var icon: String {
-        switch self {
-        case .good: "checkmark.circle.fill"
-        case .warning, .critical: "exclamationmark.triangle.fill"
-        case .busy: "circle.dotted"
-        case .asleep: "moon.fill"
-        }
-    }
 }
 
 /// Blue is for actions: solid for the next step, tinted for the other one, white to step back.
@@ -72,7 +65,7 @@ struct ActionButtonStyle: ButtonStyle {
         switch kind {
         case .primary: isHovered ? Color(hex: 0x0757B5) : Theme.accent
         case .tinted: isHovered ? Color(hex: 0xD3E6FD) : Theme.accentSoft
-        case .plain: isHovered ? Theme.rail : .white
+        case .plain: isHovered ? Theme.backdrop : .white
         }
     }
 
@@ -93,49 +86,29 @@ struct ActionButtonStyle: ButtonStyle {
     }
 }
 
-/// A white card with a hairline border.
+/// A white card, barely lifted.
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.white, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+            .background { RoundedRectangle(cornerRadius: 12).fill(.white).shadow(color: Theme.text.opacity(0.06), radius: 4, y: 2) }
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.text.opacity(0.12), lineWidth: 0.5) }
     }
 }
 
-/// State as an icon, a word and a colour, never the colour alone.
-struct Chip: View {
-    let text: String
-    let level: Mood.Level
-    let word: String
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: level.icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(level.fill)
-            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(level == .good ? Theme.text : level.ink)
-        }
-        .padding(.horizontal, 9).frame(height: 24)
-        .background(.white, in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(level == .good ? Theme.line : level.fill.opacity(0.45)) }
-        .fixedSize()
-        .help("\(text): \(word)")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text).accessibilityValue(word)
-    }
-}
-
-/// A faint dot grid that fades out: texture, not colour.
-struct DotGrid: View {
+/// Dots around the cat only, gone before any edge: texture, not colour.
+struct DotHalo: View {
     var body: some View {
         Canvas { context, size in
             var dots = Path()
-            for x in stride(from: 7.0, to: size.width, by: 14) {
-                for y in stride(from: 7.0, to: size.height, by: 14) { dots.addEllipse(in: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)) }
+            for x in stride(from: 6.5, to: size.width, by: 13) {
+                for y in stride(from: 6.5, to: size.height, by: 13) { dots.addEllipse(in: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)) }
             }
-            context.fill(dots, with: .color(Theme.text.opacity(0.16)))
+            context.fill(dots, with: .color(Theme.text.opacity(0.32)))
         }
-        .mask(LinearGradient(colors: [.black, .black.opacity(0.25)], startPoint: .leading, endPoint: .trailing))
+        .mask(EllipticalGradient(stops: [.init(color: .black, location: 0.25), .init(color: .black.opacity(0.66), location: 0.55), .init(color: .clear, location: 0.96)]))
         .accessibilityHidden(true)
     }
 }
