@@ -23,6 +23,22 @@ private final class Home {
         #expect(sqlite3_exec(handle, "pragma journal_mode = wal;" + sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(handle)))")
         sqlite3_close(handle)
     }
+    @discardableResult func git(_ arguments: String..., in folder: String) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: try #require(Repos.git))
+        process.arguments = ["-C", url.appending(path: folder).path, "-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"] + arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+    func repo(_ path: String) throws {
+        try write(path + "/notes.txt", "one\n")
+        try git("init", "-q", "-b", "main", in: path)
+        try git("add", ".", in: path)
+        #expect(try git("commit", "-q", "-m", "Start", in: path) == 0)
+    }
 }
 
 private let login = "11111111-2222-3333-4444-555555555555"
@@ -122,4 +138,58 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(Tool.claude.link(login)?.absoluteString == "claude://resume?session=\(login)")
     #expect(Tool.codex.link(login)?.absoluteString == "codex://threads/\(login)")
     #expect(Tool.claude.link("x&folder=/") == nil && Tool.cursor.link(login) == nil)
+}
+
+@Test func reposComeFromTheHomeFolderAndTheConversations() async throws {
+    let home = try Home()
+    try home.repo("Developer/shop-app")
+    try home.repo(".tools/plugin")
+    try home.repo(".hidden/dashboard")
+    try home.git("worktree", "add", "-q", "-b", "fix-login", home.url.appending(path: "Developer/shop-app-login").path, in: "Developer/shop-app")
+    // Someone's settings: the home folder is a repo too, and the others still show up.
+    try home.git("init", "-q", "-b", "main", in: "")
+    try home.write("Developer/shop-app/notes.txt", "two\n")
+    let talk = { (tool: Tool, folder: String) in Conversation(tool: tool, key: folder, title: "", folder: home.url.appending(path: folder).path, started: nil, used: nil, bytes: 0, file: home.url) }
+    let repos = Repos(home: home.url)
+    let (found, refused) = await repos.all([talk(.claude, "Developer/shop-app/src"), talk(.claude, "Developer/shop-app"), talk(.cursor, ".hidden/dashboard"), talk(.codex, "gone")])
+    let named = Dictionary(uniqueKeysWithValues: found.map { ($0.name, $0) })
+    #expect(refused.isEmpty && Set(named.keys) == ["shop-app", "shop-app-login", "dashboard", home.url.lastPathComponent], "a tool's own download stays out")
+    #expect(named["shop-app"]?.talks == [.claude: 2] && named["dashboard"]?.talks == [.cursor: 1])
+    #expect(named["shop-app-login"]?.original == "shop-app" && named["shop-app-login"]?.branch == "fix-login" && named["shop-app"]?.original == nil)
+    #expect(named["shop-app"]?.commit != nil && found.last?.commit == nil, "a repo without a commit comes last")
+    #expect(await repos.pending(try #require(named["shop-app"])) == .known(changes: 1, toPush: nil))
+}
+
+@Test func aFolderThatCannotBeReadIsNamed() async throws {
+    let home = try Home()
+    try home.repo("Documents/shop-app")
+    let closed = home.url.appending(path: "Documents").path
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: closed)
+    let (found, refused) = await Repos(home: home.url).all([])
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed)
+    #expect(found.isEmpty && refused.map { ($0.path as NSString).lastPathComponent } == ["Documents"] && !refused[0].isProtected)
+}
+
+@Test func commitsToPushAreCounted() async throws {
+    let home = try Home()
+    try home.repo("origin")
+    try home.git("clone", "-q", home.url.appending(path: "origin").path, home.url.appending(path: "copy").path, in: "")
+    try home.git("commit", "-q", "--allow-empty", "-m", "More", in: "copy")
+    #expect(await Repos(home: home.url).pending(Repo(folder: home.url.appending(path: "copy"))) == .known(changes: 0, toPush: 1))
+}
+
+/// Git runs what a repo's settings say, and a repo can come from anywhere.
+@Test(arguments: ["filter.x.clean", "core.fsmonitor"]) func aTrappedRepoRunsNothing(setting: String) async throws {
+    let home = try Home(), trace = home.url.appending(path: "trace").path
+    try home.write("trap/.gitattributes", "*.txt filter=x\n")
+    try home.repo("trap")
+    try home.git("config", setting, "touch '\(trace)'; cat", in: "trap")
+    try home.write("trap/notes.txt", "two\n")
+    let repos = Repos(home: home.url), one = try #require(await repos.all([]).found.first)
+    let pending = await repos.pending(one)
+    #expect(pending == (setting == "filter.x.clean" ? .unknown : .known(changes: 1, toPush: nil)))
+    #expect(!FileManager.default.fileExists(atPath: trace))
+    // The trap works: Git itself falls into it.
+    try home.git("status", in: "trap")
+    #expect(FileManager.default.fileExists(atPath: trace))
 }
