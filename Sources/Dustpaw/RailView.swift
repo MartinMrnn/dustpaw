@@ -14,7 +14,7 @@ struct RailView: View {
                 }
                 Spacer()
                 Button { model.togglePause() } label: {
-                    Image(systemName: model.isPaused ? "play.fill" : "pause.fill").font(.system(size: 11)).frame(width: 32, height: 32).contentShape(.rect)
+                    IconView(model.isPaused ? .play : .pause).frame(width: 32, height: 32).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.secondary)
@@ -24,9 +24,9 @@ struct RailView: View {
             }
             .padding(.bottom, 16)
 
-            action(.clean, icon: "wind", title: "Clean", text: "Caches, logs and leftovers from deleted apps.", scan: "Scan caches")
+            action(.clean, icon: .brush, title: "Clean", text: "Caches, logs and leftovers from deleted apps.", scan: "Scan caches")
             .padding(.bottom, 12)
-            action(.optimize, icon: "slider.horizontal.3", title: "Optimize", text: "Small macOS fixes to keep it in shape.", scan: "Check system")
+            action(.optimize, icon: .sliders, title: "Optimize", text: "Small macOS fixes to keep it in shape.", scan: "Check system")
             .padding(.bottom, 24)
 
             Text("History").font(Theme.title).padding(.bottom, 4)
@@ -73,11 +73,11 @@ struct RailView: View {
     }
 
     @ViewBuilder
-    private func action(_ action: Action, icon: String, title: String, text: String, scan: String) -> some View {
+    private func action(_ action: Action, icon: Icon, title: String, text: String, scan: String) -> some View {
         let shown = model.report?.action == action ? model.report : nil
         let pending = model.pending(action)
         Card { VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) { IconTile(icon: icon); Text(title).font(Theme.title) }
+            HStack(spacing: 10) { IconView(icon); Text(title).font(Theme.title) }
             Text(text).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
             if let run = model.run, run.action == action {
                 Button(!model.isRunning ? "Back to dashboard" : run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }
@@ -133,7 +133,7 @@ private struct HistoryRow: View {
     var body: some View {
         Button { if let report { model.open(report) } } label: {
             HStack(spacing: 10) {
-                Image(systemName: session.isPreview ? "magnifyingglass" : isPartial ? "exclamationmark.triangle.fill" : "checkmark").font(.system(size: 11, weight: .semibold))
+                IconView(session.isPreview ? .search : isPartial ? .warningSolid : .check)
                     .foregroundStyle(session.isPreview ? Theme.secondary : isPartial ? Mood.Level.warning.fill : Mood.Level.good.fill).frame(width: 14)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Theme.body).lineLimit(1)
@@ -141,7 +141,7 @@ private struct HistoryRow: View {
                 }
                 Spacer(minLength: 4)
                 Text(figure).font(Theme.caption.weight(.medium)).monospacedDigit().fixedSize().foregroundStyle(session.isPreview ? Theme.secondary : Mood.Level.good.ink)
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.secondary).opacity(report == nil ? 0 : 1)
+                IconView(.chevronRight).foregroundStyle(Theme.secondary).opacity(report == nil ? 0 : 1)
             }
             .padding(.horizontal, 8).frame(height: 42)
             .background(report != nil && (isHovered || report?.id == model.report?.id) ? Theme.track : .clear, in: .rect(cornerRadius: 8))

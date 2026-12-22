@@ -57,15 +57,15 @@ extension Report.Kind {
         case .fine: "Already in good shape"
         }
     }
-    var mark: (icon: String, color: Color) {
+    var mark: (icon: Icon, color: Color) {
         switch self {
-        case .safe, .removed, .improved, .fine: ("checkmark.circle.fill", Mood.Level.good.fill)
-        case .notice, .left: ("exclamationmark.triangle.fill", Mood.Level.warning.fill)
-        case .improvement: ("sparkles", Theme.accent)
-        case .yours: ("hand.raised.fill", Theme.secondary)
-        case .kept: ("lock.fill", Theme.secondary)
-        case .failed: ("xmark.circle.fill", Mood.Level.critical.fill)
-        case .aside: ("minus.circle.fill", Theme.neutral)
+        case .safe, .removed, .improved, .fine: (.circleCheckSolid, Mood.Level.good.fill)
+        case .notice, .left: (.warningSolid, Mood.Level.warning.fill)
+        case .improvement: (.sparklesSolid, Theme.accent)
+        case .yours: (.handSolid, Theme.secondary)
+        case .kept: (.lockSolid, Theme.secondary)
+        case .failed: (.circleXSolid, Mood.Level.critical.fill)
+        case .aside: (.circleMinusSolid, Theme.neutral)
         }
     }
 }
@@ -82,9 +82,7 @@ private struct BlockView: View {
     /// Grey bars stay on the disk, blue ones go or are gone.
     private var stays: Bool { block.kind == .yours || block.kind == .kept || (isChoice && !model.selection.contains(block.kind)) }
 
-    private var icon: some View {
-        Image(systemName: block.kind.mark.icon).font(.system(size: 13)).foregroundStyle(block.kind.mark.color).frame(width: 16).accessibilityHidden(true)
-    }
+    private var icon: some View { IconView(block.kind.mark.icon).foregroundStyle(block.kind.mark.color) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

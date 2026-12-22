@@ -32,7 +32,7 @@ struct MetricsView: View {
 
     private func processor(_ cpu: Snapshot.CPU) -> some View {
         Card {
-            CardHeader(icon: "cpu", name: "Processor", value: "\(Int(cpu.usage.rounded()))%", detail: "load \(decimal(cpu.load1))", issue: issue(.processor)) {
+            CardHeader(icon: .cpu, name: "Processor", value: "\(Int(cpu.usage.rounded()))%", detail: "load \(decimal(cpu.load1))", issue: issue(.processor)) {
                 CoreBars(cores: cpu.perCore ?? [])
             }
             Trend(series: [.init(color: Theme.accent, values: model.cpu)], ceiling: 100) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
@@ -41,7 +41,7 @@ struct MetricsView: View {
 
     private func memory(_ m: Snapshot.Memory) -> some View {
         Card {
-            CardHeader(icon: "memorychip", name: "Memory", value: "\(Int(m.usedPercent.rounded()))%",
+            CardHeader(icon: .memoryStick, name: "Memory", value: "\(Int(m.usedPercent.rounded()))%",
                        detail: "of \(bytes(m.total, .memory))", issue: issue(.memory)) {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Used \(bytes(m.used, .memory))")
@@ -56,10 +56,10 @@ struct MetricsView: View {
     private var network: some View {
         let peak = max(model.down.max() ?? 0, model.up.max() ?? 0)
         return Card {
-            CardHeader(icon: "network", name: "Network", value: nil, detail: nil, issue: nil) {
+            CardHeader(icon: .wifi, name: "Network", value: nil, detail: nil, issue: nil) {
                 HStack(spacing: 14) {
-                    rate("arrow.down", Theme.accent, "Download", model.down.last ?? 0)
-                    rate("arrow.up", Theme.neutral, "Upload", model.up.last ?? 0)
+                    rate(.arrowDown, Theme.accent, "Download", model.down.last ?? 0)
+                    rate(.arrowUp, Theme.neutral, "Upload", model.up.last ?? 0)
                 }
             }
             Text("Peak \(speed(peak))").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().padding(.bottom, 2)
@@ -69,9 +69,9 @@ struct MetricsView: View {
         }
     }
 
-    private func rate(_ icon: String, _ color: Color, _ name: String, _ value: Double) -> some View {
+    private func rate(_ icon: Icon, _ color: Color, _ name: String, _ value: Double) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
+            IconView(icon).foregroundStyle(color)
             Text(speed(value)).font(Theme.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
         .help(name)
@@ -86,7 +86,7 @@ private func speed(_ value: Double) -> String { "\(decimal(value, 2)) MB/s" }
 
 /// Icon, name and figure on the left; a small graph on the right.
 private struct CardHeader<Accessory: View>: View {
-    let icon: String
+    let icon: Icon
     let name: String
     let value: String?
     let detail: String?
@@ -95,15 +95,18 @@ private struct CardHeader<Accessory: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            IconTile(icon: icon, color: issue?.level.fill ?? Theme.secondary)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    IconView(icon).foregroundStyle(issue?.level.fill ?? Theme.secondary)
                     Text(name).font(Theme.label).foregroundStyle(Theme.secondary)
                     if let issue {
-                        Label(issue.word, systemImage: issue.level.icon).labelStyle(IssueLabelStyle(level: issue.level))
+                        HStack(spacing: 3) {
+                            IconView(.warningSolid).foregroundStyle(issue.level.fill)
+                            Text(issue.word).font(Theme.caption.weight(.medium)).foregroundStyle(issue.level.ink)
+                        }
                     }
                 }
-                .frame(height: value == nil ? 26 : 16)
+                .frame(height: 18)
                 if let value {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(value).font(Theme.headline)
@@ -119,15 +122,6 @@ private struct CardHeader<Accessory: View>: View {
         .padding(.bottom, 8)
     }
 }
-private struct IssueLabelStyle: LabelStyle {
-    let level: Mood.Level
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon.font(.system(size: 9)).foregroundStyle(level.fill)
-            configuration.title.font(Theme.caption.weight(.medium)).foregroundStyle(level.ink)
-        }
-    }
-}
 
 private struct DiskCard: View {
     let disk: Snapshot.Disk
@@ -138,7 +132,7 @@ private struct DiskCard: View {
         let gain = min(reclaimable ?? 0, disk.used)
         let used = issue?.level.fill ?? Theme.neutral
         Card {
-            CardHeader(icon: "internaldrive", name: "Disk", value: bytes(free), detail: "free of \(bytes(disk.total))", issue: issue) { EmptyView() }
+            CardHeader(icon: .hardDrive, name: "Disk", value: bytes(free), detail: "free of \(bytes(disk.total))", issue: issue) { EmptyView() }
             PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.accent)] : []), total: disk.total, height: 24)
                 .padding(.top, 4)
                 .accessibilityHidden(true)
@@ -147,9 +141,6 @@ private struct DiskCard: View {
                 Legend(color: used, name: "Used", value: bytes(disk.used - gain))
                 if gain > 0 { Legend(color: Theme.accent, name: "Can be freed", value: bytes(gain)) }
                 Legend(color: Color(hex: 0xCDD4DB), name: "Free", value: bytes(free))
-                if gain == 0 {
-                    Text("Scan your caches to see what you can free.").font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(2)
-                }
             }
         }
     }
@@ -167,7 +158,7 @@ private struct BatteryCard: View {
     }
     var body: some View {
         Card {
-            CardHeader(icon: isPlugged ? "bolt.fill" : "battery.\(battery.percent < 38 ? 25 : battery.percent < 63 ? 50 : battery.percent < 88 ? 75 : 100)percent",
+            CardHeader(icon: isPlugged ? .batteryCharging : battery.percent < 38 ? .batteryLow : battery.percent < 63 ? .batteryMedium : .batteryFull,
                        name: "Battery", value: "\(Int(battery.percent.rounded()))%", detail: timeLeft, issue: issue) { EmptyView() }
             PartsBar(parts: [(battery.percent, issue?.level.fill ?? Theme.accent)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
             Spacer(minLength: 4)
@@ -194,7 +185,7 @@ private struct ProcessCard: View {
         // 100% is one full core; the scale only grows past it.
         let scale = max(100, processes.map(\.cpu).max() ?? 0)
         Card {
-            Text("Busiest processes").font(Theme.label).foregroundStyle(Theme.secondary).padding(.bottom, 6)
+            HStack(spacing: 8) { IconView(.activity); Text("Busiest processes").font(Theme.label) }.foregroundStyle(Theme.secondary).padding(.bottom, 6)
             ForEach(processes) { process in
                 HStack(spacing: 10) {
                     Text(process.name).font(Theme.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)

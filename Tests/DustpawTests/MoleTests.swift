@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Dustpaw
@@ -255,4 +256,21 @@ private func sleeping(_ marker: String) -> Bool {
     p.standardOutput = FileHandle.nullDevice
     try? p.run(); p.waitUntilExit()
     return p.terminationStatus == 0
+}
+
+/// macOS reads the icons itself: one it cannot read, or a solid one with its detail filled in, would go unnoticed.
+@MainActor @Test(arguments: Icon.allCases) func everyIconIsDrawn(icon: Icon) throws {
+    let side = Int(icon.size) * 4
+    let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    icon.image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    NSGraphicsContext.restoreGraphicsState()
+    func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+    let ink = (0..<side).flatMap { x in (0..<side).map { alpha(x, $0) } }.filter { $0 > 0.5 }.count
+    #expect(Double(ink) / Double(side * side) > 0.03 && Double(ink) / Double(side * side) < 0.8)
+    if [.circleCheckSolid, .circleXSolid, .circleMinusSolid, .warningSolid].contains(icon) {
+        let middle = side / 4..<side * 3 / 4
+        #expect(middle.contains { x in middle.contains { alpha(x, $0) < 0.05 } }, "the detail is cut out")
+    }
 }

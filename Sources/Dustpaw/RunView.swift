@@ -51,7 +51,7 @@ private struct SectionRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Group {
-                if isCurrent { ProgressView().controlSize(.mini) } else { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Mood.Level.good.fill) }
+                if isCurrent { ProgressView().controlSize(.mini) } else { IconView(.check).foregroundStyle(Mood.Level.good.fill) }
             }
             .frame(width: 16)
             .accessibilityLabel(isCurrent ? "In progress" : "Done")

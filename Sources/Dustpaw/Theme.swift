@@ -105,17 +105,6 @@ struct Card<Content: View>: View {
     }
 }
 
-struct IconTile: View {
-    let icon: String
-    var color = Theme.secondary
-    var body: some View {
-        Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
-            .frame(width: 26, height: 26)
-            .background(color == Theme.secondary ? Theme.track : color.opacity(0.12), in: .rect(cornerRadius: 7))
-            .accessibilityHidden(true)
-    }
-}
-
 /// State as an icon, a word and a colour, never the colour alone.
 struct Chip: View {
     let text: String
