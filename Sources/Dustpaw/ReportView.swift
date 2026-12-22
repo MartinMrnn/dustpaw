@@ -46,6 +46,7 @@ extension Report.Kind {
         switch self {
         case .safe: "Safe to delete"
         case .notice: "Has a side effect"
+        case .left: "Not fully cleaned"
         case .removed: "Cleaned"
         case .kept: "Kept, as you chose"
         case .improvement: "Can be improved"
@@ -59,7 +60,7 @@ extension Report.Kind {
     var mark: (icon: String, color: Color) {
         switch self {
         case .safe, .removed, .improved, .fine: ("checkmark.circle.fill", Mood.Level.good.fill)
-        case .notice: ("exclamationmark.triangle.fill", Mood.Level.warning.fill)
+        case .notice, .left: ("exclamationmark.triangle.fill", Mood.Level.warning.fill)
         case .improvement: ("sparkles", Theme.accent)
         case .yours: ("hand.raised.fill", Theme.secondary)
         case .kept: ("lock.fill", Theme.secondary)

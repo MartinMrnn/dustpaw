@@ -25,7 +25,7 @@ A scan changes nothing. It ends with a report sorted by risk, in plain words:
 
 ### Cleans only what you check
 
-Only “Safe to delete” is checked at first. You confirm, it cleans, and it shows what was really removed and what was kept.
+Only “Safe to delete” is checked at first. You confirm, it cleans, and it shows what was really removed and what was kept. If something could not be deleted, it says so and why.
 
 ![After a cleanup: what was cleaned and what was kept](docs/cleaned.png)
 

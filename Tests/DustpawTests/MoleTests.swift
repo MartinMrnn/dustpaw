@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Dustpaw
 
-private func run(_ action: Action, _ text: String) -> Run {
-    var run = Run(action: action, isPreview: true)
+private func run(_ action: Action, _ text: String, isPreview: Bool = true) -> Run {
+    var run = Run(action: action, isPreview: isPreview)
     text.split(separator: "\n", omittingEmptySubsequences: false).forEach { run.ingest(String($0)) }
     return run
 }
@@ -153,6 +153,27 @@ private let list = """
     """, since: start)
     #expect(items.map(\.path) == ["/Users/me/Library/Caches/A (1)", "/Users/me/.npm"])
     #expect(items.map(\.bytes) == [15.2e6, 0])
+}
+
+/// Mole says "Cleanup complete" even when it gave up on a folder: only its log tells.
+@Test func whatMoleDidNotFinishIsReported() throws {
+    let start = try #require(Mole.dates.date(from: "2026-12-22 18:00:00"))
+    let safe = Item.preview(list).filter { $0.kind == .safe }
+    let log = """
+    [2026-12-22 17:59:59] [clean run=a] FAILED /Users/me/Library/Caches/com.apple.helpd (removal timed out)
+    [2026-12-22 18:00:01] [clean run=b] SKIPPED /Users/me/Library/Caches/Google (whitelist)
+    [2026-12-22 18:00:01] [clean run=b] REMOVED /Users/me/Library/Caches/Google/Chrome/Default (1.42GB)
+    [2026-12-22 18:00:02] [clean run=b] SKIPPED /Users/me/.npm/_cacache (whitelist)
+    [2026-12-22 18:00:32] [clean run=b] FAILED /Users/me/Library/Caches/Arc (removal timed out)
+    [2026-12-22 18:00:33] [clean run=b] SKIPPED /Users/me/Library/Logs/Claude (live user cache)
+    [2026-12-22 18:00:34] [clean run=b] FAILED /Library/Caches/never-promised (auth required)
+    """
+    let left = Item.left(log, since: start, of: safe)
+    #expect(left.map(\.item.path) == ["/Users/me/Library/Caches/Arc", "/Users/me/Library/Logs/Claude"])
+    let r = Report(run(.clean, "=====\nCleanup complete\nRemoved: 1.42GB · 1 item\n=====", isPreview: false), items: Item.removed(log, since: start), left: left)
+    #expect(r.blocks.map(\.kind) == [.left, .removed])
+    #expect(r.block(.left)?.rows.map(\.name) == ["Arc", "Claude"] && r.block(.left)?.rows.first?.contents == "up to 7.14\u{00A0}GB left")
+    #expect(r.block(.left)?.rows.map(\.text) == ["Mole ran out of time. Scan again to finish.", "In use during the cleanup. Quit the app, then scan again."])
 }
 
 /// The names must match between Swift and Avatar/cat.js, or the cat would silently stay as it was.
