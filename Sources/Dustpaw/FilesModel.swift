@@ -39,12 +39,12 @@ final class FilesModel {
     }
 
     /// The folders macOS asks about.
-    var asked: [String] { ["Desktop", "Documents", "Downloads"].map { home.appending(path: $0).path } }
+    nonisolated static func asked(in home: URL) -> [String] { ["Desktop", "Documents", "Downloads"].map { home.appending(path: $0).path } }
 
     /// Back from the Finder or from Settings: some files may be gone, a folder may be allowed.
     func comeBack(to page: Page) {
         forgetMissing()
-        let blocked = scan?.refused.map(\.path).filter(asked.contains) ?? []
+        let blocked = scan?.refused.map(\.path).filter(Self.asked(in: home).contains) ?? []
         guard blocked.contains(where: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) != nil }) else { return }
         scan?.date = .distantPast
         open(page)

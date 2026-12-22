@@ -45,6 +45,12 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ![Large files: the biggest files of the home folder, and the details of one of them](docs/files.png)
 
+### Shows what your AI tools keep
+
+**AI** lists your conversations from Claude Code, Codex, Cursor and Antigravity, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, or show it in the Finder. Nothing leaves your Mac.
+
+![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
+
 ### Remembers
 
 Past scans and cleanups stay in the history. Click one to read its report again.
@@ -81,7 +87,7 @@ Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Ma
 - **Unknown places are never called safe.**
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
-- **The Files pages only read.** To delete something, you do it yourself in the Finder.
+- **The Files and AI pages only read.** To delete something, you do it yourself in the Finder.
 - **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Like any cleaner, use it at your own risk and keep a backup.
@@ -113,6 +119,17 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Only files over 1 MB are listed.
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded, and nothing is saved. See `Files.swift`.
+
+</details>
+
+<details>
+<summary>What the AI pages read</summary>
+
+- The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
+- The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
+- Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
+- The settings of a repo can make Git run commands. Dustpaw looks at them first, and leaves such a repo as “Unknown”. See `Repos.swift`.
+- The lists stay in memory: nothing is saved.
 
 </details>
 
