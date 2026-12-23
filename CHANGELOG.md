@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 · 2026-12-23 · your AI toolbox
+
+- **Toolbox, a new page in the AI group**: everything made for your AI tools in one list, with skills, plugins, connectors (MCP servers), agents and instruction files. Logos say which of Claude Code, Codex, Grok Build and Antigravity use each one. An orange dot marks what is worth a look, such as two versions of the same skill, or one not used for 90 days. The keys in connector settings are never shown. Cursor now has its new name, Grok Build (#40, #44)
+- **Repos becomes Projects**: your Git repos, and next to them what Antigravity and Claude made in hidden folders. A project without Git history may be the only copy: Dustpaw says so, and asks before it goes to the Trash (#45)
+- **Pages open with a soft fade**: the cat no longer crosses the window between the Overview, Clean and Optimize (#38)
+- **Dustpaw builds with Swift 6.2**: older Command Line Tools stopped on an error. Each change is now checked with that version (#37)
+- **The README shows the real logos** of browsers and apps in its pictures (#39)
+
 ## 1.5.0 · 2026-12-23 · see what goes, and choose it
 
 - **Clean and Optimize have a new look**: what Dustpaw finds is on cards, with icons and the logos of your apps, instead of long lists. Each thing is called what it is: a cache, logs, a list (#28)
