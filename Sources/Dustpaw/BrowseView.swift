@@ -345,7 +345,7 @@ struct FileButtons: View {
         }
     }
     private func button(_ title: String, _ icon: Icon, kind: ActionButtonStyle.Kind = .plain, _ action: @escaping (URL) -> Void) -> some View {
-        Button { FileManager.default.fileExists(atPath: url.path) ? action(url) : missing() } label: {
+        Button { url.isThere ? action(url) : missing() } label: {
             HStack(spacing: 7) { IconView(icon); Text(title) }
         }
         .buttonStyle(ActionButtonStyle(kind: kind))

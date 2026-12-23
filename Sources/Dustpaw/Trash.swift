@@ -26,7 +26,7 @@ final class Trash {
 
     /// Everything or nothing: half a conversation is of no use.
     func move(_ name: String, _ items: [URL], risks: [String] = []) {
-        guard items.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return forgetMissing() }
+        guard items.allSatisfy(\.isThere) else { return forgetMissing() }
         guard risks.isEmpty else {
             question = Question(name: name, risks: risks) { [weak self] in self?.move(name, items) }
             return
