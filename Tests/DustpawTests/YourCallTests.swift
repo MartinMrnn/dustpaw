@@ -225,9 +225,12 @@ private extension Desk {
     let desk = try Desk(); try desk.folder("dev/notes/target")
     let model = try await desk.model("  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge")
     try await desk.include(model, "Build files")
-    model.selection = model.selection.filter { $0.card == "Build files" }
+    let all = model.selection; model.selection = all.filter { $0.card == "Build files" }
     #expect(model.mood.detail == "2.1\u{00A0}MB to the Trash.")
-    model.apply()
+    // Ticked after the last word, while the page fades out: it stays.
+    var hidden: [() -> Void] = []; model.turn = { hidden.append($0) }
+    model.apply(); model.selection = all; #expect(hidden.count == 1 && !model.isRunning)
+    model.turn = { $0() }; hidden.forEach { $0() }
     try await wait { !model.isRunning }
     let r = try #require(model.report)
     #expect(desk.order == ["trash target"] && r.isWithoutMole && r.blocks.map(\.kind) == [.binned, .kept] && r.total == nil)
