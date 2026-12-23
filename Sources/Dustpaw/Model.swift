@@ -217,15 +217,17 @@ final class Model {
 
     private var wholeBoard: Board { ownBoard ?? .standard(canShow: canShow) }
     /// What is on screen.
-    var board: Board { Board(tiles: wholeBoard.tiles.filter { canShow($0.widget) }) }
-    var library: [WidgetKind] { WidgetKind.allCases.filter { canShow($0) && board.rank(of: $0) == nil } }
+    var board: Board { Board(places: wholeBoard.places.filter { canShow($0.key) }) }
+    var library: [WidgetKind] {
+        let places = board.places
+        return WidgetKind.allCases.filter { canShow($0) && places[$0] == nil }
+    }
     var isStandard: Bool { board == .standard(canShow: canShow) }
 
     func arrange(_ new: Board) {
-        var whole = new
-        // The ones this Mac cannot fill today keep their rank, as long as nothing took their room.
-        for (rank, tile) in wholeBoard.tiles.enumerated() where !canShow(tile.widget) { whole.tiles.insert(tile, at: min(rank, whole.tiles.count)) }
-        saveBoard(whole.fits ? whole : new)
+        // The ones this Mac cannot fill today keep their place, or take a free one.
+        let whole = wholeBoard
+        saveBoard(whole.widgets.filter { !canShow($0) }.reduce(new) { $0.adding($1, size: whole.places[$1]!.size, at: whole.places[$1]!.spot) ?? $0 })
     }
     func restoreBoard() { saveBoard(nil) }
     private func saveBoard(_ board: Board?) {
@@ -244,7 +246,7 @@ final class Model {
     /// Asks macOS only for what is on the board, or in the open library.
     private func sense() async {
         let all: Set<WidgetKind> = [.temperature, .graphics, .appMemory]
-        let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).tiles.map(\.widget))
+        let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).places.keys)
         let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
         silent.subtract(wanted)
         if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }

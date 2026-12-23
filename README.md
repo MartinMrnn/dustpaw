@@ -15,7 +15,7 @@ The age of your Mac, its disk, battery, memory, temperature and processor, live,
 
 ### Lets you choose what you see
 
-**Edit widgets** (⌘E) opens a library next to the Overview. Drag a widget in and the others make room, click the red mark to take one out, or pull a corner to change its size. There are sixteen, such as your network, what fills your disk, and your busiest processes. **Restore default** brings back the first layout.
+**Edit widgets** (⌘E) opens a library next to the Overview, sorted by category. Drop a widget where you want it: the ones under it step aside, and an empty place stays empty. Click the red mark to take one out, or pull a corner to change its size. There are sixteen, such as your network, what fills your disk, and your busiest processes. **Restore default** brings back the first layout.
 
 ![Editing the Overview: a widget dragged from the library, and the one that gives way to it](docs/widgets.png)
 

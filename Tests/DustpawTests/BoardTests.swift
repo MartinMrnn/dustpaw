@@ -2,37 +2,74 @@ import Foundation
 import Testing
 @testable import Dustpaw
 
-private func board(_ tiles: (WidgetKind, Int)...) -> Board { Board(tiles: tiles.map { .init(widget: $0.0, size: $0.1) }) }
+/// Each line is a widget, its size and its place, from 0 to 11.
+private func board(_ lines: String...) -> Board { Board(saved: lines) ?? Board(places: [:]) }
 /// Six medium cards, two on each row.
-private let six = board((.processor, 2), (.memory, 2), (.disk, 2), (.network, 2), (.battery, 2), (.processes, 2))
-private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.places[widget].map { [$0.row, $0.column, $0.size] } }
+private let six = board("processor 2 0", "memory 2 2", "disk 2 4", "network 2 6", "battery 2 8", "processes 2 10")
+/// Two small ones and three medium ones, with an empty place in every row.
+private let airy = board("disk 2 0", "temperature 1 3", "appMemory 2 5", "uptime 1 8", "processor 2 10")
+private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: size).center }
 
 @Test func theFirstBoardIsFullOnEveryMac() {
-    let first = Board.standard { _ in true }
-    #expect(first == board((.age, 1), (.disk, 2), (.battery, 1), (.appMemory, 2), (.memory, 2), (.temperature, 1), (.processor, 2), (.uptime, 1)))
-    #expect([.age, .disk, .battery, .temperature, .processor, .uptime].map { place(first, $0) } == [[0, 0, 1], [0, 1, 2], [0, 3, 1], [2, 0, 1], [2, 1, 2], [2, 3, 1]])
+    #expect(Board.standard { _ in true }.saved == ["age 1 0", "disk 2 1", "battery 1 3", "appMemory 2 4", "memory 2 6", "temperature 1 8", "processor 2 9", "uptime 1 11"])
     // What a Mac has nothing for never leaves a hole.
     for missing: Set<WidgetKind> in [[], [.temperature], [.battery, .age], [.battery, .age, .temperature]] {
         let board = Board.standard { !missing.contains($0) }
-        #expect(board.tiles.reduce(0) { $0 + $1.size } == 12 && board.places.count == board.tiles.count && missing.isDisjoint(with: board.tiles.map(\.widget)), "\(missing)")
+        #expect(board.places.values.reduce(0) { $0 + $1.size } == 12 && missing.isDisjoint(with: board.places.keys), "\(missing)")
         // These two read folders, and macOS would ask for access on the first launch.
-        #expect(board.rank(of: .category) == nil && board.rank(of: .sources) == nil)
+        #expect(board.places[.category] == nil && board.places[.sources] == nil)
     }
 }
 
-@Test func aSmallWidgetFillsTheGapBeforeIt() {
-    let mixed = board((.processor, 1), (.memory, 2), (.disk, 2), (.uptime, 1))
-    #expect(place(mixed, .memory) == [0, 1, 2] && place(mixed, .disk) == [1, 0, 2] && place(mixed, .uptime) == [0, 3, 1])
+@Test func anEmptyPlaceStaysEmpty() throws {
+    // From the top row to the bottom one, with room left above.
+    let (down, out) = airy.dropping(.temperature, size: 1, at: center(9, 1))
+    #expect(down == board("disk 2 0", "temperature 1 9", "appMemory 2 5", "uptime 1 8", "processor 2 10") && out.isEmpty)
+    #expect(airy.removing(.disk).places == airy.places.filter { $0.key != .disk }, "nobody moves")
+    #expect(airy.dropping(.temperature, size: 1, at: CGPoint(x: 3.8, y: 0.2)).board == airy, "barely lifted")
+    // Past the edges, the nearest place still counts.
+    #expect(airy.dropping(.temperature, size: 1, at: CGPoint(x: -40, y: 40)).board.places[.temperature]?.spot == 8)
 }
 
-@Test func twelvePlacesAlwaysFit() {
-    // Every order of small and medium widgets: enough places means a place for each.
-    func check(_ sizes: [Int]) {
-        let list = Board(tiles: zip(WidgetKind.allCases, sizes).map { .init(widget: $0, size: $1) })
-        #expect(list.places.count == sizes.count, "\(sizes)")
-        for size in 1...2 where sizes.count < 12 && sizes.reduce(size, +) <= 12 { check(sizes + [size]) }
+@Test func whatIsInTheWayStepsAside() {
+    // Only the one it covers moves, to the nearest free place.
+    #expect(airy.dropping(.temperature, size: 1, at: center(5, 1)).board == board("disk 2 0", "temperature 1 5", "appMemory 2 6", "uptime 1 8", "processor 2 10"))
+    // On a full board, the place it left is the only free one: they swap.
+    #expect(six.dropping(.processor, size: 2, at: center(10, 2)).board == board("processes 2 0", "memory 2 2", "disk 2 4", "network 2 6", "battery 2 8", "processor 2 10"))
+    // Two small ones for a medium one.
+    let small = board("memory 2 0", "uptime 1 10", "age 1 11", "disk 2 4", "network 2 6", "battery 2 8", "processor 2 2")
+    #expect(small.dropping(.memory, size: 2, at: center(10, 2)).board.places.filter { [.uptime, .age].contains($0.key) }.values.map(\.spot).sorted() == [0, 1])
+}
+
+@Test func aMediumWidgetNeedsTwoPlacesSideBySide() throws {
+    // Two free places, but apart: its neighbour makes room.
+    let apart = board("processor 2 0", "memory 2 2", "disk 2 4", "network 2 6", "graphics 1 9", "age 1 10")
+    #expect(try #require(apart.resizing(.graphics, to: 2)) == board("processor 2 0", "memory 2 2", "disk 2 4", "network 2 6", "graphics 2 9", "age 1 11"))
+    // Six medium ones: none can stand in the middle of a row, it goes next to it.
+    #expect(try #require(six.dropping(.processor, size: 2, at: center(5, 2)).board.places[.processor]).column != 1)
+}
+
+@Test func everyDropHasAPlace() {
+    // Every row of small, medium and empty places, on every other row: nobody is lost, nobody overlaps.
+    var rows: [[(Int, Int)]] = []
+    func fill(_ column: Int, _ row: [(Int, Int)]) {
+        guard column < 4 else { rows.append(row); return }
+        fill(column + 1, row)
+        for size in 1...2 where column + size <= 4 { fill(column + size, row + [(column, size)]) }
     }
-    check([])
+    fill(0, [])
+    #expect(rows.count == 29)
+    var tried = 0
+    for a in 0..<29 { for b in 0..<29 { for c in 0..<29 where (a * 841 + b * 29 + c) % 97 == 0 {
+        let spots = [a, b, c].enumerated().flatMap { row, kind in rows[kind].map { (row * 4 + $0.0, $0.1) } }
+        let board = Board(places: Dictionary(uniqueKeysWithValues: zip(WidgetKind.allCases, spots).map { ($0, Board.Place(spot: $1.0, size: $1.1)) }))
+        for (widget, place) in board.places { for target in Board.Place.all(place.size) {
+            let (new, out) = board.dropping(widget, size: place.size, at: target.center), taken = new.places.values.flatMap { $0.spot..<$0.spot + $0.size }
+            tried += 1
+            guard out.isEmpty, new.places.count == board.places.count, Set(taken).count == taken.count, new.places[widget] == target || place.size == 2 && target.column == 1 else { Issue.record("\(board.saved) \(widget) \(target)"); return }
+        } }
+    } } }
+    #expect(tried > 10_000)
 }
 
 @Test func addingRemovingAndResizing() throws {
@@ -40,19 +77,19 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
     let roomy = six.removing(.network)
     #expect(roomy.adding(.memory) == nil, "never twice")
     let more = try #require(roomy.adding(.uptime))
-    #expect(place(more, .uptime) == [2, 2, 1] && more.resizing(.uptime, to: 2) == nil)
+    #expect(more.places[.uptime]?.spot == 6 && more.resizing(.uptime, to: 2) == nil, "the first free place")
     #expect(try #require(six.resizing(.memory, to: 1)).adding(.graphics) != nil)
     #expect(try #require(more.adding(.graphics)).resizing(.graphics, to: 2) == nil, "no room to grow")
 }
 
 @Test func aResizedWidgetStaysNearItsPlace() throws {
     // In the last column, it grows to the left and sends its neighbour away, not itself to the next row.
-    let row = board((.processor, 1), (.memory, 1), (.disk, 1), (.battery, 1))
-    #expect(place(try #require(row.resizing(.battery, to: 2)), .battery) == [0, 2, 2])
-    #expect(place(try #require(row.resizing(.memory, to: 2)), .memory) == [0, 1, 2])
+    let row = board("processor 1 0", "memory 1 1", "disk 1 2", "battery 1 3")
+    #expect(try #require(row.resizing(.battery, to: 2)).places[.battery]?.spot == 2)
+    #expect(try #require(row.resizing(.memory, to: 2)) == board("processor 1 0", "memory 2 1", "disk 1 6", "battery 1 3"), "only its neighbour moves")
     let smaller = try #require(six.resizing(.network, to: 1))
-    #expect(place(smaller, .network) == [1, 2, 1] && smaller.resizing(.network, to: 1) == nil)
-    #expect(place(try #require(smaller.resizing(.network, to: 2)), .network) == [1, 2, 2])
+    #expect(smaller.places[.network]?.spot == 6 && smaller.resizing(.network, to: 1) == nil)
+    #expect(smaller.resizing(.network, to: 2) == six)
 }
 
 @Test func aPulledCornerFollowsThenResists() {
@@ -63,40 +100,50 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
     #expect(pull(412, canGrow: false).size == 1 && (200.01...218).contains(pull(412, canGrow: false).width), "a full board")
 }
 
-@Test func aDroppedWidgetTakesTheNearestPlace() {
-    // Barely lifted, nothing moves.
-    let memory = six.tiles[1]
-    #expect(six.dropping(memory, at: CGPoint(x: 3.1, y: 0.6)).board == six)
-    let moved = six.dropping(memory, at: CGPoint(x: 1, y: 2.4))
-    #expect(place(moved.board, .memory) == [2, 0, 2] && moved.out.isEmpty && moved.board.tiles.count == 6)
-    // Past the edges, the nearest place still counts.
-    #expect(place(six.dropping(memory, at: CGPoint(x: 40, y: 40)).board, .memory) == [2, 2, 2])
-}
-
 @Test func onAFullBoardTheNearestWidgetsGiveWay() {
-    let one = six.dropping(.init(widget: .uptime, size: 1), at: CGPoint(x: 2.5, y: 1.5))
-    #expect(one.out == [.network] && place(one.board, .uptime) == [1, 2, 1] && one.board.fits)
-    let small = Board(tiles: WidgetKind.allCases.prefix(12).map { .init(widget: $0, size: 1) })
-    let two = small.dropping(.init(widget: .cleanup, size: 2), at: CGPoint(x: 1, y: 0.5))
-    #expect(Set(two.out) == [.processor, .memory] && place(two.board, .cleanup) == [0, 0, 2] && two.board.places.count == 11)
+    let (one, out) = six.dropping(.uptime, size: 1, at: CGPoint(x: 2.5, y: 1.5))
+    #expect(out == [.network] && one == board("processor 2 0", "memory 2 2", "disk 2 4", "uptime 1 6", "battery 2 8", "processes 2 10"), "the rest of its room stays empty")
+    let small = Board(places: Dictionary(uniqueKeysWithValues: WidgetKind.allCases.prefix(12).enumerated().map { ($1, Board.Place(spot: $0, size: 1)) }))
+    let two = small.dropping(.uptime, size: 2, at: CGPoint(x: 1, y: 0.5))
+    #expect(Set(two.out) == Set(WidgetKind.allCases.prefix(2)) && two.board.places[.uptime]?.spot == 0 && two.board.places.count == 11)
 }
 
-@Test func theArrowsMoveOneStep() throws {
-    #expect(try #require(six.moving(.memory, by: -1)).tiles.first?.widget == .memory)
-    #expect(six.moving(.processor, by: -1) == nil && six.moving(.processes, by: 1) == nil)
-    #expect(place(try #require(six.moving(.memory, rows: 1)), .memory) == [1, 2, 2])
-    #expect(six.moving(.memory, rows: -1) == nil)
-    // Uptime fills the gap in the first row: one step back in the list alone would not show.
-    let mixed = board((.processor, 2), (.memory, 1), (.disk, 2), (.uptime, 1))
-    #expect(place(try #require(mixed.moving(.uptime, by: -1)), .uptime) == [0, 2, 1])
+@Test func theArrowsMoveOnePlace() throws {
+    #expect(try #require(airy.moving(.temperature, rows: 1)) == board("disk 2 0", "temperature 1 7", "appMemory 2 5", "uptime 1 8", "processor 2 10"))
+    #expect(try #require(airy.moving(.temperature, columns: -1)).places[.temperature]?.spot == 2)
+    #expect(airy.moving(.temperature, columns: 1) == nil && airy.moving(.temperature, rows: -1) == nil && airy.moving(.disk, columns: -1) == nil, "the edges")
+    // Over a neighbour, they swap. In the middle of a full row, there is no room for a medium one: it goes past.
+    #expect(try #require(airy.moving(.disk, columns: 1)).places[.disk]?.spot == 1)
+    #expect(try #require(six.moving(.processor, columns: 1)) == board("memory 2 0", "processor 2 2", "disk 2 4", "network 2 6", "battery 2 8", "processes 2 10"))
 }
 
 @Test func aSavedBoardComesBack() {
-    #expect(Board(saved: six.saved) == six)
-    #expect(Board(saved: []) == Board(tiles: []), "everything was removed on purpose")
-    #expect(Board(saved: ["{}", "memory", "memory 7"]) == nil)
-    #expect(Board(saved: ["memory 1", "hologram 2", "memory 2", "uptime 2", "disk 2"]) == board((.memory, 1), (.disk, 2)))
-    #expect(Board(saved: WidgetKind.allCases.map { "\($0.rawValue) 2" })?.tiles.count == 6, "too many: the first ones stay")
+    for board in [six, airy] { #expect(Board(saved: board.saved) == board) }
+    #expect(Board(saved: []) == Board(places: [:]), "everything was removed on purpose")
+    #expect(Board(saved: ["{}", "memory", "memory 7", "memory 2 1 1"]) == nil)
+    #expect(Board(saved: ["memory 1 5", "hologram 2 0", "memory 2 8", "uptime 2 0", "disk 2 10"])?.saved == ["memory 1 5", "disk 2 10"])
+    // Off the board, across two rows, or on another one: the first free place.
+    #expect(Board(saved: ["memory 1 5", "disk 1 5", "network 2 3", "uptime 1 40"])?.saved == ["disk 1 0", "network 2 1", "uptime 1 3", "memory 1 5"])
+}
+
+@Test func aBoardFromBeforeOpensAsItWas() {
+    // Until 1.4.1, no place was saved: each widget went to the first one where it fitted.
+    #expect(Board(saved: ["processor 1", "memory 2", "disk 2", "uptime 1"])?.saved == ["processor 1 0", "memory 2 1", "uptime 1 3", "disk 2 4"])
+    #expect(Board(saved: ["processor 2", "memory 2", "disk 2", "network 2", "battery 2", "processes 2"]) == six)
+    #expect(Board(saved: WidgetKind.allCases.map { "\($0.rawValue) 2" })?.places.count == 6, "too many: the first ones stay")
+    // Every order of small and medium widgets that took 12 places at most.
+    func check(_ sizes: [Int]) {
+        let lines = zip(WidgetKind.allCases.filter { $0.sizes.contains(2) }, sizes).map { "\($0.rawValue) \($1)" }
+        if sizes.count <= 12, Board(saved: lines)?.places.count != sizes.count, !sizes.isEmpty { Issue.record("\(sizes)") }
+        for size in 1...2 where sizes.count < 12 && sizes.reduce(size, +) <= 12 { check(sizes + [size]) }
+    }
+    check([])
+}
+
+@Test func theLibraryIsSortedByGroup() {
+    let groups = WidgetKind.allCases.map(\.group)
+    #expect(zip(groups, groups.dropFirst()).filter { $0 != $1 }.count == WidgetGroup.allCases.count - 1, "each group in one piece")
+    #expect(WidgetGroup.allCases.allSatisfy(groups.contains) && groups.first == WidgetGroup.allCases.first)
 }
 
 @Test func onlyRealTemperaturesCount() {
@@ -193,7 +240,7 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
     let first = model(defaults)
     try await first.take(snapshot())
     let standard = first.board
-    #expect(first.isStandard && standard.rank(of: .disk) == 0 && standard.rank(of: .network) == nil && standard.places.count == 7)
+    #expect(first.isStandard && standard.places[.disk]?.spot == 0 && standard.places[.network] == nil && standard.places.count == 7)
     first.arrange(first.board.removing(.memory))
     let second = model(defaults)
     try await second.take(snapshot())
@@ -202,8 +249,8 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
     let third = model(defaults)
     try await third.take(snapshot())
     #expect(third.board == standard)
-    // Arranged with an earlier version: a new first board changes nothing.
-    defaults.set(six.saved, forKey: "widgets")
+    // Arranged with an earlier version, which saved no place: nothing moves.
+    defaults.set(["processor 2", "memory 2", "disk 2", "network 2", "battery 2", "processes 2"], forKey: "widgets")
     let fourth = model(defaults)
     try await fourth.take(snapshot())
     #expect(fourth.board == six)
@@ -211,21 +258,21 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
 
 @MainActor @Test func aWidgetWithoutDataStepsAside() async throws {
     let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
-    defaults.set(["memory 2", "temperature 1", "battery 2", "uptime 1"], forKey: "widgets")
+    defaults.set(["memory 2 0", "temperature 1 2", "battery 2 5", "uptime 1 11"], forKey: "widgets")
     let cold = model(defaults)
     try await cold.take(snapshot(battery: false))
-    #expect(cold.board.tiles.map(\.widget) == [.memory] && !cold.library.contains(.temperature) && !cold.library.contains(.battery))
-    // Hidden, not forgotten: they come back at the same rank.
+    #expect(cold.board.saved == ["memory 2 0"] && !cold.library.contains(.temperature) && !cold.library.contains(.battery))
+    // Hidden, not forgotten: they come back where they were, or next to it when somebody took their place.
     cold.arrange(try #require(cold.board.adding(.processor)))
     let warm = model(defaults, heat: .init(chip: 46, storage: nil, battery: nil))
     try await warm.take(snapshot(#","uptime":"1h 2m""#))
-    #expect(warm.board.tiles.map(\.widget) == [.memory, .temperature, .battery, .uptime, .processor] && warm.heat.count == 1)
+    #expect(warm.board.saved == ["memory 2 0", "processor 1 2", "temperature 1 3", "battery 2 5", "uptime 1 11"] && warm.heat.count == 1)
     // Their room is taken: they go to the library.
     try await cold.take(snapshot(battery: false))
-    cold.arrange(Board(tiles: [.processor, .memory, .disk, .network, .processes, .cleanup].map { .init(widget: $0, size: 2) }))
+    cold.arrange(board("processor 2 0", "memory 2 2", "disk 2 4", "network 2 6", "processes 2 8", "cleanup 2 10"))
     let full = model(defaults, heat: .init(chip: 46, storage: nil, battery: nil))
     try await full.take(snapshot())
-    #expect(full.board.tiles.count == 6 && full.library.contains(.temperature) && full.library.contains(.battery))
+    #expect(full.board.places.count == 6 && full.library.contains(.temperature) && full.library.contains(.battery))
 }
 
 @MainActor @Test func theFirstLineIsNotTheWholeMac() async throws {
@@ -234,7 +281,7 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
     let laptop = try Snapshot.decode(line + "}"), whole = try Snapshot.decode(line + #","batteries":[{"percent":78,"status":"discharging","time_left":"6:42","capacity":96,"cycle_count":97}]}"#)
     await mac.take(laptop, isFirst: true)
     let early = mac.board
-    #expect(early.rank(of: .age) == 0 && early.rank(of: .battery) == 2 && !mac.isComplete, "the battery keeps its place")
+    #expect(early.places[.age]?.spot == 0 && early.places[.battery]?.spot == 3 && !mac.isComplete, "the battery keeps its place")
     await mac.take(whole)
     #expect(mac.board == early, "nothing moves when the rest comes in")
     await mac.take(laptop, isFirst: true)
