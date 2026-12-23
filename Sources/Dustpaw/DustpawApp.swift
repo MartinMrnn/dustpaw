@@ -55,10 +55,9 @@ struct RootView: View {
                 GeometryReader { geo in
                     let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
                     HStack(spacing: 0) {
-                        ZStack { if model.isEditing { LibraryView().transition(aside) } else { SidebarView().transition(aside) } }
+                        ZStack { if !model.isEditing { SidebarView().transition(aside) } }
                             .frame(width: 208)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isEditing)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isStandard)
                         VStack(spacing: 0) {
                             // Out of sight on the lists, not gone: the cat would load again on the way back.
                             HeroView(height: height, isNarrow: geo.size.width < 1010)
