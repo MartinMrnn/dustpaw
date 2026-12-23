@@ -193,7 +193,7 @@ private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains 
 
 @Test func withoutAListNothingIsCalledSafe() {
     let r = Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · 3.56GB dry\n=====\nPotential space: 3.56GB\n====="))
-    #expect(r.block(.safe) == nil && r.block(.notice)?.rows.map(\.name) == ["Browsers"])
+    #expect(r.block(.safe) == nil && r.block(.notice)?.rows.map(\.name) == ["Browser caches"])
 }
 
 @Test func onlyThisRunsDeletionsCount() throws {
@@ -417,7 +417,7 @@ private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appen
     model.cancel(); #expect(model.isStopping && model.isRunning)
     while model.isRunning { try await Task.sleep(for: .milliseconds(20)) }
     let r = try #require(model.report)
-    #expect(r.stop == "" && r.blocks.map(\.kind) == [.removed, .undone] && !model.isStopping)
+    #expect(r.stop == "" && r.blocks.map(\.kind) == [.removed, .undone] && !model.isStopping && !model.isCelebrating)
     #expect(r.block(.removed)?.rows.first?.files?.map(\.name) == ["Arc cache"] && r.block(.undone)?.rows.first?.files?.map(\.name) == ["Chrome cache"])
     #expect(model.mood.title == "Stopped. 7.14\u{00A0}GB already freed." && model.mood.detail == "1.42\u{00A0}GB you chose is still there.")
     #expect(model.pending(.clean) == nil)

@@ -111,6 +111,10 @@ enum Icon: String, CaseIterable {
 /// Decorative: the words next to it say the same.
 struct IconView: View {
     let icon: Icon
-    init(_ icon: Icon) { self.icon = icon }
-    var body: some View { Image(nsImage: icon.image).renderingMode(.template).accessibilityHidden(true) }
+    /// Only for the large ones on stage: see `Icon.size`.
+    var size: Double?
+    init(_ icon: Icon, size: Double? = nil) { self.icon = icon; self.size = size }
+    var body: some View {
+        if let size { Image(nsImage: icon.image).resizable().renderingMode(.template).interpolation(.high).frame(width: size, height: size).accessibilityHidden(true) } else { Image(nsImage: icon.image).renderingMode(.template).accessibilityHidden(true) }
+    }
 }

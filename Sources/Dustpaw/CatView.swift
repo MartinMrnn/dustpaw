@@ -5,16 +5,19 @@ import WebKit
 struct CatView: NSViewRepresentable {
     let act: Mood.Act
     var framesPerSecond = 30
+    /// Its size once it has stopped moving.
+    let size: CGSize
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> CatWebView {
-        let web = CatWebView()
-        web.navigationDelegate = context.coordinator
-        web.load()
-        return web
+    func makeNSView(context: Context) -> CatBox {
+        let box = CatBox()
+        box.web.navigationDelegate = context.coordinator
+        box.web.load()
+        return box
     }
-    func updateNSView(_ web: CatWebView, context: Context) {
-        context.coordinator.play("show('\(act.rawValue)')", framesPerSecond, in: web)
+    func updateNSView(_ box: CatBox, context: Context) {
+        box.settle(at: size)
+        context.coordinator.play("show('\(act.rawValue)')", framesPerSecond, in: box.web)
     }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
@@ -37,8 +40,51 @@ struct CatView: NSViewRepresentable {
     }
 }
 
+/// Holds the page at one size and stretches it while the cat walks: laying the page out again at every step would stutter.
+final class CatBox: NSView {
+    let web = CatWebView()
+    private var goal = CGSize.zero, drawn = CGSize.zero
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        addSubview(web)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func settle(at size: CGSize) {
+        guard size != goal, size.width > 0 else { return }
+        goal = size
+        // Larger at once, smaller once it is there: never blurred on the way.
+        if size.width >= drawn.width { drawn = size; needsLayout = true } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard let self, self.goal == size else { return }
+                self.drawn = size; self.needsLayout = true
+            }
+        }
+    }
+    var scale: CGFloat { drawn.width > 0 ? bounds.width / drawn.width : 1 }
+
+    override func layout() {
+        super.layout()
+        guard drawn.width > 0, let layer else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if web.frame.size != drawn { web.frame = CGRect(origin: .zero, size: drawn) }
+        // From the bottom left corner, wherever the layer turns around.
+        let x = layer.anchorPoint.x * bounds.width, y = layer.anchorPoint.y * bounds.height
+        layer.sublayerTransform = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(-x, -y, 0), scale, scale, 1), x / scale, y / scale, 0)
+        CATransaction.commit()
+    }
+    override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); needsLayout = true }
+    // A picture: clicks, scrolling and the keyboard go to the app.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class CatWebView: WKWebView {
     private(set) static weak var current: CatWebView?
+    /// Both in the window, from its top left. The cat looks at a file on stage first, then at the pointer.
+    var prey: CGPoint? { didSet { if prey != nil || oldValue != nil { look(at: prey ?? pointer) } } }
+    var pointer: CGPoint? { didSet { if prey == nil { look(at: pointer) } } }
 
     init() {
         let configuration = WKWebViewConfiguration()
@@ -52,14 +98,13 @@ final class CatWebView: WKWebView {
 
     func load() { loadHTMLString(String(decoding: PackageResources.cat_html, as: UTF8.self), baseURL: nil) }
 
-    /// `point` in the window, from its top left; nil when the pointer is elsewhere.
-    func look(at point: CGPoint?) {
-        guard let point, let height = window?.contentView?.bounds.height else { evaluateJavaScript("look()"); return }
-        let frame = convert(bounds, to: nil)
-        evaluateJavaScript("look(\(point.x - frame.minX), \(point.y - (height - frame.maxY)))")
+    private func look(at point: CGPoint?) {
+        guard let point, let box = superview as? CatBox, let height = window?.contentView?.bounds.height else { evaluateJavaScript("look()"); return }
+        let frame = box.convert(box.bounds, to: nil)
+        evaluateJavaScript("look(\((point.x - frame.minX) / box.scale), \((point.y - (height - frame.maxY)) / box.scale))")
     }
+    /// One of the small moves in Avatar/cat.js.
+    func play(_ move: String) { evaluateJavaScript("window.\(move)?.()") }
 
-    // A picture: clicks, scrolling and the keyboard go to the app.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override var acceptsFirstResponder: Bool { false }
 }

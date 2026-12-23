@@ -23,6 +23,10 @@ The age of your Mac, its disk, battery, memory, temperature and processor, live,
 
 **Run a checkup** scans your caches, then your system, and the cat tells you what it found. Nothing changes until you decide.
 
+A scan takes 1 to 4 minutes. What it finds turns around the cat, and the ring fills as Mole goes from one part of your Mac to the next.
+
+![A scan: the files found so far turn around the cat, in a ring that is half full](docs/scanning.png)
+
 ### Tells you what is safe to delete
 
 A scan changes nothing. It ends with a report sorted by risk, in plain words:
@@ -40,6 +44,10 @@ Each card says what it holds and fills up with its weight. Open one to see its f
 Only “Safe to delete” is checked at first. Pick a whole card, or single files inside it. Before you include something from “Your call”, Dustpaw tells you what you would lose. You confirm, it cleans, and it shows what was really removed, what is in the Trash and what was kept. If something could not be deleted, or if you stop halfway, it says so.
 
 ![An open card: one browser cache is left out](docs/pick.png)
+
+During a cleanup, the cat eats a file once Mole’s log says it is gone, not before.
+
+![A cleanup: the cat swallows a file, the others wait their turn around it](docs/cleaning.png)
 
 ![After a cleanup: what was cleaned, what is in the Trash and what was kept](docs/cleaned.png)
 
@@ -69,7 +77,7 @@ Past scans and cleanups stay in the history. Click one to read its report again.
 
 | | |
 | --- | --- |
-| ![Worried: your disk is almost full](docs/cat-worried.png) | ![Three dots while it works](docs/cat-busy.png) |
+| ![Worried: your disk is almost full](docs/cat-worried.png) | ![Three dots on the Overview while it works](docs/cat-busy.png) |
 | ![Happy after a cleanup](docs/cat-happy.png) | ![Asleep while monitoring is paused](docs/cat-asleep.png) |
 
 ## Install
