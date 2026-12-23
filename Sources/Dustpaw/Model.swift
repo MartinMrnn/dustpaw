@@ -95,6 +95,8 @@ final class Model {
     /// The run going on, or the one that failed.
     private(set) var run: Run?
     private(set) var failure: String?
+    /// The user stopped a cleanup, and Mole is not gone yet.
+    private(set) var isStopping = false
     private(set) var page = Page.overview
     /// Finished while their page was closed: the cat tells about them on Overview.
     private(set) var news: [Report] = []
@@ -102,8 +104,10 @@ final class Model {
     var next: Action?
     /// An older report, opened from the history.
     private var reopened: Report?
-    /// The verdicts to clean. Without a word from the user, only what is safe.
-    var selection: Set<Report.Kind> = []
+    /// The files to clean. Without a word from the user, only what is safe.
+    var selection: Set<Report.Pick> = []
+    /// The card opened to see its files.
+    var card: String?
     /// The kept ones, oldest first.
     private(set) var reports: [Report]
 
@@ -111,22 +115,24 @@ final class Model {
     private let file: URL
     private let defaults: UserDefaults
     private let sensors: @Sendable (Set<WidgetKind>) -> Sensors.Reading
+    private let mole: String?
     private var stream: Task<Void, Never>?
     private var work: Task<Void, Never>?
 
-    var hasMole: Bool { Mole.executable != nil }
+    var hasMole: Bool { mole != nil }
     var isRunning: Bool { run != nil && failure == nil }
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
+    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
         self.file = file
         self.defaults = defaults
+        self.mole = mole
         self.sensors = sensors
         ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
         selection = Self.safest(pending(.clean))
     }
 
-    private static func safest(_ report: Report?) -> Set<Report.Kind> { report?.choices.first.map { [$0.kind] } ?? [] }
+    private static func safest(_ report: Report?) -> Set<Report.Pick> { report?.picks(.safe) ?? [] }
 
     // MARK: pages
 
@@ -140,6 +146,7 @@ final class Model {
         // A failure has been read once its page is left.
         if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
         reopened = nil
+        card = nil
         if page != .overview { isEditing = false }
         self.page = page
         news.removeAll { $0.action == page.action }
@@ -157,7 +164,7 @@ final class Model {
         stream = Task {
             do {
                 var lines = 0
-                for try await line in Mole.lines(["status", "--watch", "--interval", "2s"]) {
+                for try await line in Mole.lines(["status", "--watch", "--interval", "2s"], executable: mole) {
                     lines += 1
                     await take(try Snapshot.decode(line), isFirst: lines == 1)
                 }
@@ -194,7 +201,7 @@ final class Model {
 
     @discardableResult
     private func loadHistory() async -> History? {
-        guard let json = try? await Mole.output(["history", "--json", "--limit", "200"]), let new = try? History.decode(json) else { return nil }
+        guard let json = try? await Mole.output(["history", "--json", "--limit", "200"], executable: mole), let new = try? History.decode(json) else { return nil }
         history = new.sessions
         return new
     }
@@ -282,6 +289,8 @@ final class Model {
         if report.action == .clean, report.isPreview { selection = Self.safest(report) }
         if reopened?.action == report.action { reopened = nil }
         run = nil
+        isStopping = false
+        card = nil
         if page != report.action.page { news.append(report) }
         defer { next = nil }
         return next
@@ -296,15 +305,16 @@ final class Model {
     /// Only reachable once that preview is on screen and the user confirmed.
     func apply() {
         guard let report, report.id == pending(report.action)?.id else { return }
-        let kept = report.choices.filter { !selection.contains($0.kind) }
-        guard kept.isEmpty || kept.count < report.choices.count else { return }
+        guard !report.isPickable || !selection.isEmpty else { return }
         applied = report.id
-        launch(Run(action: report.action, isPreview: false, expectedSections: report.sections), from: report, keeping: kept)
+        launch(Run(action: report.action, isPreview: false, expectedSections: report.sections), from: report)
     }
 
     func cancel() {
         next = nil
         work?.cancel()
+        // What is already deleted has to be told: the report comes once Mole is gone.
+        if let run, !run.isPreview, failure == nil { isStopping = true; return }
         work = nil
         run = nil
         failure = nil
@@ -312,7 +322,11 @@ final class Model {
     }
 
     func report(for session: History.Session) -> Report? {
-        guard let ended = session.ended else { return nil }
+        guard let ended = session.ended else {
+            // Mole writes no end for a run that was stopped.
+            guard let started = session.started else { return nil }
+            return reports.last { $0.stop != nil && $0.action == session.action && !session.isPreview && abs($0.date.addingTimeInterval(-($0.seconds ?? 0)).timeIntervalSince(started)) < 15 }
+        }
         return reports.last { $0.action == session.action && $0.isPreview == session.isPreview && abs($0.date.timeIntervalSince(ended)) < 15 }
     }
 
@@ -325,35 +339,57 @@ final class Model {
         return shield
     }
 
-    private func launch(_ new: Run, from preview: Report? = nil, keeping kept: [Report.Block] = []) {
+    private func launch(_ new: Run, from preview: Report? = nil) {
         guard !isRunning else { return }
         failure = nil
         run = new
         news.removeAll { $0.action == new.action }
-        let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0).filter { selection.contains($0.kind) } } ?? []
+        let kept = preview?.kept(without: selection) ?? []
+        let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { preview!.promised(selection, list: $0) } ?? []
+        let (gone, exit) = AsyncStream<Void>.makeStream()
         work = Task {
-            var stop: String?
+            var stop: String?, hasStarted = false
             do {
                 var shield: Shield?
                 if let preview, !kept.isEmpty { shield = try await protect(preview) }
-                if Task.isCancelled { shield?.lower(); return }
-                for try await line in Mole.lines([new.action.rawValue] + (new.isPreview ? ["--dry-run"] : []), adding: (shield == nil ? [:] : Shield.environment).merging(new.isPreview ? [:] : Mole.patience) { $1 }, onExit: { [shield] in shield?.lower() }) {
-                    if Task.isCancelled { return }
-                    run?.ingest(line)
+                if Task.isCancelled { shield?.lower() } else {
+                    hasStarted = true
+                    for try await line in Mole.lines([new.action.rawValue] + (new.isPreview ? ["--dry-run"] : []), executable: mole, adding: (shield == nil ? [:] : Shield.environment).merging(new.isPreview ? [:] : Mole.patience) { $1 }, onExit: { [shield] in shield?.lower(); exit.finish() }) {
+                        if Task.isCancelled { break }
+                        run?.ingest(line)
+                    }
                 }
             } catch { stop = error.localizedDescription }
-            if Task.isCancelled { return }
-            // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
-            guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
-            let log = await loadHistory()?.logs?.operations
-            var items: [Item] = [], left: [(item: Item, reason: String)] = []
-            if done.action == .clean, let path = done.isPreview ? done.listPath : log, let text = try? String(contentsOfFile: path, encoding: .utf8) {
-                items = done.isPreview ? Item.preview(text) : Item.removed(text, since: done.started)
-                if !done.isPreview { left = Item.left(text, since: done.started, of: promised) }
-            }
-            if Task.isCancelled { return }
-            if let next = finish(Report(done, items: items, left: left, kept: kept)) { launch(scan(next)) }
+            if new.isPreview {
+                if Task.isCancelled { return }
+                // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
+                guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
+                let path = done.action == .clean ? done.listPath : nil
+                await loadHistory()
+                if Task.isCancelled { return }
+                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [])) { launch(scan(next)) }
+            } else if hasStarted {
+                let isStopped = Task.isCancelled
+                // On its own: this task may be cancelled, and what was deleted must be told all the same.
+                Task {
+                    for await _ in gone {}
+                    await close(promised, kept, planned: preview, stop: run?.isComplete == true ? nil : isStopped ? "" : stop ?? "Mole stopped before the end.")
+                }
+            } else if Task.isCancelled {
+                // Stopped before Mole started: the report can still be used.
+                run = nil; isStopping = false; applied = nil
+            } else { failure = stop }
         }
+    }
+
+    /// The report of a real run, from what Mole wrote in its log.
+    private func close(_ promised: [Item], _ kept: [Report.Row], planned: Report?, stop: String?) async {
+        let path = await loadHistory()?.logs?.operations
+        guard let done = run else { return }
+        let log = done.action == .clean ? path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "" : ""
+        let left = Item.left(log, since: done.started, of: promised), failed = Set(left.flatMap { Item.above($0.item.path) })
+        let undone = stop == nil ? [] : Item.undone(log, since: done.started, of: promised).filter { !failed.contains($0.path) }
+        finish(Report(done, items: Item.removed(log, since: done.started, of: promised), left: left, undone: undone, kept: kept, planned: planned, stop: stop))
     }
 
     private func save() {
@@ -369,6 +405,7 @@ final class Model {
     var mood: Mood {
         if let run, isRunning || page == .overview || run.action == page.action {
             if let failure { return Mood(level: .critical, act: .failed, title: "Something went wrong.", detail: failure) }
+            if isStopping { return Mood(level: .busy, act: .busy, title: "Stopping.", detail: "") }
             let title = switch (run.action, run.isPreview) {
             case (.clean, true): "Scanning your caches."
             case (.optimize, true): "Checking your system."
@@ -408,6 +445,15 @@ final class Model {
         // The party is for the run that just ended, not for one reopened from the history.
         let isNew = report.date > .now - 60
         let old = "Report from \(day(report.date))."
+        if let stop = report.stop {
+            let freed = report.total.map { "\($0) already freed." }, still = report.block(.undone)?.bytes ?? 0
+            guard stop.isEmpty else { return Mood(level: .critical, act: isNew ? .failed : .clean, title: "Something went wrong.", detail: "\(stop) \(freed ?? "")".trimmingCharacters(in: .whitespaces) + (isNew ? "" : " \(old)")) }
+            guard report.action == .clean else {
+                let planned = report.count + (report.block(.undone)?.rows.count ?? 0)
+                return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped after \(report.count) of \(planned == 1 ? "1 fix" : "\(planned) fixes").", detail: isNew ? "" : old)
+            }
+            return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped. \(freed ?? "Nothing was deleted.")", detail: !isNew ? old : still > 0 ? "\(bytes(still)) you chose is still there." : "")
+        }
         switch (report.action, report.isPreview) {
         case (.clean, true):
             guard let total = report.total else { return Mood(level: .good, act: .clean, title: "All clean.", detail: "There’s nothing to delete.") }

@@ -1,33 +1,40 @@
 import SwiftUI
 
-/// The report: what goes, what it changes, and what is left to decide.
+/// The report: what goes, what it changes, and what is left to decide, one card each.
 struct ReportView: View {
     let report: Report
     /// Still the one to decide on: Mole's list on disk matches it.
     let isPending: Bool
 
     var body: some View {
-        // Made to fit. Scrolling is only for a list longer than any seen so far.
+        // Made to fit: the cards get lower, then lose their sentence. Scrolling is only for a list longer than any seen so far.
         ViewThatFits(in: .vertical) {
-            content(isDense: false)
-            content(isDense: true)
-            ScrollView { content(isDense: false) }
+            content(138)
+            content(126)
+            content(112)
+            content(98)
+            content(78)
+            ScrollView { content(112) }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private func content(isDense: Bool) -> some View {
-        VStack(alignment: .leading, spacing: isDense ? 8 : 14) {
-            if let safe = report.block(.safe), let notice = report.block(.notice) {
-                PartsBar(parts: [(safe.bytes, Mood.Level.good.fill), (notice.bytes, Mood.Level.warning.fill)], total: safe.bytes + notice.bytes, height: 10)
-                    .accessibilityHidden(true)
+    private func content(_ height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: height < 130 ? 10 : 16) {
+            ForEach(report.blocks, id: \.kind) { block in
+                let canPick = isPending && report.isPickable && block.kind.goes
+                VStack(alignment: .leading, spacing: 8) {
+                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : block.kind.title, canPick: canPick)
+                    if block.kind == .fine {
+                        grid(block.rows, spacing: 6) { Chip(name: $0.name) }
+                    } else {
+                        grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: canPick) }
+                    }
+                }
             }
-            ForEach(report.blocks, id: \.kind) { BlockView(block: $0, scale: report.blocks.flatMap(\.rows).map(\.bytes).max() ?? 0, rowHeight: isDense ? 34 : 40, canChoose: isPending && report.choices.count > 1) }
             if report.skippedApps != nil || (isPending && report.listPath != nil) {
                 HStack(alignment: .firstTextBaseline) {
-                    if let apps = report.skippedApps {
-                        Text("Quit these apps and scan again to free more: \(apps).").foregroundStyle(Theme.secondary)
-                    }
+                    if let apps = report.skippedApps { Text("Quit \(apps) and scan again to free more.").foregroundStyle(Theme.secondary) }
                     Spacer(minLength: 16)
                     if isPending, let path = report.listPath {
                         Button("See the full list") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
@@ -37,7 +44,27 @@ struct ReportView: View {
                 .font(Theme.caption)
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, isDense ? 12 : 16)
+        .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 12)
+    }
+
+    private func height(of kind: Report.Kind, _ height: CGFloat) -> CGFloat {
+        // What went wrong always says why.
+        if kind == .left || kind == .failed { return max(height, 112) }
+        return report.action == .optimize ? min(height, 126) : height
+    }
+
+    private func grid(_ rows: [Report.Row], spacing: CGFloat, @ViewBuilder cell: @escaping (Report.Row) -> some View) -> some View {
+        let columns = 4
+        return VStack(spacing: spacing) {
+            ForEach(Array(stride(from: 0, to: rows.count, by: columns)), id: \.self) { start in
+                HStack(spacing: 12) {
+                    ForEach(start..<start + columns, id: \.self) { i in
+                        // An empty place keeps the others at the same width.
+                        if i < rows.count { cell(rows[i]) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -47,11 +74,12 @@ extension Report.Kind {
         case .safe: "Safe to delete"
         case .notice: "Has a side effect"
         case .left: "Not fully cleaned"
+        case .undone: "Not deleted"
         case .removed: "Cleaned"
         case .kept: "Kept"
         case .improvement: "Can be improved"
         case .improved: "Improved"
-        case .yours: "Check these yourself"
+        case .yours: "Your call"
         case .failed: "Didn’t work"
         case .aside: "Skipped"
         case .fine: "Already in good shape"
@@ -65,82 +93,40 @@ extension Report.Kind {
         case .yours: (.handSolid, Theme.secondary)
         case .kept: (.lockSolid, Theme.secondary)
         case .failed: (.circleXSolid, Mood.Level.critical.fill)
-        case .aside: (.circleMinusSolid, Theme.neutral)
+        case .aside, .undone: (.circleMinusSolid, Theme.neutral)
         }
     }
 }
 
-private struct BlockView: View {
+private struct BlockTitle: View {
     let block: Report.Block
-    let scale: Double
-    let rowHeight: CGFloat
-    /// Several verdicts can be cleaned: each gets a checkbox.
-    let canChoose: Bool
-    @Environment(Model.self) private var model
-
-    private var isChoice: Bool { canChoose && (block.kind == .safe || block.kind == .notice) }
-    /// Grey bars stay on the disk, blue ones go or are gone.
-    private var stays: Bool { block.kind == .yours || block.kind == .kept || (isChoice && !model.selection.contains(block.kind)) }
-
-    private var icon: some View { IconView(block.kind.mark.icon).foregroundStyle(block.kind.mark.color) }
+    let title: String
+    let canPick: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                if isChoice {
-                    Toggle(isOn: Binding { model.selection.contains(block.kind) } set: { if $0 { model.selection.insert(block.kind) } else { model.selection.remove(block.kind) } }) {
-                        HStack(spacing: 7) { Text(block.kind.title).font(Theme.title); icon }.padding(.leading, 1)
-                    }
-                    .toggleStyle(.checkbox).tint(Theme.accent)
-                } else {
-                    icon
-                    Text(block.kind.title).font(Theme.title)
-                }
-                Spacer()
-                if block.bytes > 0 { Text(bytes(block.bytes)).font(Theme.title).monospacedDigit() }
-            }
-            .padding(.bottom, 4)
-            .accessibilityElement(children: isChoice ? .contain : .combine).accessibilityAddTraits(.isHeader)
-            switch block.kind {
-            case .fine:
-                Text(block.rows.map(\.name).joined(separator: ", ") + ".").font(Theme.caption).foregroundStyle(Theme.secondary).padding(.leading, 23)
-            case .aside:
-                ForEach(block.rows, id: \.name) { row in
-                    HStack(spacing: 8) { Text(row.name); Text(row.text).foregroundStyle(Theme.secondary) }
-                        .font(Theme.caption).lineLimit(1).frame(height: 20).padding(.leading, 23)
-                        .accessibilityElement(children: .combine)
-                }
-            default:
-                ForEach(block.rows.indices, id: \.self) { i in
-                    row(block.rows[i])
-                }
-            }
+        HStack(spacing: 7) {
+            if canPick { PickBox(picks: block.rows.flatMap(\.picks), label: "\(title), \(bytes(block.bytes))") }
+            IconView(block.kind.mark.icon).foregroundStyle(block.kind.mark.color)
+            Text(title).font(Theme.title).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if block.bytes > 0 { Text(bytes(block.bytes)).font(Theme.title).monospacedDigit() }
         }
+        .frame(height: 24)
+        .accessibilityElement(children: canPick ? .contain : .combine)
     }
+}
 
-    private func row(_ row: Report.Row) -> some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.name).font(Theme.label).fixedSize()
-                    Text(row.contents).font(Theme.caption).foregroundStyle(Theme.secondary).truncationMode(.tail)
-                }
-                if !row.text.isEmpty { Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary) }
-            }
-            .lineLimit(1)
+/// Nothing to do there: its name is enough.
+private struct Chip: View {
+    let name: String
+    var body: some View {
+        HStack(spacing: 6) {
+            IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill)
+            Text(name).font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.9)
             Spacer(minLength: 0)
-            if scale > 0 {
-                GeometryReader { geo in
-                    RoundedRectangle(cornerRadius: 3).fill(stays ? Color(hex: 0xAFB8C1) : Theme.accent)
-                        .frame(width: row.bytes > 0 ? max(2, geo.size.width * row.bytes / scale) : 0)
-                }
-                .frame(width: 96, height: 8)
-                .accessibilityHidden(true)
-                Text(row.bytes > 0 ? bytes(row.bytes) : "").font(Theme.figure).frame(width: 72, alignment: .trailing)
-            }
         }
-        .frame(height: rowHeight)
-        .padding(.leading, 23)
+        .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 30)
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.text.opacity(0.1)) }
         .accessibilityElement(children: .combine)
     }
 }

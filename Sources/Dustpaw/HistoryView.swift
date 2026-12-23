@@ -27,26 +27,35 @@ private struct HistoryRow: View {
     @State private var isHovered = false
 
     private var isPartial: Bool { report?.block(.left) != nil }
+    /// Stopped by the user, or by itself: never shown as done.
+    private var isCut: Bool { !session.isPreview && (session.ended == nil || report?.stop != nil) }
+    private var isGood: Bool { !isPartial && !isCut }
     private var title: String {
         switch (session.action, session.isPreview) {
         case (.clean, true): "Caches scanned"
-        case (.clean, false): isPartial ? "Partly cleaned" : "Caches cleaned"
+        case (.clean, false): isCut ? "Cleaning stopped" : isPartial ? "Partly cleaned" : "Caches cleaned"
         case (_, true): "System checked"
-        case (_, false): "System tuned"
+        case (_, false): isCut ? "Tuning stopped" : "System tuned"
         }
     }
     private var figure: String {
+        // Mole gives no total for a run that was stopped: the report has it.
+        if isCut {
+            guard let report else { return "" }
+            return session.action == .clean ? bytes(report.block(.removed)?.bytes ?? 0) : fixes(report.block(.improved)?.rows.count ?? 0)
+        }
         if session.action == .clean { return session.size.flatMap(Run.size) ?? "" }
-        return session.items.map { $0 == 1 ? "1 fix" : "\($0) fixes" } ?? ""
+        return session.items.map(fixes) ?? ""
     }
+    private func fixes(_ count: Int) -> String { count == 1 ? "1 fix" : "\(count) fixes" }
 
     var body: some View {
         Button { if let report { model.open(report) } } label: {
             HStack(spacing: 10) {
-                IconView(session.isPreview ? .search : isPartial ? .warningSolid : .check)
-                    .foregroundStyle(session.isPreview ? Theme.secondary : isPartial ? Mood.Level.warning.fill : Mood.Level.good.fill)
+                IconView(session.isPreview ? .search : isGood ? .check : .warningSolid)
+                    .foregroundStyle(session.isPreview ? Theme.secondary : isGood ? Mood.Level.good.fill : Mood.Level.warning.fill)
                 Text(title).font(Theme.label).frame(maxWidth: .infinity, alignment: .leading)
-                Text(session.ended.map(day) ?? "Interrupted").foregroundStyle(Theme.secondary).frame(width: 150, alignment: .leading)
+                Text((session.ended ?? report?.date).map(day) ?? "Interrupted").foregroundStyle(Theme.secondary).frame(width: 150, alignment: .leading)
                 Text(figure).monospacedDigit().foregroundStyle(session.isPreview ? Theme.secondary : Mood.Level.good.ink).frame(width: 84, alignment: .trailing)
                 IconView(.chevronRight).foregroundStyle(Theme.secondary).opacity(report == nil ? 0 : 1)
             }
