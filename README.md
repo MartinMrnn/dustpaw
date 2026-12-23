@@ -86,10 +86,25 @@ Past scans and cleanups stay in the history. Click one to read its report again.
 
 ## Install
 
-You need a Mac with macOS 14 or later, [Homebrew](https://brew.sh), and Apple’s Command Line Tools (`xcode-select --install`). Xcode is not needed.
+You need a Mac with Apple silicon (M1 or later), macOS 14.5 or later, and [Homebrew](https://brew.sh). Paste this in the Terminal:
 
 ```bash
-brew install mole
+brew tap MartinMrnn/dustpaw https://github.com/MartinMrnn/dustpaw
+brew install MartinMrnn/dustpaw/dustpaw
+ln -sf "$(brew --prefix dustpaw)/Dustpaw.app" /Applications/
+open /Applications/Dustpaw.app
+```
+
+It installs [Mole](https://github.com/tw93/Mole) too, builds Dustpaw on your Mac in a few minutes, and adds it to your Applications. To update it later: `brew upgrade dustpaw`.
+
+There is no app to download: macOS blocks downloaded apps that Apple has not checked, and that check needs a paid account. An app built on your Mac opens normally.
+
+<details>
+<summary>Building it yourself</summary>
+
+You need Mole (`brew install mole`) and Apple’s Command Line Tools (`xcode-select --install`), with Swift 6.0 or later. Xcode is not needed.
+
+```bash
 git clone https://github.com/MartinMrnn/dustpaw.git
 cd dustpaw
 ./build.sh
@@ -98,9 +113,7 @@ open Dustpaw.app
 
 Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 
-There is no ready-made download yet: macOS blocks downloaded apps that are not notarized by Apple. An app you build yourself opens normally.
-
-Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Macs should work but have not been tested.
+</details>
 
 ## How it stays safe
 
