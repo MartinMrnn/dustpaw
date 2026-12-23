@@ -26,7 +26,7 @@ struct ReportView: View {
             if report.skippedApps != nil || (isPending && report.listPath != nil) {
                 HStack(alignment: .firstTextBaseline) {
                     if let apps = report.skippedApps {
-                        Text("Not scanned because they’re open: \(apps). Quit them and scan again to free more.").foregroundStyle(Theme.secondary)
+                        Text("Quit these apps and scan again to free more: \(apps).").foregroundStyle(Theme.secondary)
                     }
                     Spacer(minLength: 16)
                     if isPending, let path = report.listPath {
@@ -48,10 +48,10 @@ extension Report.Kind {
         case .notice: "Has a side effect"
         case .left: "Not fully cleaned"
         case .removed: "Cleaned"
-        case .kept: "Kept, as you chose"
+        case .kept: "Kept"
         case .improvement: "Can be improved"
         case .improved: "Improved"
-        case .yours: "Your call: Mole won’t touch these"
+        case .yours: "Check these yourself"
         case .failed: "Didn’t work"
         case .aside: "Skipped"
         case .fine: "Already in good shape"
@@ -92,7 +92,6 @@ private struct BlockView: View {
                         HStack(spacing: 7) { Text(block.kind.title).font(Theme.title); icon }.padding(.leading, 1)
                     }
                     .toggleStyle(.checkbox).tint(Theme.accent)
-                    .help("Check to clean, uncheck to keep")
                 } else {
                     icon
                     Text(block.kind.title).font(Theme.title)

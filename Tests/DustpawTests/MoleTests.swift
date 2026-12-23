@@ -296,7 +296,7 @@ private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appen
     defer { try? FileManager.default.removeItem(at: file) }
     model.finish(scan); #expect(model.unread?.id == scan.id && model.mood.act == .asking)
     model.finish(check)
-    #expect(model.mood.title.hasPrefix("3.56") && model.mood.detail == "Also 2 things to improve.\nNothing has changed yet.")
+    #expect(model.mood.title.hasPrefix("3.56") && model.mood.detail == "Also 2 things to improve.")
     model.go(.clean); #expect(model.unread?.id == check.id)
     model.go(.overview); #expect(model.mood.title == "2 things to improve.")
     model.go(.optimize); #expect(model.unread == nil)

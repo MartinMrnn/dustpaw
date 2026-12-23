@@ -37,12 +37,12 @@ struct Issue: Equatable {
             }
         }
         if s.memory.pressure == "critical" {
-            issues.append(Issue(level: .critical, subject: .memory, word: "maxed out", title: "Memory is maxed out.", detail: "Quit the hungriest apps."))
+            issues.append(Issue(level: .critical, subject: .memory, word: "maxed out", title: "Memory is maxed out.", detail: "Quit the apps that use the most memory."))
         } else if s.memory.pressure == "warn" {
             issues.append(Issue(level: .warning, subject: .memory, word: "tight", title: "Memory is under pressure.", detail: "Quit the apps you’re not using."))
         }
         if let alert = s.processAlerts?.first {
-            issues.append(Issue(level: .warning, subject: .processor, word: "running hot", title: "A process is running wild.", detail: "\(alert.name ?? "An app") has kept the processor busy for several minutes."))
+            issues.append(Issue(level: .warning, subject: .processor, word: "running hot", title: "An app is using too much processor.", detail: "\(alert.name ?? "An app") has kept the processor busy for several minutes."))
         }
         if let battery = s.batteries?.first {
             if battery.percent <= 10, battery.status == "discharging" {
@@ -143,9 +143,9 @@ final class Model {
                     down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
                     up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
                 }
-                if !Task.isCancelled { streamError = "Monitoring stopped." }
+                if !Task.isCancelled { streamError = "" }
             } catch {
-                if !Task.isCancelled { streamError = "Monitoring stopped. \(error.localizedDescription)" }
+                if !Task.isCancelled { streamError = error.localizedDescription }
             }
             if !Task.isCancelled { stream = nil }
         }
@@ -285,18 +285,18 @@ final class Model {
             case (.clean, false): "Cleaning up."
             case (.optimize, false): "Tuning things up."
             }
-            return Mood(level: .busy, act: .busy, title: title, detail: run.isPreview ? "Just looking, nothing changes." : "Keep the app open until it’s done.")
+            return Mood(level: .busy, act: .busy, title: title, detail: !run.isPreview ? "Keep Dustpaw open until it’s done." : run.action == .clean ? "This takes 1 to 4 minutes." : "")
         }
         if page == .overview, let announcement { return announcement }
         if let action = page.action {
             if let report { return mood(of: report) }
             return action == .clean
-                ? Mood(level: .good, act: .clean, title: "Let’s find what can go.", detail: "Caches, logs and leftovers from deleted apps.")
-                : Mood(level: .good, act: .clean, title: "Let’s tune things up.", detail: "Small macOS fixes to keep it in shape.")
+                ? Mood(level: .good, act: .clean, title: "Free up some space.", detail: "Caches, logs and leftovers from deleted apps.")
+                : Mood(level: .good, act: .clean, title: "Fix small macOS problems.", detail: "Blank icons, broken settings, slow search.")
         }
         if isPaused { return Mood(level: .asleep, act: .asleep, title: "Taking a nap.", detail: "Monitoring is paused.") }
-        if let streamError { return Mood(level: .critical, act: .failed, title: "I can’t see a thing.", detail: streamError) }
-        guard snapshot != nil else { return Mood(level: .busy, act: .busy, title: "Looking at your Mac.", detail: "First reading in progress.") }
+        if let streamError { return Mood(level: .critical, act: .failed, title: "Monitoring stopped.", detail: streamError) }
+        guard snapshot != nil else { return Mood(level: .busy, act: .busy, title: "Looking at your Mac.", detail: "") }
         guard let worst = issues.first else {
             return Mood(level: .good, act: .clean, title: "All clean.", detail: "Disk, memory and battery are fine.")
         }
@@ -310,7 +310,7 @@ final class Model {
         let toDo = news.filter(\.canApply)
         if toDo.isEmpty { return Mood(level: .good, act: .clean, title: "All clean.", detail: "Nothing to delete, nothing to fix.") }
         guard toDo.count > 1, let clean = toDo.first(where: { $0.action == .clean }), let optimize = toDo.first(where: { $0.action == .optimize }) else { return mood(of: toDo[0]) }
-        return Mood(level: .busy, act: .asking, title: mood(of: clean).title, detail: "Also \(optimize.count == 1 ? "1 thing" : "\(optimize.count) things") to improve.\nNothing has changed yet.")
+        return Mood(level: .busy, act: .asking, title: mood(of: clean).title, detail: "Also \(optimize.count == 1 ? "1 thing" : "\(optimize.count) things") to improve.")
     }
 
     private func mood(of report: Report) -> Mood {
@@ -324,17 +324,17 @@ final class Model {
             guard isPending else { return Mood(level: .asleep, act: .clean, title: "\(total) to free up.", detail: "\(old) Scan again to clean.") }
             let effect = report.block(.notice)?.bytes ?? 0
             return Mood(level: .busy, act: .asking, title: "\(total) to free up.",
-                        detail: effect < 1e6 ? "All of it is safe. Nothing is deleted yet." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe, \(bytes(effect)) with a side effect.\nNothing is deleted yet.")
+                        detail: effect < 1e6 ? "All of it is safe to delete." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe to delete, \(bytes(effect)) with a side effect.")
         case (.optimize, true):
             guard report.count > 0 else { return Mood(level: .good, act: .clean, title: "Everything’s in order.", detail: "Nothing to fix.") }
             let title = report.count == 1 ? "1 thing to improve." : "\(report.count) things to improve."
-            return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "No rush, and nothing has changed yet.")
+            return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "")
                 : Mood(level: .asleep, act: .clean, title: title, detail: "\(old) Check again to apply them.")
         case (.clean, false) where report.block(.left) != nil:
-            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but not all." } ?? "Not everything was deleted.", detail: isNew ? "Mole couldn’t finish. What’s left is listed below." : old)
+            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? "Not everything was deleted.", detail: isNew ? "See why below." : old)
         case (.clean, false):
-            let free = snapshot?.disk.map { " You now have \(bytes($0.total - $0.used)) free." } ?? ""
-            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? "All tidied up.\(free)" : old)
+            let free = snapshot?.disk.map { "You now have \(bytes($0.total - $0.used)) free." } ?? ""
+            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? free : old)
         case (.optimize, false):
             return Mood(level: .good, act: isNew ? .cheering : .clean, title: "All tuned up.", detail: (report.count == 1 ? "1 improvement made." : "\(report.count) improvements made.") + (isNew ? "" : " \(old)"))
         }

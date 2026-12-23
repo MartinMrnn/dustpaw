@@ -7,8 +7,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("History").font(.system(size: 22, weight: .semibold)).padding(.horizontal, 24).accessibilityAddTraits(.isHeader)
-            Text(model.history.isEmpty ? "Your scans and cleanups will show up here."
-                 : model.history.contains { model.report(for: $0) != nil } ? "Click a line with an arrow to read its report again." : "Your scans and cleanups, newest first.")
+            Text(model.history.isEmpty ? "No scans yet" : "Your past scans and cleanups")
                 .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 14)
             ScrollView {
                 // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.

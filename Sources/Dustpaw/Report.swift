@@ -105,15 +105,15 @@ private enum Category: CaseIterable {
     /// What changes once it is gone.
     var text: String {
         switch self {
-        case .browsers: "Sites reload once. Bookmarks, tabs and passwords stay."
-        case .apps: "Each app rebuilds what it needs. Your documents stay."
-        case .system: "macOS rebuilds them on its own."
-        case .logs: "Only useful to look into a past crash."
-        case .dev: "Downloaded or compiled again: your next build takes longer."
+        case .browsers: "Sites load slower the first time. Bookmarks, tabs and passwords stay."
+        case .apps: "Your apps recreate them when needed."
+        case .system: "macOS recreates them when needed."
+        case .logs: "Only useful to investigate a crash."
+        case .dev: "Your next build takes longer."
         case .trash: "Emptied for good. Look inside first."
-        case .leftovers: "Their settings are gone if you reinstall them."
-        case .traces: "These lists start over."
-        case .other: "Unusual place. Check the full list first."
+        case .leftovers: "If you reinstall these apps, their old settings are gone."
+        case .traces: "Clears recent files and saved windows."
+        case .other: "Check the full list first."
         }
     }
     var hasEffect: Bool { ![.browsers, .apps, .system, .logs].contains(self) }
@@ -193,11 +193,11 @@ extension Report {
         }.sorted { $0.row.bytes > $1.row.bytes }
         if rows.isEmpty, run.total != nil {
             // No list to read: Mole's own sections, and nothing is called safe.
-            rows = run.sections.filter { $0.bytes > 0 }.map { (true, Row(name: label(section: $0.title), text: "Mole gave no details.", bytes: $0.bytes)) }
+            rows = run.sections.filter { $0.bytes > 0 }.map { (true, Row(name: label(section: $0.title), text: "", bytes: $0.bytes)) }
         }
         let yours = Block(kind: .yours, rows: run.steps.filter { $0.status == .review }.map { step in
             let known = reviews[step.name]
-            return Row(name: known?.name ?? step.name, text: known?.text ?? "Mole would rather let you decide.", bytes: step.bytes)
+            return Row(name: known?.name ?? step.name, text: known?.text ?? "", bytes: step.bytes)
         }.sorted { $0.bytes > $1.bytes })
         guard run.isPreview else { return [unfinished(left), Block(kind: .removed, rows: rows.map(\.row)), Block(kind: .kept, rows: kept.flatMap(\.rows).map { Row(name: $0.name, text: "", contents: $0.contents, bytes: $0.bytes) }), yours] }
         return [Block(kind: .safe, rows: rows.filter { !$0.hasEffect }.map(\.row)), Block(kind: .notice, rows: rows.filter(\.hasEffect).map(\.row)), yours]
@@ -262,23 +262,23 @@ extension Report {
 extension Report {
     /// Every task `mo optimize` knows, in plain words.
     static let tasks: [String: (name: String, text: String)] = [
-        "Finder Cache Refresh": ("File previews", "Rebuilds Finder thumbnails and icons. Helps when some are blank or wrong."),
-        "App State Cleanup": ("Saved windows", "Forgets windows left aside for more than 30 days."),
+        "Finder Cache Refresh": ("File previews", "Fixes blank or wrong icons in the Finder."),
+        "App State Cleanup": ("Saved windows", "Clears saved windows older than 30 days."),
         "Broken Config Repair": ("App settings", "Removes unreadable settings files. The app goes back to its defaults."),
-        "Network Cache Refresh": ("Website addresses", "Clears the internet address book. Helps when a site won’t open."),
-        "Database Optimization": ("Mail, Safari and Messages", "Compacts their databases. No message is deleted."),
-        "Prevent Finder .DS_Store": ("USB and network drives", "Finder stops leaving hidden .DS_Store files there. This setting stays."),
-        "Legacy Overrides": ("Hidden settings", "Removes those left by old tools and restores the macOS ones."),
-        "Network Stack Refresh": ("Network connection", "Resets the routes when the connection is down."),
+        "Network Cache Refresh": ("Website addresses", "Helps when a site won’t open."),
+        "Database Optimization": ("Mail, Safari and Messages", "Makes their databases smaller. No message is deleted."),
+        "Prevent Finder .DS_Store": ("USB and network drives", "Stops the Finder from leaving hidden files on them."),
+        "Legacy Overrides": ("Hidden settings", "Removes settings left by old tools."),
+        "Network Stack Refresh": ("Network connection", "Helps when the connection is down."),
         "Permission Repair": ("Folder access", "Repairs the permissions on your own files."),
         "Spotlight Optimization": ("Spotlight search", "Rebuilds the index. Search stays incomplete for 1 to 2 hours."),
         "Spotlight Orphan Rules": ("Search rules", "Removes the rules of deleted apps."),
-        "Periodic Maintenance": ("macOS upkeep", "Runs the system’s regular upkeep."),
+        "Periodic Maintenance": ("macOS upkeep", "Runs macOS’s own maintenance."),
         "Shared File Lists": ("Finder favorites", "Repairs damaged favorites lists."),
         "Disk Health": ("Disk check", "Looks for errors on the disk."),
-        "Login Items": ("Login items", "Spots missing apps that still try to open."),
+        "Login Items": ("Login items", "Finds deleted apps that still try to open."),
         "Quarantine Database Cleanup": ("Download history", "Clears the list macOS keeps. Your files stay."),
-        "Launch Agents Cleanup": ("Background programs", "Spots those whose app is gone."),
+        "Launch Agents Cleanup": ("Background programs", "Finds those left by deleted apps."),
         "Notifications": ("Notifications", "Clears those older than 30 days."),
         "Usage Data": ("Usage data", "Clears what is older than 90 days."),
     ]

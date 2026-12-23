@@ -32,9 +32,9 @@ struct FilesView: View {
         case .apps:
             let apps = files.apps ?? []
             return Listing(
-                title: page.rawValue, summary: files.apps == nil ? "Reading your Applications folders" : "\(count(apps.count, "app")), \(total(apps.map(\.size)))", value: "Last opened",
-                empty: .init(icon: .appWindow, title: "No apps here", text: "Apps you add to your Applications folder show up here."),
-                progress: files.apps == nil ? ("One moment", "Nothing is changed.") : nil,
+                title: page.rawValue, summary: files.apps == nil ? "The apps on your Mac" : "\(count(apps.count, "app")), \(total(apps.map(\.size)))", value: "Last opened",
+                empty: .init(icon: .appWindow, title: "No apps found"),
+                progress: files.apps == nil ? ("Looking for your apps", "") : nil,
                 entries: apps.map { app in
                     Entry(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, detail: app.version.map { "Version \($0)" } ?? "",
                           value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), app: app.path)
@@ -42,17 +42,17 @@ struct FilesView: View {
         case .old:
             let old = files.scan?.old ?? []
             return Listing(
-                title: page.rawValue, summary: old.isEmpty ? "Files over 1 MB, untouched for 6 months or more" : "\(count(old.count, "file")) over 1 MB, untouched for 6 months or more, \(total(old.map(\.size)))",
-                value: "Untouched since", sort: .value, isAscending: true, filters: Self.places, notice: notice,
-                empty: .init(icon: .clock, title: "Nothing old here", text: "Every file over 1 MB in your home folder changed in the last 6 months."),
-                progress: reading, entries: old.map(entry))
+                title: page.rawValue, summary: old.isEmpty ? "Files not used for 6 months" : "\(count(old.count, "file")) not used for 6 months, \(total(old.map(\.size)))",
+                value: "Last used", sort: .value, isAscending: true, filters: Self.places, notice: notice,
+                empty: .init(icon: .clock, title: "No old files", text: "Files under 1 MB are not listed."),
+                progress: reading("old files"), entries: old.map(entry))
         case .duplicates:
             let groups = files.copies ?? []
             return Listing(
-                title: page.rawValue, summary: groups.isEmpty ? "Files over 1 MB that exist more than once" : "\(count(groups.count, "file")) over 1 MB \(groups.count == 1 ? "exists" : "exist") more than once",
+                title: page.rawValue, summary: groups.isEmpty ? "Files you have more than once" : "\(count(groups.count, "file")) you have more than once",
                 value: "Copies", filters: Self.places, notice: notice,
-                empty: .init(icon: .copy, title: "No duplicates", text: "No two files over 1 MB have the same content."),
-                progress: reading ?? (files.copies == nil ? ("Comparing \(count(files.compared, "file"))", "They have the same size as another one. Nothing is changed.") : nil),
+                empty: .init(icon: .copy, title: "No duplicates", text: "Files under 1 MB are not compared."),
+                progress: reading("duplicates") ?? (files.copies == nil ? ("Looking for duplicates", "Comparing \(count(files.compared, "file"))") : nil),
                 entries: groups.map { group in
                     var places: [String] = []
                     for place in group.map({ files.folder(of: $0.path) }) where !places.contains(place) { places.append(place) }
@@ -63,8 +63,8 @@ struct FilesView: View {
             let large = files.scan?.large ?? []
             return Listing(
                 title: page.rawValue, summary: large.isEmpty ? "The biggest files in your home folder" : "Your \(count(large.count, "biggest file")), \(total(large.map(\.size)))", value: "Last change", filters: Self.places, notice: notice,
-                empty: .init(icon: .hardDriveMenu, title: "Nothing over 1 MB", text: "Your home folder only holds small files."),
-                progress: reading, entries: large.map(entry))
+                empty: .init(icon: .hardDriveMenu, title: "No large files", text: "Files under 1 MB are not listed."),
+                progress: reading("large files"), entries: large.map(entry))
         }
     }
     private func entry(_ item: FileItem) -> Entry {
@@ -72,8 +72,8 @@ struct FilesView: View {
         return Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(day), order: day.timeIntervalSince1970,
               size: Double(item.size), filters: [item.isHidden ? "Hidden" : "Visible"])
     }
-    private var reading: (title: String, text: String)? {
-        files.scan == nil ? ("\(files.seen.formatted(.number.locale(english))) files read", "This takes a few seconds. Nothing is changed.") : nil
+    private func reading(_ things: String) -> (title: String, text: String)? {
+        files.scan == nil ? ("Looking for \(things)", "\(count(files.seen, "file")) checked") : nil
     }
 
     private var notice: Listing.Notice? { files.scan.flatMap { .init(refused: $0.refused, home: files.home) } }
@@ -85,9 +85,9 @@ extension Listing.Notice {
         guard !refused.isEmpty else { return nil }
         let names = refused.map { URL(fileURLWithPath: $0.path).deletingPathExtension().lastPathComponent }
         let text = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
-        guard refused.contains(where: \.isProtected) else { self.init(text: "Not included, you don’t have access: \(text)."); return }
+        guard refused.contains(where: \.isProtected) else { self.init(text: "No access to \(text)."); return }
         let pane = refused.allSatisfy { FilesModel.asked(in: home).contains($0.path) } ? "Privacy_FilesAndFolders" : "Privacy_AllFiles"
-        self.init(text: "Not included, macOS blocked access: \(text).", link: "Open Settings", url: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"))
+        self.init(text: "macOS blocks access to \(text).", link: "Open Settings", url: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"))
     }
 }
 
@@ -123,14 +123,14 @@ private struct CopiesView: View {
 
 private struct HiddenNote: View {
     var body: some View {
-        Text("It sits in a hidden folder: an app or a tool probably put it there.").font(Theme.caption).foregroundStyle(Theme.secondary)
+        Text("In a hidden folder, probably created by an app.").font(Theme.caption).foregroundStyle(Theme.secondary)
     }
 }
 
 // MARK: words
 
 let english = Locale(identifier: "en_US")
-private let unknown = "macOS doesn’t know"
+private let unknown = "Unknown"
 private func name(_ path: String) -> String { (path as NSString).lastPathComponent }
 func total(_ sizes: [Int]) -> String { bytes(Double(sizes.reduce(0, +))) }
 func count(_ n: Int, _ thing: String) -> String { "\(n.formatted(.number.locale(english))) \(thing)\(n == 1 ? "" : "s")" }
