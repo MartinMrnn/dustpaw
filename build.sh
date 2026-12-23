@@ -34,9 +34,9 @@ cat > "$app/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSDesktopFolderUsageDescription</key><string>Dustpaw lists your files and repos. It only reads them.</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>Dustpaw lists your files and repos. It only reads them.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>Dustpaw lists your files and repos. It only reads them.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Dustpaw lists your files and repos, and moves the ones you choose to the Trash.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Dustpaw lists your files and repos, and moves the ones you choose to the Trash.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Dustpaw lists your files and repos, and moves the ones you choose to the Trash.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - Dustpaw.app

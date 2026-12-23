@@ -3,13 +3,20 @@ import SwiftUI
 /// Every conversation the AI tools kept on this Mac.
 struct ConversationsView: View {
     @Environment(AIModel.self) private var ai
+    @Environment(Trash.self) private var trash
 
     var body: some View {
-        BrowseView(listing) { entry in
-            if let conversation = ai.conversations?.first(where: { $0.id == entry.id }) { ConversationDetails(conversation: conversation) }
+        BrowseView(listing, remove: remove) { entry in
+            if let conversation = ai.conversations?.first(where: { $0.id == entry.id }) { ConversationDetails(conversation: conversation) { remove(entry) } }
         }
         .onAppear { ai.open(.conversations) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .conversations) }
+    }
+
+    private func remove(_ entry: Entry) {
+        guard let conversation = ai.conversations?.first(where: { $0.id == entry.id }) else { return }
+        if Conversations(home: ai.home).isOpen(conversation) { trash.refuse("“\(entry.name)” is open in \(conversation.tool.rawValue). Close it there first.") }
+        else { trash.move(entry.name, conversation.items) }
     }
 
     private var listing: Listing {
@@ -21,7 +28,7 @@ struct ConversationsView: View {
             progress: ai.conversations == nil ? ("Looking for your conversations", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.title, detail: one.subtitle(home: ai.home), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                      size: Double(one.bytes), filters: [one.tool.rawValue])
+                      size: Double(one.bytes), filters: [one.tool.rawValue], canLeave: one.tool.ownsItsFiles)
             })
     }
     private var notice: Listing.Notice? {
@@ -33,6 +40,7 @@ struct ConversationsView: View {
 
 private struct ConversationDetails: View {
     let conversation: Conversation
+    let remove: () -> Void
     @Environment(AIModel.self) private var ai
     /// Nil while the conversation is being read.
     @State private var exchange: Exchange?
@@ -51,20 +59,27 @@ private struct ConversationDetails: View {
             }
         }
         if opener == nil { Text("\(conversation.tool.app.name) isn’t installed.").font(Theme.caption).foregroundStyle(Theme.secondary) }
-        FileButtons(url: conversation.file, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.conversations) })
+        if !conversation.tool.ownsItsFiles { HowToDelete(where: conversation.tool.rawValue) }
+        FileButtons(url: conversation.file, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.conversations) }, remove: conversation.tool.ownsItsFiles ? remove : nil)
     }
 }
 
 /// Every repo on this Mac, and what waits in it.
 struct ReposView: View {
     @Environment(AIModel.self) private var ai
+    @Environment(Trash.self) private var trash
 
     var body: some View {
-        BrowseView(listing) { entry in
-            if let repo = ai.repos?.first(where: { $0.id == entry.id }) { RepoDetails(repo: repo) }
+        BrowseView(listing, remove: remove) { entry in
+            if let repo = ai.repos?.first(where: { $0.id == entry.id }) { RepoDetails(repo: repo, remove: entry.canLeave ? { remove(entry) } : nil) }
         }
         .onAppear { ai.open(.repos) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .repos) }
+    }
+
+    private func remove(_ entry: Entry) {
+        guard let repo = ai.repos?.first(where: { $0.id == entry.id }) else { return }
+        Task { trash.move(repo.name, [repo.folder], risks: await Repos(home: ai.home).risks(of: repo).map(\.words)) }
     }
 
     private var listing: Listing {
@@ -76,13 +91,14 @@ struct ReposView: View {
             progress: ai.repos == nil ? ("Looking for repos", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.commit.map { shortDay($0) } ?? "–", order: one.commit?.timeIntervalSince1970 ?? -.infinity,
-                      size: ai.sizes[one.id].map(Double.init))
+                      size: ai.sizes[one.id].map(Double.init), canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
             })
     }
 }
 
 private struct RepoDetails: View {
     let repo: Repo
+    let remove: (() -> Void)?
     @Environment(AIModel.self) private var ai
     @State private var pending: Repos.Pending?
 
@@ -94,7 +110,7 @@ private struct RepoDetails: View {
             SmallTitle("Conversations")
             if repo.talks.isEmpty { Text("None").font(Theme.caption) } else { Facts(Tool.allCases.compactMap { tool in repo.talks[tool].map { (tool.rawValue, "\($0)") } }) }
         }
-        FileButtons(url: repo.folder, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.repos) })
+        FileButtons(url: repo.folder, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.repos) }, remove: remove)
     }
 }
 
@@ -131,6 +147,17 @@ extension Conversation {
         guard let app = Opener.app(tool.app.id) else { return nil }
         guard let link = tool.link(key) else { return Opener(title: "Open \(tool.app.name)") { NSWorkspace.shared.openApplication(at: app, configuration: .init()) } }
         return Opener(title: "Open in \(tool.app.name)") { NSWorkspace.shared.open([link], withApplicationAt: app, configuration: .init()) }
+    }
+}
+
+extension Repos.Risk {
+    var words: String {
+        switch self {
+        case .unknown: "Dustpaw can’t tell whether everything is committed and pushed."
+        case .changes: "Some changes are not committed."
+        case .commits: "Some commits are not pushed."
+        case .copies(let names): names.count == 1 ? "Its other working copy, \(names[0]), stops working without it." : "Its \(names.count) other working copies stop working without it."
+        }
     }
 }
 

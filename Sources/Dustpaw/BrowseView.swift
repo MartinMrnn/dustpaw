@@ -15,6 +15,8 @@ struct Entry: Identifiable, Equatable {
     var filters: Set<String> = []
     /// The app whose icon it wears.
     var app: String?
+    /// Whether its line has a way to the Trash.
+    var canLeave = false
 }
 
 /// A page made of a list and the details of one line. It knows nothing about files.
@@ -58,6 +60,8 @@ struct Listing {
 /// `details` goes on the right: facts, then whatever the page has to add, then the buttons.
 struct BrowseView<Details: View>: View {
     let listing: Listing
+    /// Sends a line to the Trash.
+    let remove: (Entry) -> Void
     @ViewBuilder let details: (Entry) -> Details
 
     @State private var search = ""
@@ -65,12 +69,16 @@ struct BrowseView<Details: View>: View {
     @State private var column: Listing.Column
     @State private var isAscending: Bool
     @State private var selection: Entry.ID?
+    /// The chosen line that left: it is chosen again if it comes back.
+    @State private var left: Entry.ID?
     @FocusState private var isListFocused: Bool
+    @FocusState private var isTyping: Bool
     /// The chosen line gets an outline as soon as the arrows are used.
     @State private var usesKeys = false
 
-    init(_ listing: Listing, @ViewBuilder details: @escaping (Entry) -> Details) {
+    init(_ listing: Listing, remove: @escaping (Entry) -> Void = { _ in }, @ViewBuilder details: @escaping (Entry) -> Details) {
         self.listing = listing
+        self.remove = remove
         self.details = details
         _column = State(initialValue: listing.sort)
         _isAscending = State(initialValue: listing.isAscending)
@@ -104,7 +112,7 @@ struct BrowseView<Details: View>: View {
                     VStack(alignment: .leading, spacing: 14) {
                         if let app = selected.app { AppIcon(path: app, size: 52) }
                         Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                        details(selected)
+                        details(selected).environment(\.isTyping, isTyping)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -117,6 +125,7 @@ struct BrowseView<Details: View>: View {
         // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
         .padding(.leading, 14).padding([.top, .trailing, .bottom], 20)
         .onAppear { isListFocused = true }
+        .onChange(of: shown) { follow($0, $1) }
         // Without its last line, a filter goes away: it must not keep the page empty.
         .onChange(of: listing.filters) { _, filters in if let filter, !filters.contains(filter) { self.filter = nil } }
         .onChange(of: listing.progress == nil) { _, isDone in
@@ -125,12 +134,22 @@ struct BrowseView<Details: View>: View {
         }
     }
 
+    /// A chosen line that leaves gives its place to the next one.
+    private func follow(_ old: [Entry], _ new: [Entry]) {
+        func isThere(_ id: Entry.ID?) -> Bool { new.contains { $0.id == id } }
+        if left != nil, isThere(left) { selection = left; left = nil }
+        else if let index = old.firstIndex(where: { $0.id == selection }), !listing.entries.contains(where: { $0.id == selection }) {
+            left = selection
+            selection = old[index...].first { isThere($0.id) }?.id ?? new.last?.id
+        }
+    }
+
     private var tools: some View {
         // Tight on purpose: five filters fit on one line in the smallest window.
         HStack(spacing: 2) {
             HStack(spacing: 6) {
                 IconView(.search).foregroundStyle(Theme.secondary)
-                TextField("Search", text: $search).textFieldStyle(.plain).font(Theme.body)
+                TextField("Search", text: $search).textFieldStyle(.plain).font(Theme.body).focused($isTyping)
             }
             .padding(.horizontal, 10).frame(minWidth: 90, maxWidth: 160, minHeight: 30, maxHeight: 30)
             .background(Theme.backdrop, in: .rect(cornerRadius: 8)).padding(.trailing, 6)
@@ -154,8 +173,9 @@ struct BrowseView<Details: View>: View {
     private var header: some View {
         HStack(spacing: 10) {
             title("Name", .name).frame(maxWidth: .infinity, alignment: .leading)
-            title(listing.value, .value).frame(width: 112, alignment: .leading)
+            title(listing.value, .value).frame(width: 102, alignment: .leading)
             title("Size", .size).frame(width: 74, alignment: .trailing)
+            Color.clear.frame(width: 24)
         }
         .padding(.horizontal, 10).frame(height: 24)
     }
@@ -177,7 +197,7 @@ struct BrowseView<Details: View>: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(shown) { entry in
-                        EntryRow(entry: entry, value: listing.value, isSelected: entry.id == selected?.id, isOutlined: usesKeys && isListFocused) { selection = entry.id; isListFocused = true; usesKeys = false }
+                        EntryRow(entry: entry, value: listing.value, isSelected: entry.id == selected?.id, isOutlined: usesKeys && isListFocused) { selection = entry.id; isListFocused = true; usesKeys = false } remove: { remove(entry) }
                     }
                 }
                 .padding(.bottom, 8)
@@ -200,7 +220,11 @@ private struct EntryRow: View {
     let isSelected: Bool
     let isOutlined: Bool
     let choose: () -> Void
+    let remove: () -> Void
     @State private var isHovered = false
+
+    /// Chosen first: the details then show what leaves.
+    private func leave() { choose(); remove() }
 
     var body: some View {
         Button(action: choose) {
@@ -212,8 +236,10 @@ private struct EntryRow: View {
                     if !entry.detail.isEmpty { Text(entry.detail).truncationMode(.middle) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(entry.value).monospacedDigit().frame(width: 112, alignment: .leading)
+                Text(entry.value).monospacedDigit().frame(width: 102, alignment: .leading)
                 Text(entry.size.map { bytes($0) } ?? "–").monospacedDigit().frame(width: 74, alignment: .trailing)
+                // Where the Trash shows up: nothing moves, nothing is covered.
+                Color.clear.frame(width: 24)
             }
             .font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
             .padding(.horizontal, 10).frame(height: 46)
@@ -222,12 +248,15 @@ private struct EntryRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).focusable(false)
+        .overlay(alignment: .trailing) { if isHovered, entry.canLeave { TrashIcon(action: leave).padding(.trailing, 8) } }
         .onHover { isHovered = $0 }
+        .contextMenu { if entry.canLeave { Button("Move to Trash", action: leave) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([entry.name, entry.detail].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue("\(value): \(entry.value), \(entry.size.map { bytes($0) } ?? "size not known yet")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose() }
+        .accessibilityActions { if entry.canLeave { Button("Move to Trash", action: leave) } }
     }
 }
 
@@ -290,6 +319,12 @@ struct Facts: View {
     }
 }
 
+private struct TypingKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// In the search field, ⌘⌫ clears the text.
+    var isTyping: Bool { get { self[TypingKey.self] } set { self[TypingKey.self] = newValue } }
+}
+
 struct FileButtons: View {
     let url: URL
     /// Nil when it should not be opened from here.
@@ -297,17 +332,22 @@ struct FileButtons: View {
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Called instead when the file is gone.
     var missing: () -> Void = {}
+    /// Nil when it must stay.
+    var remove: (() -> Void)?
+    @Environment(\.isTyping) private var isTyping
 
     var body: some View {
         VStack(spacing: 8) {
             if let openTitle { button(openTitle, .externalLink, open) }
             button("Show in Finder", .folderOpen) { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+            // What the key really sends: a button does not hear it with `.delete`.
+            if let remove { button("Move to Trash", .trash, kind: .danger) { _ in remove() }.keyboardShortcut(isTyping ? nil : KeyboardShortcut("\u{7F}")).help("Move to Trash (⌘⌫)") }
         }
     }
-    private func button(_ title: String, _ icon: Icon, _ action: @escaping (URL) -> Void) -> some View {
+    private func button(_ title: String, _ icon: Icon, kind: ActionButtonStyle.Kind = .plain, _ action: @escaping (URL) -> Void) -> some View {
         Button { FileManager.default.fileExists(atPath: url.path) ? action(url) : missing() } label: {
             HStack(spacing: 7) { IconView(icon); Text(title) }
         }
-        .buttonStyle(ActionButtonStyle())
+        .buttonStyle(ActionButtonStyle(kind: kind))
     }
 }

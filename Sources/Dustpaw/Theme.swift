@@ -12,6 +12,8 @@ enum Theme {
     static let accent = Color(hex: 0x0969DA)
     /// Behind the chosen line or filter.
     static let selection = Color(hex: 0xE4F0FE)
+    /// Behind what removes something, under the pointer.
+    static let danger = Color(hex: 0xFDEBEC)
 
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)
@@ -55,9 +57,9 @@ extension Mood.Level {
     }
 }
 
-/// Blue is for actions: solid for the next step, white to step back.
+/// Blue is for actions: solid for the next step, white to step back. Red removes something.
 struct ActionButtonStyle: ButtonStyle {
-    enum Kind { case primary, plain }
+    enum Kind { case primary, plain, danger }
     var kind = Kind.plain
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -66,6 +68,7 @@ struct ActionButtonStyle: ButtonStyle {
         switch kind {
         case .primary: isHovered ? Color(hex: 0x0757B5) : Theme.accent
         case .plain: isHovered ? Theme.backdrop : .white
+        case .danger: isHovered ? Theme.danger : .white
         }
     }
 
@@ -75,9 +78,9 @@ struct ActionButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .foregroundStyle(kind == .primary ? .white : Theme.text)
+            .foregroundStyle(kind == .primary ? .white : kind == .danger ? Mood.Level.critical.ink : Theme.text)
             .background(background, in: .rect(cornerRadius: 8))
-            .overlay { if kind == .plain { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xCDD4DB)) } }
+            .overlay { if kind != .primary { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xCDD4DB)) } }
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

@@ -117,6 +117,33 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(try FileManager.default.contentsOfDirectory(atPath: globalStorage) == before, "nothing is written next to the database")
 }
 
+@Test func aConversationLeavesWhole() throws {
+    let home = try Home()
+    try home.write(".claude/projects/-shop/\(login).jsonl", #"{"type":"custom-title","customTitle":"Login"}"#)
+    let reader = Conversations(home: home.url), one = try #require(reader.all().found.first)
+    #expect(one.items.map(\.lastPathComponent) == ["\(login).jsonl"])
+    try home.write(".claude/projects/-shop/\(login)/subagents/agent-a1.jsonl", "x")
+    #expect(one.items.map(\.lastPathComponent) == ["\(login).jsonl", login])
+    #expect(Tool.allCases.filter(\.ownsItsFiles) == [.claude, .codex], "the others keep an index that would still name it")
+    // A session that runs, then one that ended without a word.
+    try home.write(".claude/sessions/1.json", #"{"pid":\#(getpid()),"sessionId":"another"}"#)
+    #expect(!reader.isOpen(one))
+    try home.write(".claude/sessions/2.json", #"{"pid":\#(getpid()),"sessionId":"\#(login)"}"#)
+    #expect(reader.isOpen(one))
+    try home.write(".claude/sessions/2.json", #"{"pid":99999999,"sessionId":"\#(login)"}"#)
+    #expect(!reader.isOpen(one))
+}
+
+@Test func codexForgetsAConversationWithoutItsFile() throws {
+    let home = try Home(), packed = try home.write(".codex/sessions/packed.jsonl.zst", "x").path
+    try home.database(".codex/state_5.sqlite", """
+        create table threads (id text, title text, first_user_message text, cwd text, created_at integer, updated_at integer, rollout_path text, agent_role text);
+        insert into threads values ('a', 'Gone', '', '', 1, 1, '/nowhere/r.jsonl', null), ('b', 'Packed', '', '', 1, 1, '\(packed.dropLast(4))', null);
+        """)
+    let found = Conversations(home: home.url).all().found
+    #expect(found.map(\.title) == ["Packed"] && found.first?.file.path == packed)
+}
+
 @Test func aToolThatChangedDoesNotHideTheOthers() throws {
     let home = try Home()
     try home.database("Library/Application Support/Cursor/User/globalStorage/state.vscdb", "create table somethingElse (id text);")
@@ -178,6 +205,32 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(await Repos(home: home.url).pending(Repo(folder: home.url.appending(path: "copy"))) == .known(changes: 0, toPush: 1))
 }
 
+@Test func whatOnlyARepoHolds() async throws {
+    let home = try Home(), repos = Repos(home: home.url)
+    func risks(_ path: String) async -> [Repos.Risk] {
+        let found = await repos.all([]).found
+        return await repos.risks(of: found.first { $0.name == path } ?? Repo(folder: home.url.appending(path: path)))
+    }
+    try home.repo("origin")
+    #expect(await risks("origin") == [.commits], "no remote: its history is only here")
+    try home.git("clone", "-q", home.url.appending(path: "origin").path, home.url.appending(path: "copy").path, in: "")
+    #expect(await risks("copy") == [])
+    try home.write("copy/notes.txt", "two\n")
+    #expect(await risks("copy") == [.changes])
+    try home.git("stash", "-q", in: "copy")
+    #expect(await risks("copy") == [.commits], "set aside, and only here")
+    try home.git("stash", "drop", "-q", in: "copy")
+    try home.git("switch", "-q", "-c", "side", in: "copy")
+    try home.git("commit", "-q", "--allow-empty", "-m", "More", in: "copy")
+    try home.git("switch", "-q", "main", in: "copy")
+    #expect(await repos.pending(Repo(folder: home.url.appending(path: "copy"))) == .known(changes: 0, toPush: 0))
+    #expect(await risks("copy") == [.commits], "on another branch")
+    try home.git("worktree", "add", "-q", home.url.appending(path: "copy-side").path, "side", in: "copy")
+    #expect(await risks("copy") == [.commits, .copies(["copy-side"])])
+    #expect(await risks("copy-side") == [], "its commits stay in the other one")
+    #expect(await risks("not a repo") == [.unknown])
+}
+
 /// Git runs what a repo's settings say, and a repo can come from anywhere.
 @Test(arguments: ["filter.x.clean", "core.fsmonitor"]) func aTrappedRepoRunsNothing(setting: String) async throws {
     let home = try Home(), trace = home.url.appending(path: "trace").path
@@ -216,4 +269,6 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(repo.subtitle(home: home) == "main · Developer")
     #expect(repo.facts(size: nil, pending: .known(changes: 0, toPush: 1), home: home).map(\.value) == ["main", "None", "…", "shop", "Developer", "None", "1 commit"])
     #expect(repo.facts(size: 1, pending: .unknown, home: home).suffix(2).map(\.value) == ["Unknown", "Unknown"])
+    #expect(!repo.holds(home) && !Repo(folder: home.appending(path: "x")).holds(home), "a folder of the home folder")
+    #expect(Repo(folder: home).holds(home) && Repo(folder: URL(fileURLWithPath: "/Users")).holds(home) && !Repo(folder: URL(fileURLWithPath: "/Users/ad")).holds(home))
 }

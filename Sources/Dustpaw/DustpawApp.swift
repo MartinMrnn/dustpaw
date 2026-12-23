@@ -4,8 +4,16 @@ import SwiftUI
 struct DustpawApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = Model()
-    @State private var files = FilesModel()
-    @State private var ai = AIModel()
+    @State private var files: FilesModel
+    @State private var ai: AIModel
+    @State private var trash: Trash
+
+    init() {
+        let files = FilesModel(), ai = AIModel()
+        _files = State(initialValue: files)
+        _ai = State(initialValue: ai)
+        _trash = State(initialValue: Trash(files: files, ai: ai))
+    }
 
     var body: some Scene {
         Window("Dustpaw", id: "main") {
@@ -13,6 +21,7 @@ struct DustpawApp: App {
                 .environment(model)
                 .environment(files)
                 .environment(ai)
+                .environment(trash)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { delegate.model = model; model.start() }
@@ -67,6 +76,8 @@ struct RootView: View {
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.current == nil)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
+                                // Next to the details, never over their buttons.
+                                .overlay(alignment: .bottomLeading) { if isList { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
