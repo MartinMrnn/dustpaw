@@ -3,14 +3,14 @@ import SQLite3
 
 /// The AI tools Dustpaw can read.
 enum Tool: String, CaseIterable {
-    case claude = "Claude Code", codex = "Codex", cursor = "Cursor", antigravity = "Antigravity"
+    case claude = "Claude Code", codex = "Codex", cursor = "Grok Build", antigravity = "Antigravity"
 
     /// The app that shows its conversations. Found by identifier, never by link: any app can claim a link.
     var app: (name: String, id: String) {
         switch self {
         case .claude: ("Claude", "com.anthropic.claudefordesktop")
         case .codex: ("ChatGPT", "com.openai.codex")
-        case .cursor: ("Cursor", "com.todesktop.230313mzl4w4u92")
+        case .cursor: ("Grok Build", "com.todesktop.230313mzl4w4u92")
         case .antigravity: ("Antigravity", "com.google.antigravity")
         }
     }
@@ -197,7 +197,7 @@ struct Conversations: Sendable {
         return exchange
     }
 
-    // MARK: Cursor, everything in one database
+    // MARK: Grok Build, everything in one database. It was called Cursor, and its folders still are
 
     private var cursorFile: URL { home.appending(path: "Library/Application Support/Cursor/User/globalStorage/state.vscdb") }
 

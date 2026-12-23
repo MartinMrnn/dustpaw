@@ -219,7 +219,7 @@ private enum Category: CaseIterable {
         ("/.npm/", .dev, "npm"), ("pnpm", .dev, "pnpm"), ("node-gyp", .dev, "Node"), ("ms-playwright", .dev, "Playwright"), ("/.next/", .dev, "Next.js"), ("ypeScript", .dev, "TypeScript"), ("ypescript", .dev, "TypeScript"),
         ("org.swift.swiftpm", .dev, "Swift"), ("/clang/", .dev, "Apple compiler"), ("Xcode", .dev, "Xcode"), ("CoreSimulator", .dev, "Simulators"), ("CocoaPods", .dev, "CocoaPods"),
         ("com.apple.python", .dev, "Python"), ("/pip/", .dev, "Python"), ("/uv/", .dev, "Python"), ("/.cargo/", .dev, "Rust"), ("go-build", .dev, "Go"), ("/.gradle", .dev, "Gradle"), ("Homebrew", .dev, "Homebrew"),
-        ("ursor", .dev, "Cursor"), ("/.vscode", .dev, "VS Code"), ("/Application Support/Code/", .dev, "VS Code"), ("com.microsoft.VSCode", .dev, "VS Code"), ("JetBrains", .dev, "JetBrains"),
+        ("ursor", .dev, "Grok Build"), ("/.vscode", .dev, "VS Code"), ("/Application Support/Code/", .dev, "VS Code"), ("com.microsoft.VSCode", .dev, "VS Code"), ("JetBrains", .dev, "JetBrains"),
         ("ocker", .dev, "Docker"), ("odex", .dev, "Codex"), ("opilot", .dev, "Copilot"), ("claude-cli", .dev, "Claude Code"), ("vercel", .dev, "Vercel"), ("/gcloud/", .dev, "Google Cloud"), ("/.zcompdump", .dev, "Terminal"), ("/.cache/", .dev, "Tools"),
         ("GeoServices", .system, "Maps"), ("helpd", .system, "macOS Help"), ("parsecd", .system, "Siri Suggestions"), ("com.apple.", .system, ""), ("/Siri", .system, "Siri"), ("/PassKit/", .system, "Wallet"), ("/var/folders/", .system, "Temporary files"),
     ]

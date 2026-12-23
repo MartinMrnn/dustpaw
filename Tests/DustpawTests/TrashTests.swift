@@ -119,3 +119,17 @@ import Testing
     let apps = Dictionary(uniqueKeysWithValues: HomeScan.apps(in: [folder]).map { (($0.path as NSString).lastPathComponent, $0.needsPassword) })
     #expect(apps == ["Mine.app": false, "Store.app": true])
 }
+
+@MainActor @Test func onlyTheLinkLeaves() throws {
+    let home = try Home(), folder = try home.add("Developer/mine/SKILL.md", "x").deletingLastPathComponent()
+    let link = home.url.appending(path: "mine"), lost = home.url.appending(path: "lost")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+    try FileManager.default.createSymbolicLink(at: lost, withDestinationURL: home.url.appending(path: "gone"))
+    home.trash.move("mine", [link])
+    #expect(!link.isThere && home.exists("Developer/mine/SKILL.md"))
+    home.trash.move("lost", [lost])
+    #expect(!lost.isThere, "a link that leads nowhere leaves too")
+    let undo = try #require(home.trash.note?.undo)
+    undo()
+    #expect(lost.isThere)
+}

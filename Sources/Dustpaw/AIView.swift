@@ -24,11 +24,11 @@ struct ConversationsView: View {
         return Listing(
             title: Page.conversations.rawValue, summary: all.isEmpty ? "Your conversations with AI tools" : "\(count(all.count, "conversation")) in \(count(tools.count, "tool")), \(total(all.map(\.bytes)))",
             value: "Last used", sort: .value, filters: tools.count > 1 ? tools.map(\.rawValue) : [], notice: notice,
-            empty: .init(icon: .messages, title: "No conversations found", text: "Works with Claude Code, Codex, Cursor and Antigravity."),
+            empty: .init(icon: .messages, title: "No conversations found", text: "Works with Claude Code, Codex, Grok Build and Antigravity."),
             progress: ai.conversations == nil ? ("Looking for your conversations", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.title, detail: one.subtitle(home: ai.home), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                      size: Double(one.bytes), filters: [one.tool.rawValue], canLeave: one.tool.ownsItsFiles)
+                      size: Double(one.bytes), filters: [one.tool.rawValue], tools: [one.tool], canLeave: one.tool.ownsItsFiles)
             })
     }
     private var notice: Listing.Notice? {
@@ -131,7 +131,7 @@ struct Opener {
 }
 
 extension Conversation {
-    func subtitle(home: URL) -> String { [project(home: home), tool.rawValue].compactMap { $0 }.joined(separator: " · ") }
+    func subtitle(home: URL) -> String { project(home: home) ?? "No project" }
 
     /// `exchange` is nil while the conversation is being read.
     func facts(_ exchange: Exchange?, home: URL) -> [(name: String, value: String)] {
@@ -163,7 +163,7 @@ extension Repos.Risk {
 }
 
 extension Repo {
-    private static let editors = [("VS Code", "com.microsoft.VSCode"), ("Cursor", Tool.cursor.app.id), ("Zed", "dev.zed.Zed"), ("Sublime Text", "com.sublimetext.4"), ("Terminal", "com.apple.Terminal")]
+    private static let editors = [("VS Code", "com.microsoft.VSCode"), (Tool.cursor.app.name, Tool.cursor.app.id), ("Zed", "dev.zed.Zed"), ("Sublime Text", "com.sublimetext.4"), ("Terminal", "com.apple.Terminal")]
 
     func subtitle(home: URL) -> String { [branch ?? "No branch", place(of: folder.path, in: home.resolvingSymlinksInPath())].joined(separator: " · ") }
 

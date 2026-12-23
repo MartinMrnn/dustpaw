@@ -52,6 +52,14 @@ struct Repos: Sendable {
         return (found.sorted { ($0.commit ?? .distantPast) > ($1.commit ?? .distantPast) }, refused)
     }
 
+    /// The projects, without their second working copies.
+    func folders(_ conversations: [Conversation]) -> (found: [URL], refused: [HomeScan.Refusal]) {
+        let (folders, refused) = search()
+        let worked = Set(conversations.compactMap(\.folder)).compactMap { root(of: URL(fileURLWithPath: $0)) }
+        var seen = Set<String>()
+        return ((folders + worked).map(Self.real).filter { seen.insert($0.path).inserted && original(of: $0) == nil }, refused)
+    }
+
     /// Nil without Git.
     func pending(_ repo: Repo) async -> Pending? {
         guard Self.git != nil else { return nil }

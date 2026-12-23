@@ -15,8 +15,15 @@ struct Entry: Identifiable, Equatable {
     var filters: Set<String> = []
     /// The app whose icon it wears.
     var app: String?
+    /// Who uses it: their logos, at the end of the name.
+    var tools: [Tool] = []
+    /// Something here is worth a look.
+    var isFlagged = false
     /// Whether its line has a way to the Trash.
     var canLeave = false
+
+    /// What it says, logos included.
+    var words: [String] { [name, detail] + tools.map(\.rawValue) }
 }
 
 /// A page made of a list and the details of one line. It knows nothing about files.
@@ -32,6 +39,8 @@ struct Listing {
     var sort = Column.size
     var isAscending = false
     var filters: [String] = []
+    /// What a filter without a line lacks: "No hidden files", "No agents".
+    var things = "files"
     var notice: Notice?
     let empty: Empty
     /// While there is nothing to show yet: what is going on.
@@ -39,10 +48,11 @@ struct Listing {
     var entries: [Entry] = []
 
     /// What is left of the entries, in order. Without a value or a size, last.
-    func shown(search: String, filter: String?, by column: Column, ascending: Bool) -> [Entry] {
+    func shown(search: String, filter: String?, flaggedOnly: Bool = false, by column: Column, ascending: Bool) -> [Entry] {
         let words = search.trimmingCharacters(in: .whitespaces)
         let kept = entries.filter { entry in
-            (filter.map(entry.filters.contains) ?? true) && (words.isEmpty || entry.name.localizedStandardContains(words) || entry.detail.localizedStandardContains(words))
+            (!flaggedOnly || entry.isFlagged) && (filter.map(entry.filters.contains) ?? true)
+                && (words.isEmpty || entry.words.contains { $0.localizedStandardContains(words) })
         }
         func isBefore(_ a: Entry, _ b: Entry) -> Bool {
             switch column {
@@ -66,11 +76,13 @@ struct BrowseView<Details: View>: View {
 
     @State private var search = ""
     @State private var filter: String?
+    @State private var flaggedOnly = false
     @State private var column: Listing.Column
     @State private var isAscending: Bool
     @State private var selection: Entry.ID?
     /// The chosen line that left: it is chosen again if it comes back.
     @State private var left: Entry.ID?
+    @Environment(\.openURL) private var openURL
     @FocusState private var isListFocused: Bool
     @FocusState private var isTyping: Bool
     /// The chosen line gets an outline as soon as the arrows are used.
@@ -84,23 +96,26 @@ struct BrowseView<Details: View>: View {
         _isAscending = State(initialValue: listing.isAscending)
     }
 
+    private var flagged: Int { listing.entries.filter(\.isFlagged).count }
+    private var showsFlagged: Bool { flaggedOnly && flagged > 0 }
     private var isEmpty: Bool { listing.progress != nil || listing.entries.isEmpty }
 
     var body: some View {
-        let shown = listing.shown(search: search, filter: filter, by: column, ascending: isAscending)
+        let shown = listing.shown(search: search, filter: filter, flaggedOnly: showsFlagged, by: column, ascending: isAscending)
         let selected = shown.first { $0.id == selection } ?? shown.first
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(listing.title).font(.system(size: 22, weight: .semibold)).padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
                 Text(listing.summary).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.top, 2)
                 if !isEmpty { tools.padding(.top, 14) }
-                if let notice = listing.notice { NoticeLine(notice: notice).padding(.top, 10) }
+                if let notice = listing.notice { NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.top, 10) }
+                if !isEmpty, flagged > 0 { worthALook.padding(.top, 10) }
                 if let progress = listing.progress {
                     Message(title: progress.title, text: progress.text) { ProgressView().controlSize(.small) }
                 } else if listing.entries.isEmpty {
                     Message(title: listing.empty.title, text: listing.empty.text) { IconView(listing.empty.icon) }
                 } else if shown.isEmpty {
-                    Message(title: search.isEmpty ? "No \((filter ?? "").lowercased()) files" : "Nothing matches “\(search)”", text: "") { IconView(.search) }
+                    Message(title: search.isEmpty ? "No \([(filter ?? "").lowercased(), listing.things].filter { !$0.isEmpty }.joined(separator: " "))" : "Nothing matches “\(search)”", text: "") { IconView(.search) }
                 } else {
                     header.padding(.top, 10)
                     list(shown, selected: selected)
@@ -144,6 +159,16 @@ struct BrowseView<Details: View>: View {
         }
     }
 
+    private var worthALook: some View {
+        let isOne = flagged == 1
+        return NoticeLine(text: flaggedOnly ? (isOne ? "Showing the one worth a look." : "Showing the \(flagged) worth a look.") : (isOne ? "1 is worth a look." : "\(flagged) are worth a look."),
+                          link: flaggedOnly ? "Show all" : isOne ? "Show it" : "Show them") {
+            flaggedOnly.toggle()
+            // As many lines as it says: nothing else may hide one.
+            (filter, search, selection) = (nil, "", nil)
+        }
+    }
+
     private var tools: some View {
         // Tight on purpose: five filters fit on one line in the smallest window.
         HStack(spacing: 2) {
@@ -162,12 +187,12 @@ struct BrowseView<Details: View>: View {
         .padding(.leading, 10)
     }
     private func pill(_ title: String, value: String?) -> some View {
-        Button { filter = value } label: {
+        Button { filter = value; flaggedOnly = false } label: {
             Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 8).frame(height: 28)
-                .foregroundStyle(filter == value ? Mood.Level.busy.ink : Theme.secondary)
-                .background(filter == value ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                .foregroundStyle(filter == value && !showsFlagged ? Mood.Level.busy.ink : Theme.secondary)
+                .background(filter == value && !showsFlagged ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityAddTraits(filter == value ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityAddTraits(filter == value && !showsFlagged ? .isSelected : [])
     }
 
     private var header: some View {
@@ -232,10 +257,15 @@ private struct EntryRow: View {
                 if let app = entry.app { AppIcon(path: app, size: 28) }
                 VStack(alignment: .leading, spacing: 1) {
                     // Cut in the middle: the end of a file name says what it is.
-                    Text(entry.name).font(Theme.label).foregroundStyle(Theme.text).truncationMode(.middle)
-                    if !entry.detail.isEmpty { Text(entry.detail).truncationMode(.middle) }
+                    HStack(spacing: 6) {
+                        Text(entry.name).font(Theme.label).foregroundStyle(Theme.text).truncationMode(.middle)
+                        if entry.isFlagged { Circle().fill(Mood.Level.warning.fill).frame(width: 7, height: 7) }
+                    }
+                    // A path keeps its end, a project keeps its name.
+                    if !entry.detail.isEmpty { Text(entry.detail).truncationMode(entry.tools.isEmpty ? .middle : .tail) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if !entry.tools.isEmpty { ToolLogos(tools: entry.tools) }
                 Text(entry.value).monospacedDigit().frame(width: 102, alignment: .leading)
                 Text(entry.size.map { bytes($0) } ?? "–").monospacedDigit().frame(width: 74, alignment: .trailing)
                 // Where the Trash shows up: nothing moves, nothing is covered.
@@ -252,7 +282,7 @@ private struct EntryRow: View {
         .onHover { isHovered = $0 }
         .contextMenu { if entry.canLeave { Button("Move to Trash", action: leave) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([entry.name, entry.detail].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel((entry.words + [entry.isFlagged ? "worth a look" : ""]).filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue("\(value): \(entry.value), \(entry.size.map { bytes($0) } ?? "size not known yet")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose() }
@@ -277,13 +307,14 @@ private struct Message<Mark: View>: View {
 }
 
 private struct NoticeLine: View {
-    let notice: Listing.Notice
-    @Environment(\.openURL) private var openURL
+    let text: String
+    let link: String?
+    let action: () -> Void
     var body: some View {
         HStack(spacing: 10) {
-            Text(notice.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            if let link = notice.link, let url = notice.url {
-                Button(link) { openURL(url) }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent).fixedSize()
+            Text(text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            if let link {
+                Button(link, action: action).buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent).fixedSize()
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -345,7 +376,7 @@ struct FileButtons: View {
         }
     }
     private func button(_ title: String, _ icon: Icon, kind: ActionButtonStyle.Kind = .plain, _ action: @escaping (URL) -> Void) -> some View {
-        Button { FileManager.default.fileExists(atPath: url.path) ? action(url) : missing() } label: {
+        Button { url.isThere ? action(url) : missing() } label: {
             HStack(spacing: 7) { IconView(icon); Text(title) }
         }
         .buttonStyle(ActionButtonStyle(kind: kind))

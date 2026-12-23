@@ -65,7 +65,9 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ### Shows what your AI tools keep
 
-**AI** lists your conversations from Claude Code, Codex, Cursor and Antigravity, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a repo holds work that is not committed or pushed. Nothing leaves your Mac.
+**Toolbox** puts everything made for your AI tools in one list: skills, plugins, connectors (MCP servers), agents, and instruction files such as `CLAUDE.md`. Logos say which of Claude Code, Codex, Grok Build (once called Cursor) and Antigravity use each one. An orange dot marks what is worth a look: two versions of the same skill, one that Claude Code has not used for 90 days, a link or a program that is gone, or instructions too long to be followed closely.
+
+**Conversations** and **Repos** list what you made with them: your conversations, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a repo holds work that is not committed or pushed. Nothing leaves your Mac.
 
 ![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
 
@@ -143,6 +145,9 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <details>
 <summary>What the AI pages read</summary>
 
+- The skills, agents, rules and settings of the four tools, in your home folder and at the root of each project. Skills that come with a tool are left out.
+- Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
+- Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
 - Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
@@ -156,7 +161,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 - Dustpaw asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
-- Claude Code and Codex conversations, but not one that is open in Claude Code. Cursor and Antigravity keep an index of theirs, so you delete them there.
+- Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. Plugins and connectors belong to their tool, so you delete them there.
+- Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
 From “Your call” in Clean, after Mole is done:
