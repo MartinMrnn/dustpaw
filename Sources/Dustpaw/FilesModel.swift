@@ -12,12 +12,20 @@ final class FilesModel {
     private(set) var seen = 0
     /// Files being compared to find the copies.
     private(set) var compared = 0
+    /// For the widgets of the Overview.
+    private(set) var storage: Storage?
+    private var isWeighing = false
 
     let home: URL
     private var copiesDate: Date?
     private var work: Task<Void, Never>?
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
+    private let weigher: @Sendable (URL) async -> Storage
+
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, weigher: @escaping @Sendable (URL) async -> Storage = Storage.read) {
+        self.home = home
+        self.weigher = weigher
+    }
 
     /// Called when a page opens. One reading at a time, and only when the last one is over 5 minutes old.
     func open(_ page: Page) {
@@ -36,6 +44,15 @@ final class FilesModel {
             copies = await Task.detached(priority: .userInitiated) { HomeScan.copies(in: scan.items) { n in Task { @MainActor in self.compared = n } } }.value
             copiesDate = scan.date
         }
+    }
+
+    /// Reading the Desktop, Documents and Downloads makes macOS ask: `isWhole` only once the user has put that widget on the board.
+    func weigh(isWhole: Bool) async {
+        if isWhole { open(.large) }
+        guard !isWeighing, storage.map({ $0.date < .now - 300 }) ?? true else { return }
+        isWeighing = true
+        storage = await Task.detached(priority: .utility) { [home, weigher] in await weigher(home) }.value
+        isWeighing = false
     }
 
     /// The folders macOS asks about.

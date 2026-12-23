@@ -13,6 +13,12 @@ A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</
 
 Processor, memory, disk, network, battery and the busiest processes, live, on one screen.
 
+### Lets you choose what you see
+
+**Edit widgets** (⌘E) opens a library next to the Overview. Drag a widget in and the others make room, or click the red mark to take one out. There are sixteen, such as the temperature of the chip, what fills your disk, and the age of your Mac in human years. **Restore default** brings back the first layout.
+
+![Editing the Overview: a widget dragged from the library, and the one that gives way to it](docs/widgets.png)
+
 ### Checks everything in one click
 
 **Run a checkup** scans your caches, then your system, and the cat tells you what it found. Nothing changes until you decide.

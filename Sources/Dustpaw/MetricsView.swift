@@ -1,24 +1,13 @@
 import SwiftUI
 
+/// The Overview until Mole's first answer: then the board takes over.
 struct MetricsView: View {
     @Environment(Model.self) private var model
 
     var body: some View {
         Group {
-            if let s = model.snapshot {
-                // Three rows share the height: nothing to scroll, whatever the window's size.
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) { processor(s.cpu); memory(s.memory) }
-                    HStack(spacing: 12) {
-                        if let disk = s.disk { DiskCard(disk: disk, reclaimable: model.pending(.clean)?.bytes, issue: issue(.disk)) }
-                        network
-                    }
-                    HStack(spacing: 12) {
-                        if let battery = s.batteries?.first { BatteryCard(battery: battery, watts: s.thermal?.batteryPower, issue: issue(.battery)) }
-                        ProcessCard(processes: Array((s.topProcesses ?? []).prefix(5)))
-                    }
-                }
-                .padding(.horizontal, 20).padding(.bottom, 20).padding(.top, 4)
+            if model.snapshot != nil {
+                Color.clear
             } else if model.streamError != nil {
                 Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 200).padding(40)
             } else {
@@ -27,46 +16,135 @@ struct MetricsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
 
-    private func issue(_ subject: Issue.Subject) -> Issue? { model.issues.first { $0.subject == subject } }
+/// One widget, small or medium.
+struct WidgetCard: View {
+    let widget: WidgetKind
+    let isWide: Bool
+    @Environment(Model.self) private var model
+    @Environment(FilesModel.self) private var files
 
-    private func processor(_ cpu: Snapshot.CPU) -> some View {
+    var body: some View {
         Card {
-            CardHeader(icon: .cpu, name: "Processor", value: "\(Int(cpu.usage.rounded()))%", detail: "load \(decimal(cpu.load1))", issue: issue(.processor)) {
-                CoreBars(cores: cpu.perCore ?? [])
+            // On top of each other while one size fades into the other.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) { if let s = model.snapshot { content(s) } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .id(isWide).transition(.opacity)
             }
-            Trend(series: [.init(color: Theme.accent, values: model.cpu)], ceiling: 100) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
         }
     }
 
-    private func memory(_ m: Snapshot.Memory) -> some View {
-        Card {
-            CardHeader(icon: .memoryStick, name: "Memory", value: "\(Int(m.usedPercent.rounded()))%",
-                       detail: "of \(bytes(m.total, .memory))", issue: issue(.memory)) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("Used \(bytes(m.used, .memory))")
-                    Text("Swap \(bytes(m.swapUsed, .memory))")
-                }
-                .font(.system(size: 11)).foregroundStyle(Theme.secondary).monospacedDigit()
+    @ViewBuilder private func content(_ s: Snapshot) -> some View {
+        switch widget {
+        case .processor:
+            header(.cpu, "\(Int(s.cpu.usage.rounded()))%", isWide ? "load \(decimal(s.cpu.load1))" : nil, .processor) { CoreBars(cores: s.cpu.perCore ?? []) }
+            percentTrend(model.cpu)
+        case .memory:
+            header(.memoryStick, "\(Int(s.memory.usedPercent.rounded()))%", "of \(bytes(s.memory.total, .memory))", .memory) {
+                figures("Used \(bytes(s.memory.used, .memory))", "Swap \(bytes(s.memory.swapUsed, .memory))")
             }
-            Trend(series: [.init(color: Theme.accent, values: model.memory)], ceiling: 100) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
+            percentTrend(model.memory)
+        case .disk:
+            if let disk = s.disk { self.disk(disk) }
+        case .network:
+            rates(.wifi, ("Download", model.down), ("Upload", model.up))
+        case .battery:
+            if let battery = s.batteries?.first { self.battery(battery, watts: s.thermal?.batteryPower) } else { header(.batteryFull) }
+        case .processes:
+            // 100% is one full core; the scale only grows past it.
+            let processes = (s.topProcesses ?? []).prefix(5), scale = max(100, processes.map(\.cpu).max() ?? 0)
+            header(.activity)
+            rows(processes.map { .init(name: $0.name, value: "\(decimal($0.cpu))%", share: $0.cpu / scale, help: "\($0.name), \(bytes($0.memoryBytes, .memory)) of memory") })
+        case .temperature:
+            let now = model.heat.last
+            header(.thermometer, now.map { celsius($0.chip) }, isWide ? "chip" : nil) {
+                figures(now?.storage.map { "Storage \(celsius($0))" }, now?.battery.map { "Battery \(celsius($0))" })
+            }
+            // A chip slows down on its own a little over 100 °C.
+            Trend(series: [.init(color: Theme.accent, values: model.heat.map(\.chip))], ceiling: 110, isWide: isWide, format: celsius).accessibilityHidden(true)
+        case .graphics:
+            header(.circuitBoard, model.graphics.last.map { "\(Int($0.rounded()))%" })
+            percentTrend(model.graphics)
+        case .appMemory:
+            let apps = model.apps.prefix(5), most = apps.first?.bytes ?? 1
+            header(.layers)
+            rows(apps.map { .init(name: $0.name, value: bytes($0.bytes, .memory), share: $0.bytes / most, help: $0.name) })
+        case .diskActivity:
+            rates(.arrowDownUp, ("Read", model.read), ("Write", model.write))
+        case .category:
+            header(.pieChart)
+            if let storage = files.storage, let disk = s.disk {
+                rows(storage.categories(used: Int(disk.used), scan: files.scan, home: files.home).map { part in
+                    .init(name: part.name, value: bytes(Double(part.bytes)), share: Double(part.bytes) / disk.used,
+                          help: part.name == "Other" && files.scan?.hidesPhotos == true ? "Your photo library is in here: macOS blocks access to it." : part.name)
+                }, height: 19)
+            } else { waiting }
+        case .sources:
+            sources
+        case .age:
+            let battery = s.batteries?.first, years = battery?.humanYears
+            header(.cake, years.map { "\($0)" }, years == 1 ? "human year" : "human years")
+            if let cycles = battery?.cycleCount {
+                PartsBar(parts: [(Double(min(cycles, 1000)), Theme.accent)], total: 1000, height: 24).padding(.top, 4).accessibilityHidden(true)
+                Spacer(minLength: 4)
+                fact("Cycles", "\(cycles) of 1000")
+            }
+        case .bluetooth:
+            let devices = (s.bluetooth ?? []).compactMap { device in device.level.map { (device, $0) } }.prefix(5)
+            header(.bluetooth)
+            rows(devices.map { .init(name: $0.name, value: "\(Int($1))%", share: $1 / 100, help: "\($0.name), \($0.battery ?? "")") })
+            if devices.isEmpty, model.isComplete { nothing("No battery level") }
+        case .uptime:
+            header(.timer, s.uptime)
+            Spacer(minLength: 4)
+            if let count = s.procs { fact("Processes", "\(count)") }
+        case .cleanup:
+            cleanup
         }
     }
 
-    private var network: some View {
-        let peak = max(model.down.max() ?? 0, model.up.max() ?? 0)
-        return Card {
-            CardHeader(icon: .wifi, name: "Network", value: nil, detail: nil, issue: nil) {
-                HStack(spacing: 14) {
-                    rate(.arrowDown, Theme.accent, "Download", model.down.last ?? 0)
-                    rate(.arrowUp, Theme.neutral, "Upload", model.up.last ?? 0)
-                }
-            }
-            Text("Peak \(speed(peak))").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().padding(.bottom, 2)
-            // Never under 0.1 MB/s: a silent network must look silent.
-            Trend(series: [.init(color: Theme.accent, values: model.down, name: "↓ "), .init(color: Theme.neutral, values: model.up, name: "↑ ")], ceiling: max(0.1, peak * 1.1), format: speed)
-                .accessibilityHidden(true)
+    // MARK: the ones with a shape of their own
+
+    @ViewBuilder private func disk(_ disk: Snapshot.Disk) -> some View {
+        let free = disk.total - disk.used, gain = min(model.pending(.clean)?.bytes ?? 0, disk.used)
+        let used = issue(.disk)?.level.fill ?? Theme.neutral
+        header(.hardDrive, bytes(free), isWide ? "free of \(bytes(disk.total))" : "free", .disk)
+        PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.accent)] : []), total: disk.total, height: 24).padding(.top, 4).accessibilityHidden(true)
+        Spacer(minLength: 4)
+        HStack(alignment: .top, spacing: 18) {
+            if isWide || gain == 0 { Legend(color: used, name: "Used", value: bytes(disk.used - gain)) }
+            if gain > 0 { Legend(color: Theme.accent, name: "Can be freed", value: bytes(gain)) }
+            if isWide { Legend(color: Color(hex: 0xCDD4DB), name: "Free", value: bytes(free)) }
         }
+    }
+
+    @ViewBuilder private func battery(_ battery: Snapshot.Battery, watts: Double?) -> some View {
+        let isPlugged = battery.status != "discharging", parts = battery.timeLeft.split(separator: ":")
+        header(isPlugged ? .batteryCharging : battery.percent < 38 ? .batteryLow : battery.percent < 63 ? .batteryMedium : .batteryFull, "\(Int(battery.percent.rounded()))%",
+               !isPlugged && parts.count == 2 ? "\(parts[0])h \(parts[1])m left" : isPlugged ? "plugged in" : "on battery", .battery)
+        PartsBar(parts: [(battery.percent, issue(.battery)?.level.fill ?? Theme.accent)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
+        Spacer(minLength: 4)
+        HStack(alignment: .top, spacing: 22) {
+            if battery.capacity > 0 { fact("Capacity", "\(battery.capacity)%") }
+            if let cycles = battery.cycleCount { fact("Cycles", "\(cycles)") }
+            if isWide, let watts, watts < 0 { fact("Power draw", "\(decimal(-watts)) W") }
+        }
+    }
+
+    @ViewBuilder private func rates(_ icon: Icon, _ first: (name: String, values: [Double]), _ second: (name: String, values: [Double])) -> some View {
+        let peak = max(first.values.max() ?? 0, second.values.max() ?? 0)
+        let both = Group {
+            rate(.arrowDown, Theme.accent, first.name, first.values.last ?? 0)
+            rate(.arrowUp, Theme.neutral, second.name, second.values.last ?? 0)
+        }
+        header(icon) { HStack(spacing: 14) { both } }
+        if isWide { Text("Peak \(speed(peak))").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().padding(.bottom, 2) }
+        else { VStack(alignment: .leading, spacing: 2) { both }.padding(.bottom, 6) }
+        // Never under 0.1 MB/s: silence must look silent.
+        Trend(series: [.init(color: Theme.accent, values: first.values, name: "↓ "), .init(color: Theme.neutral, values: second.values, name: "↑ ")], ceiling: max(0.1, peak * 1.1), isWide: isWide, format: speed)
+            .accessibilityHidden(true)
     }
 
     private func rate(_ icon: Icon, _ color: Color, _ name: String, _ value: Double) -> some View {
@@ -77,33 +155,68 @@ struct MetricsView: View {
         .help(name)
         .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue("\(decimal(value)) megabytes per second")
     }
-}
 
-func decimal(_ value: Double, _ digits: Int = 1) -> String {
-    value.formatted(.number.precision(.fractionLength(digits)).locale(Locale(identifier: "en_US")))
-}
-private func speed(_ value: Double) -> String { "\(decimal(value, 2)) MB/s" }
+    @ViewBuilder private var sources: some View {
+        let colors: [Storage.Source: Color] = [.downloaded: Theme.accent, .store: Color(hex: 0x80B6F2), .apple: Theme.neutral]
+        let parts = Storage.Source.allCases.compactMap { source in files.storage?.sources[source].map { (name: source.rawValue, bytes: Double($0), color: colors[source]!) } }
+        let total = parts.reduce(0) { $0 + $1.bytes }
+        header(.package, files.storage.map { _ in bytes(total) })
+        if files.storage == nil { waiting } else {
+            PartsBar(parts: parts.map { ($0.bytes, $0.color) }, total: total, height: isWide ? 24 : 12).padding(.top, isWide ? 4 : 0).accessibilityHidden(true)
+            Spacer(minLength: 4)
+            if isWide {
+                HStack(alignment: .top, spacing: 18) { ForEach(parts, id: \.name) { Legend(color: $0.color, name: $0.name, value: bytes($0.bytes)) } }
+            } else {
+                ForEach(parts, id: \.name) { part in
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2).fill(part.color).frame(width: 8, height: 8)
+                        Text(part.name).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                        Spacer(minLength: 0)
+                        Text(bytes(part.bytes)).font(.system(size: 11, weight: .medium)).monospacedDigit().fixedSize()
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.85).frame(height: 17).accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
 
-/// Icon, name and figure on the left; a small graph on the right.
-private struct CardHeader<Accessory: View>: View {
-    let icon: Icon
-    let name: String
-    let value: String?
-    let detail: String?
-    let issue: Issue?
-    @ViewBuilder let accessory: Accessory
+    @ViewBuilder private var cleanup: some View {
+        let past = model.history.filter { $0.action == .clean && !$0.isPreview }.compactMap { session in
+            session.ended.flatMap { date in session.size.map { (date: date, size: $0) } }
+        }.filter { Run.bytes(in: $0.size) > 0 }
+        let day = { (date: Date) in date.formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: "en_US"))) }
+        header(.brushCard, past.first.flatMap { Run.size(in: $0.size) }, isWide ? past.first.map { "freed on \(day($0.date))" } : nil)
+        if let last = past.first {
+            if !isWide {
+                Spacer(minLength: 4)
+                fact("Freed on", day(last.date))
+            } else if past.count > 1 {
+                Bars(bars: past.prefix(6).reversed().map { (day($0.date), Run.bytes(in: $0.size)) }).padding(.top, 4).accessibilityHidden(true)
+            }
+        } else {
+            nothing("No cleanup yet")
+        }
+    }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+    // MARK: pieces
+
+    private func issue(_ subject: Issue.Subject) -> Issue? { model.issues.first { $0.subject == subject } }
+
+    /// Icon, name and figure on the left. A medium card has room for something small on the right.
+    private func header(_ icon: Icon, _ value: String? = nil, _ detail: String? = nil, _ subject: Issue.Subject? = nil, @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
+        let issue = subject.flatMap(issue)
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     IconView(icon).foregroundStyle(issue?.level.fill ?? Theme.secondary)
-                    Text(name).font(Theme.label).foregroundStyle(Theme.secondary)
+                    Text(widget.name).font(Theme.label).foregroundStyle(Theme.secondary)
                     if let issue {
                         HStack(spacing: 3) {
                             IconView(.warningSolid).foregroundStyle(issue.level.fill)
-                            Text(issue.word).font(Theme.caption.weight(.medium)).foregroundStyle(issue.level.ink)
+                            // No room for it in a small card: the cat says it anyway.
+                            if isWide { Text(issue.word).font(Theme.caption.weight(.medium)).foregroundStyle(issue.level.ink) }
                         }
+                        .help(issue.word).accessibilityElement(children: .ignore).accessibilityLabel(issue.word)
                     }
                 }
                 .frame(height: 18)
@@ -116,59 +229,20 @@ private struct CardHeader<Accessory: View>: View {
             }
             .lineLimit(1).minimumScaleFactor(0.85)
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 4)
-            accessory
+            if isWide { Spacer(minLength: 4); accessory() }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, value == nil ? 6 : 8)
     }
-}
 
-private struct DiskCard: View {
-    let disk: Snapshot.Disk
-    let reclaimable: Double?
-    let issue: Issue?
-    var body: some View {
-        let free = disk.total - disk.used
-        let gain = min(reclaimable ?? 0, disk.used)
-        let used = issue?.level.fill ?? Theme.neutral
-        Card {
-            CardHeader(icon: .hardDrive, name: "Disk", value: bytes(free), detail: "free of \(bytes(disk.total))", issue: issue) { EmptyView() }
-            PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.accent)] : []), total: disk.total, height: 24)
-                .padding(.top, 4)
-                .accessibilityHidden(true)
-            Spacer(minLength: 4)
-            HStack(alignment: .top, spacing: 18) {
-                Legend(color: used, name: "Used", value: bytes(disk.used - gain))
-                if gain > 0 { Legend(color: Theme.accent, name: "Can be freed", value: bytes(gain)) }
-                Legend(color: Color(hex: 0xCDD4DB), name: "Free", value: bytes(free))
-            }
-        }
+    private func percentTrend(_ values: [Double]) -> some View {
+        Trend(series: [.init(color: Theme.accent, values: values)], ceiling: 100, isWide: isWide) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
     }
-}
 
-private struct BatteryCard: View {
-    let battery: Snapshot.Battery
-    let watts: Double?
-    let issue: Issue?
+    private func figures(_ lines: String?...) -> some View {
+        VStack(alignment: .trailing, spacing: 2) { ForEach(lines.compactMap { $0 }, id: \.self) { Text($0) } }
+            .font(.system(size: 11)).foregroundStyle(Theme.secondary).monospacedDigit()
+    }
 
-    private var isPlugged: Bool { battery.status != "discharging" }
-    private var timeLeft: String {
-        let parts = battery.timeLeft.split(separator: ":")
-        return !isPlugged && parts.count == 2 ? "\(parts[0])h \(parts[1])m left" : isPlugged ? "plugged in" : "on battery"
-    }
-    var body: some View {
-        Card {
-            CardHeader(icon: isPlugged ? .batteryCharging : battery.percent < 38 ? .batteryLow : battery.percent < 63 ? .batteryMedium : .batteryFull,
-                       name: "Battery", value: "\(Int(battery.percent.rounded()))%", detail: timeLeft, issue: issue) { EmptyView() }
-            PartsBar(parts: [(battery.percent, issue?.level.fill ?? Theme.accent)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
-            Spacer(minLength: 4)
-            HStack(alignment: .top, spacing: 22) {
-                if battery.capacity > 0 { fact("Capacity", "\(battery.capacity)%") }
-                if let cycles = battery.cycleCount { fact("Cycles", "\(cycles)") }
-                if let watts, watts < 0 { fact("Power draw", "\(decimal(-watts)) W") }
-            }
-        }
-    }
     private func fact(_ name: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(name).font(.system(size: 11)).foregroundStyle(Theme.secondary)
@@ -177,25 +251,27 @@ private struct BatteryCard: View {
         .fixedSize()
         .accessibilityElement(children: .combine)
     }
-}
 
-private struct ProcessCard: View {
-    let processes: [Snapshot.Proc]
-    var body: some View {
-        // 100% is one full core; the scale only grows past it.
-        let scale = max(100, processes.map(\.cpu).max() ?? 0)
-        Card {
-            HStack(spacing: 8) { IconView(.activity); Text("Busiest processes").font(Theme.label) }.foregroundStyle(Theme.secondary).padding(.bottom, 6)
-            ForEach(processes) { process in
-                HStack(spacing: 10) {
-                    Text(process.name).font(Theme.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                    PartsBar(parts: [(process.cpu, Theme.accent)], total: scale, height: 8).frame(width: 96).accessibilityHidden(true)
-                    Text("\(decimal(process.cpu))%").font(Theme.figure).frame(width: 58, alignment: .trailing)
-                }
-                .frame(height: 21)
-                .help("\(process.name), \(bytes(process.memoryBytes, .memory)) of memory")
-                .accessibilityElement(children: .combine)
+    private var waiting: some View { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("Loading") }
+    private func nothing(_ text: String) -> some View { Text(text).font(Theme.caption).foregroundStyle(Theme.secondary) }
+
+    private struct Row { let name: String; let value: String; let share: Double; let help: String }
+    private func rows(_ rows: [Row], height: CGFloat = 21) -> some View {
+        ForEach(rows.indices, id: \.self) { i in
+            HStack(spacing: isWide ? 10 : 6) {
+                Text(rows[i].name).font(Theme.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                if isWide { PartsBar(parts: [(rows[i].share, Theme.accent)], total: 1, height: 8).frame(width: 96).accessibilityHidden(true) }
+                Text(rows[i].value).font(Theme.figure).fixedSize().frame(width: isWide ? 58 : nil, alignment: .trailing)
             }
+            .frame(height: height)
+            .help(rows[i].help)
+            .accessibilityElement(children: .combine)
         }
     }
 }
+
+func decimal(_ value: Double, _ digits: Int = 1) -> String {
+    value.formatted(.number.precision(.fractionLength(digits)).locale(Locale(identifier: "en_US")))
+}
+private func speed(_ value: Double) -> String { "\(decimal(value, value < 10 ? 2 : value < 100 ? 1 : 0)) MB/s" }
+private func celsius(_ value: Double) -> String { "\(Int(value.rounded())) °C" }

@@ -3,6 +3,19 @@ import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
+/// What a file is for, as in the storage settings of macOS.
+enum FileKind: String, Sendable {
+    case documents = "Documents", photos = "Photos", music = "Music", videos = "Videos", developer = "Developer"
+
+    init(_ ending: String) {
+        let type = UTType(filenameExtension: ending)
+        if ending == "photoslibrary" || type?.conforms(to: .image) == true { self = .photos }
+        else if ending == "musiclibrary" || type?.conforms(to: .audio) == true { self = .music }
+        else if ending == "tvlibrary" || type?.conforms(to: .audiovisualContent) == true { self = .videos }
+        else { self = .documents }
+    }
+}
+
 /// A file, or a folder the Finder shows as one file.
 struct FileItem: Identifiable, Equatable, Sendable {
     let path: String
@@ -36,6 +49,10 @@ struct HomeScan: Sendable {
     var old: [FileItem] = []
     /// The folders that could not be read, and whether macOS is the one that said no.
     var refused: [Refusal] = []
+    /// What everything weighs, small files too. In a home folder, what is hidden belongs to developer tools.
+    var kinds: [FileKind: Int] = [:]
+    /// The biggest folder of many Macs, and macOS keeps it to itself.
+    var hidesPhotos: Bool { refused.contains { $0.path.hasSuffix(".photoslibrary") } }
     var date = Date.now
 
     struct Refusal: Hashable, Sendable { let path: String; let isProtected: Bool }
@@ -57,6 +74,14 @@ struct HomeScan: Sendable {
         var package: (item: FileItem, level: Int16, isWhole: Bool)?
         let root = home.path
         func isHidden(_ path: String) -> Bool { path.dropFirst(root.count).contains("/.") }
+        // Asking macOS what an ending means is slow: once each.
+        var known: [String: FileKind] = [:]
+        func count(_ path: String, _ size: Int, _ isHidden: Bool) {
+            if isHidden { return scan.kinds[.developer, default: 0] += size }
+            let ending = (path as NSString).pathExtension.lowercased(), kind = known[ending] ?? FileKind(ending)
+            known[ending] = kind
+            scan.kinds[kind, default: 0] += size
+        }
 
         // fts brings the size and dates along: much faster than FileManager on a whole home folder.
         var roots: [UnsafeMutablePointer<CChar>?] = [strdup(root), nil]
@@ -78,6 +103,7 @@ struct HomeScan: Sendable {
             case FTS_DP:
                 if let done = package, done.level == level {
                     if done.isWhole, done.item.size >= floor { scan.items.append(done.item) }
+                    count(done.item.path, done.item.size, done.item.isHidden)
                     package = nil
                 }
             case FTS_D:
@@ -96,9 +122,10 @@ struct HomeScan: Sendable {
                 if package != nil {
                     package!.item.size += size
                     package!.item.changed = max(package!.item.changed, info.latest)
-                } else if size >= floor {
-                    let path = String(cString: entry.pointee.fts_path)
-                    scan.items.append(FileItem(path: path, size: size, length: Int(info.st_size), changed: info.latest, inode: info.st_ino, isPackage: false, isHidden: isHidden(path)))
+                } else {
+                    let path = String(cString: entry.pointee.fts_path), isHidden = isHidden(path)
+                    count(path, size, isHidden)
+                    if size >= floor { scan.items.append(FileItem(path: path, size: size, length: Int(info.st_size), changed: info.latest, inode: info.st_ino, isPackage: false, isHidden: isHidden)) }
                 }
             default: continue
             }

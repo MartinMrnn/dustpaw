@@ -7,13 +7,23 @@ struct Snapshot: Decodable {
     struct Memory: Decodable { let used: Double; let total: Double; let usedPercent: Double; let swapUsed: Double; let cached: Double?; let pressure: String }
     struct Disk: Decodable { let used: Double; let total: Double; let usedPercent: Double; let external: Bool; let smartStatus: String? }
     struct Network: Decodable { let rxRateMbs: Double; let txRateMbs: Double }
-    struct Battery: Decodable { let percent: Double; let status: String; let timeLeft: String; let capacity: Int; let cycleCount: Int? }
+    struct Battery: Decodable {
+        let percent: Double; let status: String; let timeLeft: String; let capacity: Int; let cycleCount: Int?
+        /// Apple plans 1000 cycles for every MacBook this app runs on: that makes a life of 80 years.
+        var humanYears: Int? { cycleCount.map { Int((Double($0) * 80 / 1000).rounded()) } }
+    }
     struct Thermal: Decodable { let batteryPower: Double? }
     struct Proc: Decodable, Identifiable {
         let pid: Int; let name: String; let cpu: Double; let memoryBytes: Double
         var id: Int { pid }
     }
     struct Alert: Decodable { let name: String? }
+    struct DiskIO: Decodable { let readRate: Double; let writeRate: Double }
+    struct Bluetooth: Decodable {
+        let name: String; let connected: Bool?; let battery: String?
+        /// "Left 100 %, Right 97 %": the first one to run out counts.
+        var level: Double? { connected == false ? nil : battery?.matches(of: /\d+/).compactMap { Double($0.output) }.min() }
+    }
 
     let hardware: Hardware
     let healthScore: Int
@@ -26,6 +36,10 @@ struct Snapshot: Decodable {
     let thermal: Thermal?
     let topProcesses: [Proc]?
     let processAlerts: [Alert]?
+    let diskIo: DiskIO?
+    let bluetooth: [Bluetooth]?
+    let uptime: String?
+    let procs: Int?
 
     /// Mole's own grade: "Good: Disk Almost Full".
     var healthLevel: Mood.Level {

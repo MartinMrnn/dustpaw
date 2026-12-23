@@ -20,6 +20,9 @@ struct DustpawApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
         .commands {
+            CommandGroup(before: .toolbar) {
+                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(model.snapshot == nil)
+            }
             CommandMenu("Mole") {
                 Button("Run a checkup") { model.checkup() }
                     .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
@@ -49,23 +52,33 @@ struct RootView: View {
     var body: some View {
         Group {
             if model.hasMole {
-                GeometryReader { geo in HStack(spacing: 0) {
-                    SidebarView().frame(width: 208)
-                    VStack(spacing: 0) {
-                        let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
-                        // Out of sight on the lists, not gone: the cat would load again on the way back.
-                        HeroView(height: height, isNarrow: geo.size.width < 1010)
-                            .frame(height: isList ? 0 : height, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
-                        ZStack { content }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.current == nil)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
+                GeometryReader { geo in
+                    let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
+                    HStack(spacing: 0) {
+                        ZStack { if model.isEditing { LibraryView().transition(aside) } else { SidebarView().transition(aside) } }
+                            .frame(width: 208)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isEditing)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isStandard)
+                        VStack(spacing: 0) {
+                            // Out of sight on the lists, not gone: the cat would load again on the way back.
+                            HeroView(height: height, isNarrow: geo.size.width < 1010)
+                                .frame(height: isList ? 0 : height, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
+                            ZStack { content }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.current == nil)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
+                        }
+                        .clipShape(.rect(cornerRadius: 10))
+                        .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
+                        .padding([.top, .trailing, .bottom], 8)
                     }
-                    .clipShape(.rect(cornerRadius: 10))
-                    .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
-                    .padding([.top, .trailing, .bottom], 8)
-                } }
+                    // Over the menu and the page: a widget goes from one to the other.
+                    .overlay {
+                        ZStack { if model.page == .overview, model.snapshot != nil { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
+                    }
+                }
                 .background(Theme.backdrop)
             } else {
                 MissingMoleView()
@@ -82,6 +95,8 @@ struct RootView: View {
             AccessibilityNotification.Announcement("\(title) \(model.mood.detail)").post()
         }
     }
+
+    private var aside: AnyTransition { .opacity.combined(with: .offset(x: -16)) }
 
     @ViewBuilder private var content: some View {
         switch model.page {
