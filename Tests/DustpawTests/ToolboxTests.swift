@@ -50,6 +50,13 @@ private final class Home {
     #expect(lost.isGone && lost.bytes == nil && lost.items.count == 1 && lost.signal(among: []) == .folderGone)
 }
 
+@Test func aFolderOfSkillsCanBeALink() throws {
+    let home = try Home()
+    try home.skill(".agents/skills/shared"); try home.link(".claude/skills", to: ".agents/skills")
+    let shared = try home.one("shared")
+    #expect(home.own.gear.count == 1 && shared.tools == Tool.allCases && shared.items.map(\.path) == [shared.file.path], "one folder, moved once")
+}
+
 @Test func aDescriptionCanTakeSeveralLines() {
     #expect(Toolbox.header("---\nname: \"a\"\ndescription: >-\n  One\n  two.\ntools:\n  - x\n---\nbody: no") == ["name": "a", "description": "One two.", "tools": "- x"])
     #expect(Toolbox.header("---\ndescription: One: two\r\n---").values.first == "One: two")
@@ -78,7 +85,7 @@ private final class Home {
         {"mcpServers":{"notes":{"type":"http","url":"https://mcp.example.com/mcp"},"inPath":{"url":"https://ada:\#(key)@mcp.example.com/\#(key)?token=\#(key)"},"inHost":{"url":"https://\#(key)\#(key)\#(key)\#(key).example.com"}},
         "projects":{"/Users/ada/shop-app":{"mcpServers":{"local":{"command":"npx","args":["--key","\#(key)"],"env":{"A":"\#(key)","B":"\#(key)"}}}}}}
         """#)
-    try home.write(".cursor/mcp.json", #"{"mcpServers":{"notes":{"url":"https://mcp.example.com/mcp"},"headers":{"url":"https://maps.example.com","headers":{"Authorization":"\#(key)"}},"line":{"command":"npx tool --key=\#(key)/\#(key)"},"before":{"command":"KEY=\#(key) npx"}, /* a note */ }}"#)
+    try home.write(".cursor/mcp.json", #"{"mcpServers":{"notes":{"url":"https://mcp.example.com/mcp"},"headers":{"url":"https://maps.example.com","headers":{"Authorization":"\#(key)"}},"line":{"command":"npx\t--key \#(key)/\#(key)"},"before":{"command":"KEY=\#(key) npx"}, /* a note */ }}"#)
     try home.write(".codex/config.toml", """
         model = "x"
         [mcp_servers.library]
@@ -135,6 +142,10 @@ private final class Home {
     try home.skill(".claude/skills/voice", "One"); try home.skill(".agents/skills/voice", "Two"); try home.skill(".claude/skills/same"); try home.skill(".agents/skills/same")
     let all = home.own.gear, voices = all.filter { $0.name == "voice" }
     #expect(voices.map { $0.signal(among: all) } == [.twoVersions(voices[1].id), .twoVersions(voices[0].id)] && all.filter { $0.name == "same" }.allSatisfy { $0.signal(among: all) == nil })
+    try home.skill(".claude/skills/odd"); try home.skill(".agents/skills/odd")
+    try Data([0xFF, 0xFE, 0xFF]).write(to: home.url.appending(path: ".agents/skills/odd/SKILL.md"))
+    let odd = home.own.gear.filter { $0.name == "odd" }
+    #expect(odd.count == 2 && odd.allSatisfy { $0.signal(among: odd) == nil }, "a text that was not read proves nothing")
     func skill(_ days: Double?, words: Int? = 3) -> Gear.Signal? {
         Gear(kind: .skill, name: "a", file: home.url, readers: [.init(tool: .claude)], words: words, used: days.map { now - $0 * 86400 }).signal(among: [], now: now)
     }

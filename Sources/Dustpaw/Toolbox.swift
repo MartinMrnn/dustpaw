@@ -127,7 +127,8 @@ struct Toolbox: Sendable {
                 let real = item.resolvingSymlinksInPath(), isGone = !FileManager.default.fileExists(atPath: item.path), key = isGone ? item.path : real.path
                 var one = found[key] ?? read(isGone ? item : real, shelf, as: item, project: project)
                 one.isGone = isGone
-                one.items.append(item)
+                // Two tools can share a whole folder through a link.
+                if !one.items.contains(item) { one.items.append(item) }
                 for tool in shelf.tools where !one.tools.contains(tool) { one.readers.append(.init(tool: tool)) }
                 // The real one first: the others are links to it.
                 if item.path == real.path { one.file = real }
@@ -257,9 +258,9 @@ struct Toolbox: Sendable {
         } else if let command = server["command"] as? String {
             let isPath = command.hasPrefix("/"), isThere = isPath && FileManager.default.fileExists(atPath: command)
             // Some people write the arguments here too.
-            let program = ((isThere ? command : String(command.prefix { $0 != " " })) as NSString).lastPathComponent
+            let program = ((isThere ? command : String(command.prefix { !$0.isWhitespace })) as NSString).lastPathComponent
             one.start = .here(program.isEmpty || program.contains("=") ? nil : program)
-            one.isGone = isPath && !isThere && !command.contains(" ")
+            one.isGone = isPath && !isThere && !command.contains(where: \.isWhitespace)
         }
         return one
     }
@@ -320,7 +321,7 @@ extension Gear {
         case .skill, .plugin:
             if isGone { return .folderGone }
             // In a project, another version is on purpose.
-            if kind == .skill, project == nil, let other = all.first(where: { $0.kind == .skill && $0.project == nil && $0.name == name && $0.hash != nil && $0.hash != hash }) { return .twoVersions(other.id) }
+            if kind == .skill, project == nil, hash != nil, let other = all.first(where: { $0.kind == .skill && $0.project == nil && $0.name == name && $0.hash != nil && $0.hash != hash }) { return .twoVersions(other.id) }
             if words != nil, let used, let limit = Calendar.current.date(byAdding: .day, value: -90, to: now), used < limit { return .unused(used) }
         case .connector: if isGone { return .programGone }
         case .instructions:

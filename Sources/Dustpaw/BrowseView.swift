@@ -97,10 +97,11 @@ struct BrowseView<Details: View>: View {
     }
 
     private var flagged: Int { listing.entries.filter(\.isFlagged).count }
+    private var showsFlagged: Bool { flaggedOnly && flagged > 0 }
     private var isEmpty: Bool { listing.progress != nil || listing.entries.isEmpty }
 
     var body: some View {
-        let shown = listing.shown(search: search, filter: filter, flaggedOnly: flaggedOnly && flagged > 0, by: column, ascending: isAscending)
+        let shown = listing.shown(search: search, filter: filter, flaggedOnly: showsFlagged, by: column, ascending: isAscending)
         let selected = shown.first { $0.id == selection } ?? shown.first
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
@@ -188,10 +189,10 @@ struct BrowseView<Details: View>: View {
     private func pill(_ title: String, value: String?) -> some View {
         Button { filter = value; flaggedOnly = false } label: {
             Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 8).frame(height: 28)
-                .foregroundStyle(filter == value && !flaggedOnly ? Mood.Level.busy.ink : Theme.secondary)
-                .background(filter == value && !flaggedOnly ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                .foregroundStyle(filter == value && !showsFlagged ? Mood.Level.busy.ink : Theme.secondary)
+                .background(filter == value && !showsFlagged ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityAddTraits(filter == value && !flaggedOnly ? .isSelected : [])
+        .buttonStyle(.plain).accessibilityAddTraits(filter == value && !showsFlagged ? .isSelected : [])
     }
 
     private var header: some View {
