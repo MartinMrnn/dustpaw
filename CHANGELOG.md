@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 · 2026-12-23 · look before you delete
+
+- **A preview of your files**: in Large files, Old files and Duplicates, the details now start with a small picture of the file. Click it or press the space bar to see it bigger, as in the Finder. A file that stayed in iCloud is not downloaded: it shows its icon (#52)
+- **Command line, a new page in the AI group**: the tools without a window that you or your AI installed, with what each one does, when it last ran, how much it weighs and what needs it. The page gives the command that deletes it. In Projects, a new line says how much of a project is downloaded libraries (#53)
+- **Dustpaw installs with Homebrew**: paste a few lines, and use `brew upgrade dustpaw` later. It needs Apple silicon and macOS 14.5 or later, and now builds with Swift 6.0 (#54)
+- **The cat no longer jumps between pages**: it doesn’t slide or flash huge any more, and the ring around it waits until the cards are gone (#49)
+- **A full checkup you can follow**: the button now says **Run a full checkup**, and a ring next to Clean, then Optimize, fills in the menu. On the lists, the trash icon is now away from the scroll bar (#50)
+- **With AI replaces Made by AI**: in Projects, it now keeps every project where an AI tool left a trace, and the details say which. The Toolbox also shows the connectors and skills of your Claude account, the extensions of the Claude app, and the plugins of the four tools (#51)
+
 ## 1.6.0 · 2026-12-23 · your AI toolbox
 
 - **Toolbox, a new page in the AI group**: everything made for your AI tools in one list, with skills, plugins, connectors (MCP servers), agents and instruction files. Logos say which of Claude Code, Codex, Grok Build and Antigravity use each one. An orange dot marks what is worth a look, such as two versions of the same skill, or one not used for 90 days. The keys in connector settings are never shown. Cursor now has its new name, Grok Build (#40, #44)
