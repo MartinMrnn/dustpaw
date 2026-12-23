@@ -91,6 +91,7 @@ struct RootView: View {
                                 }
                             }
                         }
+                        .modifier(PageTurn(page: model.page))
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)
@@ -98,7 +99,7 @@ struct RootView: View {
                     // Over the menu and the page: a widget goes from one to the other.
                     .overlay {
                         ZStack { if model.page == .overview, model.snapshot != nil { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
+                            .modifier(PageTurn(page: model.page))
                     }
                 }
                 .background(Theme.backdrop)
@@ -132,6 +133,27 @@ struct RootView: View {
                 ReportView(report: report, isPending: report.id == model.pending(report.action)?.id).id(report.id).transition(.opacity)
             }
         }
+    }
+}
+
+/// From one page to another, everything fades out, changes place unseen, and fades in. The lists share one place: they only cross-fade.
+struct PageTurn: ViewModifier {
+    let page: Page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let out = 0.15
+
+    func body(content: Content) -> some View {
+        let place = page.isList ? nil : page
+        content
+            .transaction(value: place) {
+                $0.animation = reduceMotion ? nil : .linear(duration: 0.01).delay(Self.out)
+                // Or the views inside would move while they are still seen.
+                $0.disablesAnimations = true
+            }
+            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? nil : place) { $0.opacity($1) } keyframes: { _ in
+                LinearKeyframe(0, duration: Self.out, timingCurve: .easeIn)
+                LinearKeyframe(1, duration: 0.25, timingCurve: .easeOut)
+            }
     }
 }
 

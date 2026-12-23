@@ -16,7 +16,8 @@ struct CatView: NSViewRepresentable {
         return box
     }
     func updateNSView(_ box: CatBox, context: Context) {
-        box.settle(at: size)
+        let turn = context.transaction
+        box.settle(at: size, after: turn.disablesAnimations && turn.animation != nil ? PageTurn.out : nil)
         context.coordinator.play("show('\(act.rawValue)')", framesPerSecond, in: box.web)
     }
 
@@ -52,12 +53,13 @@ final class CatBox: NSView {
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func settle(at size: CGSize) {
+    func settle(at size: CGSize, after unseen: Double?) {
         guard size != goal, size.width > 0 else { return }
         goal = size
-        // Larger at once, smaller once it is there: never blurred on the way.
-        if size.width >= drawn.width { drawn = size; needsLayout = true } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+        // Between two pages, while it is out of sight. Else larger at once, smaller once it is there: never blurred on the way.
+        let wait = unseen ?? (size.width >= drawn.width ? 0 : 0.8)
+        if wait == 0 { drawn = size; needsLayout = true } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                 guard let self, self.goal == size else { return }
                 self.drawn = size; self.needsLayout = true
             }

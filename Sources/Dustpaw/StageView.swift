@@ -323,6 +323,8 @@ struct StageSet: ViewModifier {
     let stage: Stage
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// What is drawn. On a change of page, the old one stays until it is out of sight.
+    @State private var cast = Cast()
     @State private var orbit = Orbit()
     /// Until when something flies or makes room.
     @State private var flight: Date?
@@ -332,7 +334,6 @@ struct StageSet: ViewModifier {
     @State private var prey: (id: String, until: Date)?
 
     func body(content: Content) -> some View {
-        let cast = model.cast
         content
             .background { OrbitView(orbit: orbit, cast: cast, stage: stage, isFront: false, isFast: flight != nil).opacity(model.isOnStage ? 1 : 0).animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: model.isOnStage) }
             .overlayPreferenceValue(CardFrames.self) { frames in
@@ -342,7 +343,12 @@ struct StageSet: ViewModifier {
                         .onChange(of: cards, initial: true) { if !$1.isEmpty { seats = $1 } }
                 }
             }
-            .onChange(of: cast, initial: true) { old, new in follow(old, new) }
+            .onChange(of: model.cast, initial: true) { if $1.page == cast.page || reduceMotion { show($1) } }
+            .task(id: model.page) {
+                guard model.page != cast.page else { return }
+                try? await Task.sleep(for: .seconds(PageTurn.out))
+                if !Task.isCancelled { show(model.cast) }
+            }
             .task(id: flight) {
                 guard let flight else { return }
                 try? await Task.sleep(for: .seconds(flight.timeIntervalSinceNow))
@@ -351,6 +357,12 @@ struct StageSet: ViewModifier {
             .task(id: model.isOnStage && model.isRunning && !reduceMotion) { if model.isOnStage, model.isRunning, !reduceMotion { await chase() } }
     }
 
+    private func show(_ new: Cast) {
+        let old = cast
+        var cut = Transaction(); cut.disablesAnimations = old.page != new.page
+        withTransaction(cut) { cast = new }
+        follow(old, new)
+    }
     private func follow(_ old: Cast, _ new: Cast) {
         let now = Date.now, isSame = old.page == new.page
         if !isSame { orbit = Orbit(); prey = nil }
