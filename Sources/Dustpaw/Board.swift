@@ -40,9 +40,13 @@ struct Board: Equatable {
 
     var tiles: [Tile]
 
-    static func standard(hasBattery: Bool) -> Board {
-        // Without a battery, its two places would stay empty.
-        Board(tiles: [.processor, .memory, .disk, .network, hasBattery ? .battery : .diskActivity, .processes].map { Tile(widget: $0, size: 2) })
+    /// The first board. The last two only fill the places of what this Mac cannot show, such as a battery.
+    static func standard(canShow: (WidgetKind) -> Bool) -> Board {
+        let wanted: KeyValuePairs<WidgetKind, Int> = [.age: 1, .disk: 2, .battery: 1, .appMemory: 2, .memory: 2, .temperature: 1, .processor: 2, .uptime: 1, .processes: 2, .cleanup: 1]
+        return wanted.reduce(into: Board(tiles: [])) { board, next in
+            let more = Board(tiles: board.tiles + [Tile(widget: next.key, size: next.value)])
+            if canShow(next.key), more.fits { board = more }
+        }
     }
 
     /// Enough places is enough: a small one always fills the gap a medium one left, so the order never matters.
@@ -72,11 +76,18 @@ struct Board: Equatable {
 
     func removing(_ widget: WidgetKind) -> Board { Board(tiles: tiles.filter { $0.widget != widget }) }
 
+    /// The others make room: it stays as close as possible to where it is.
     func resizing(_ widget: WidgetKind, to size: Int) -> Board? {
-        guard let rank = rank(of: widget), widget.sizes.contains(size), tiles[rank].size != size else { return nil }
-        var new = self
-        new.tiles[rank].size = size
-        return new.fits ? new : nil
+        guard let place = places[widget], widget.sizes.contains(size), size != place.size else { return nil }
+        let column = min(place.column, Self.columns - size)
+        let (new, out) = dropping(Tile(widget: widget, size: size), at: CGPoint(x: Double(column) + Double(size) / 2, y: place.center.y))
+        return out.isEmpty ? new : nil
+    }
+
+    /// A card whose corner is pulled to `width`: how wide it gets, and its size if the button is released there. Past the last size, it resists.
+    static func stretch(to width: Double, small: Double, medium: Double, canGrow: Bool) -> (width: Double, size: Int) {
+        let widest = canGrow ? medium : small, nearest = min(widest, max(small, width)), past = width - nearest
+        return (nearest + (past < 0 ? -18 : 18) * (1 - exp(-abs(past) / 60)), nearest > (small + medium) / 2 ? 2 : 1)
     }
 
     /// One step earlier or later. Some steps only change the list: it goes on until something moves on the board.

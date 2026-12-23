@@ -127,6 +127,38 @@ struct CoreBars: View {
     }
 }
 
+/// The apps that take the most memory, each standing on its column. When one overtakes another, they swap places.
+struct AppColumns: View {
+    let apps: [Sensors.App]
+    let isWide: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let top = apps.first?.bytes ?? 1, icon = isWide ? 28.0 : 22.0
+        HStack(spacing: 4) {
+            ForEach(apps, id: \.name) { app in
+                let size = bytes(app.bytes, .memory)
+                VStack(spacing: 4) {
+                    GeometryReader { geo in
+                        VStack(spacing: 4) {
+                            if let path = app.path { AppIcon(path: path, size: icon) } else {
+                                IconView(.terminal).foregroundStyle(Theme.secondary).frame(width: icon - 4, height: icon - 4).background(Theme.track, in: .rect(cornerRadius: 6)).padding(2)
+                            }
+                            RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(maxWidth: 36).frame(height: max(3, (geo.size.height - icon - 4) * app.bytes / top))
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                    }
+                    // The same unit for all, so that they compare.
+                    if isWide { Text("\(decimal(app.bytes / 1_073_741_824)) GB").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
+                }
+                .contentShape(.rect).help("\(app.name), \(size)")
+                .accessibilityElement(children: .ignore).accessibilityLabel(app.name).accessibilityValue(size)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: apps)
+    }
+}
+
 /// One bar for each time, the last one on the right.
 struct Bars: View {
     let bars: [(label: String, value: Double)]

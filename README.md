@@ -3,7 +3,7 @@
 <p align="center">See how your Mac is doing, clean it up safely, and let a fluffy blue cat tell you when it’s all clean.<br>
 A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</a>.</p>
 
-![The dashboard: health score, processor, memory, disk, network, battery and busiest processes](docs/dashboard.png)
+![The dashboard: health score, age of the Mac, disk, battery, memory by app, memory, temperature, processor and uptime](docs/dashboard.png)
 
 *Screenshots use made-up data.*
 
@@ -11,11 +11,11 @@ A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</
 
 ### Shows your Mac’s health at a glance
 
-Processor, memory, disk, network, battery and the busiest processes, live, on one screen.
+The age of your Mac, its disk, battery, memory, temperature and processor, live, on one screen.
 
 ### Lets you choose what you see
 
-**Edit widgets** (⌘E) opens a library next to the Overview. Drag a widget in and the others make room, or click the red mark to take one out. There are sixteen, such as the temperature of the chip, what fills your disk, and the age of your Mac in human years. **Restore default** brings back the first layout.
+**Edit widgets** (⌘E) opens a library next to the Overview. Drag a widget in and the others make room, click the red mark to take one out, or pull a corner to change its size. There are sixteen, such as your network, what fills your disk, and your busiest processes. **Restore default** brings back the first layout.
 
 ![Editing the Overview: a widget dragged from the library, and the one that gives way to it](docs/widgets.png)
 

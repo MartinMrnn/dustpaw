@@ -2,14 +2,22 @@ import Foundation
 import Testing
 @testable import Dustpaw
 
-private let standard = Board.standard(hasBattery: true)
 private func board(_ tiles: (WidgetKind, Int)...) -> Board { Board(tiles: tiles.map { .init(widget: $0.0, size: $0.1) }) }
+/// Six medium cards, two on each row.
+private let six = board((.processor, 2), (.memory, 2), (.disk, 2), (.network, 2), (.battery, 2), (.processes, 2))
 private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.places[widget].map { [$0.row, $0.column, $0.size] } }
 
-@Test func theFirstBoardIsTheOneBefore() {
-    #expect(standard.tiles.map(\.widget) == [.processor, .memory, .disk, .network, .battery, .processes])
-    #expect([.processor, .memory, .disk, .network, .battery, .processes].map { place(standard, $0) } == [[0, 0, 2], [0, 2, 2], [1, 0, 2], [1, 2, 2], [2, 0, 2], [2, 2, 2]])
-    #expect(Board.standard(hasBattery: false).places[.battery] == nil && Board.standard(hasBattery: false).places.count == 6)
+@Test func theFirstBoardIsFullOnEveryMac() {
+    let first = Board.standard { _ in true }
+    #expect(first == board((.age, 1), (.disk, 2), (.battery, 1), (.appMemory, 2), (.memory, 2), (.temperature, 1), (.processor, 2), (.uptime, 1)))
+    #expect([.age, .disk, .battery, .temperature, .processor, .uptime].map { place(first, $0) } == [[0, 0, 1], [0, 1, 2], [0, 3, 1], [2, 0, 1], [2, 1, 2], [2, 3, 1]])
+    // What a Mac has nothing for never leaves a hole.
+    for missing: Set<WidgetKind> in [[], [.temperature], [.battery, .age], [.battery, .age, .temperature]] {
+        let board = Board.standard { !missing.contains($0) }
+        #expect(board.tiles.reduce(0) { $0 + $1.size } == 12 && board.places.count == board.tiles.count && missing.isDisjoint(with: board.tiles.map(\.widget)), "\(missing)")
+        // These two read folders, and macOS would ask for access on the first launch.
+        #expect(board.rank(of: .category) == nil && board.rank(of: .sources) == nil)
+    }
 }
 
 @Test func aSmallWidgetFillsTheGapBeforeIt() {
@@ -28,27 +36,45 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
 }
 
 @Test func addingRemovingAndResizing() throws {
-    #expect(standard.adding(.uptime) == nil, "full")
-    let roomy = standard.removing(.network)
+    #expect(six.adding(.uptime) == nil, "full")
+    let roomy = six.removing(.network)
     #expect(roomy.adding(.memory) == nil, "never twice")
     let more = try #require(roomy.adding(.uptime))
     #expect(place(more, .uptime) == [2, 2, 1] && more.resizing(.uptime, to: 2) == nil)
-    #expect(try #require(standard.resizing(.memory, to: 1)).adding(.graphics) != nil)
+    #expect(try #require(six.resizing(.memory, to: 1)).adding(.graphics) != nil)
     #expect(try #require(more.adding(.graphics)).resizing(.graphics, to: 2) == nil, "no room to grow")
+}
+
+@Test func aResizedWidgetStaysNearItsPlace() throws {
+    // In the last column, it grows to the left and sends its neighbour away, not itself to the next row.
+    let row = board((.processor, 1), (.memory, 1), (.disk, 1), (.battery, 1))
+    #expect(place(try #require(row.resizing(.battery, to: 2)), .battery) == [0, 2, 2])
+    #expect(place(try #require(row.resizing(.memory, to: 2)), .memory) == [0, 1, 2])
+    let smaller = try #require(six.resizing(.network, to: 1))
+    #expect(place(smaller, .network) == [1, 2, 1] && smaller.resizing(.network, to: 1) == nil)
+    #expect(place(try #require(smaller.resizing(.network, to: 2)), .network) == [1, 2, 2])
+}
+
+@Test func aPulledCornerFollowsThenResists() {
+    func pull(_ width: Double, canGrow: Bool = true) -> (width: Double, size: Int) { Board.stretch(to: width, small: 200, medium: 412, canGrow: canGrow) }
+    #expect([200, 250, 305, 307, 412].map { pull($0).width } == [200, 250, 305, 307, 412], "under the pointer")
+    #expect([100, 200, 305, 307, 412, 900].map { pull($0).size } == [1, 1, 1, 2, 2, 2], "the nearest size, both ways")
+    #expect((412.01...430).contains(pull(900).width) && (182...199.99).contains(pull(20).width))
+    #expect(pull(412, canGrow: false).size == 1 && (200.01...218).contains(pull(412, canGrow: false).width), "a full board")
 }
 
 @Test func aDroppedWidgetTakesTheNearestPlace() {
     // Barely lifted, nothing moves.
-    let memory = standard.tiles[1]
-    #expect(standard.dropping(memory, at: CGPoint(x: 3.1, y: 0.6)).board == standard)
-    let moved = standard.dropping(memory, at: CGPoint(x: 1, y: 2.4))
+    let memory = six.tiles[1]
+    #expect(six.dropping(memory, at: CGPoint(x: 3.1, y: 0.6)).board == six)
+    let moved = six.dropping(memory, at: CGPoint(x: 1, y: 2.4))
     #expect(place(moved.board, .memory) == [2, 0, 2] && moved.out.isEmpty && moved.board.tiles.count == 6)
     // Past the edges, the nearest place still counts.
-    #expect(place(standard.dropping(memory, at: CGPoint(x: 40, y: 40)).board, .memory) == [2, 2, 2])
+    #expect(place(six.dropping(memory, at: CGPoint(x: 40, y: 40)).board, .memory) == [2, 2, 2])
 }
 
 @Test func onAFullBoardTheNearestWidgetsGiveWay() {
-    let one = standard.dropping(.init(widget: .uptime, size: 1), at: CGPoint(x: 2.5, y: 1.5))
+    let one = six.dropping(.init(widget: .uptime, size: 1), at: CGPoint(x: 2.5, y: 1.5))
     #expect(one.out == [.network] && place(one.board, .uptime) == [1, 2, 1] && one.board.fits)
     let small = Board(tiles: WidgetKind.allCases.prefix(12).map { .init(widget: $0, size: 1) })
     let two = small.dropping(.init(widget: .cleanup, size: 2), at: CGPoint(x: 1, y: 0.5))
@@ -56,17 +82,17 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
 }
 
 @Test func theArrowsMoveOneStep() throws {
-    #expect(try #require(standard.moving(.memory, by: -1)).tiles.first?.widget == .memory)
-    #expect(standard.moving(.processor, by: -1) == nil && standard.moving(.processes, by: 1) == nil)
-    #expect(place(try #require(standard.moving(.memory, rows: 1)), .memory) == [1, 2, 2])
-    #expect(standard.moving(.memory, rows: -1) == nil)
+    #expect(try #require(six.moving(.memory, by: -1)).tiles.first?.widget == .memory)
+    #expect(six.moving(.processor, by: -1) == nil && six.moving(.processes, by: 1) == nil)
+    #expect(place(try #require(six.moving(.memory, rows: 1)), .memory) == [1, 2, 2])
+    #expect(six.moving(.memory, rows: -1) == nil)
     // Uptime fills the gap in the first row: one step back in the list alone would not show.
     let mixed = board((.processor, 2), (.memory, 1), (.disk, 2), (.uptime, 1))
     #expect(place(try #require(mixed.moving(.uptime, by: -1)), .uptime) == [0, 2, 1])
 }
 
 @Test func aSavedBoardComesBack() {
-    #expect(Board(saved: standard.saved) == standard)
+    #expect(Board(saved: six.saved) == six)
     #expect(Board(saved: []) == Board(tiles: []), "everything was removed on purpose")
     #expect(Board(saved: ["{}", "memory", "memory 7"]) == nil)
     #expect(Board(saved: ["memory 1", "hologram 2", "memory 2", "uptime 2", "disk 2"]) == board((.memory, 1), (.disk, 2)))
@@ -81,7 +107,7 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
 
 @Test func anAppCountsAllItsProcesses() {
     let apps = Sensors.apps([("/Applications/Web.app/Contents/MacOS/Web", 100), ("/usr/libexec/helperd", 250), ("/Applications/Web.app/Contents/Frameworks/Web Helper.app/Contents/MacOS/Web Helper", 200), ("", 900)])
-    #expect(apps == [.init(name: "Web", bytes: 300), .init(name: "helperd", bytes: 250)])
+    #expect(apps == [.init(name: "Web", bytes: 300, path: "/Applications/Web.app"), .init(name: "helperd", bytes: 250, path: nil)], "its icon is the one of the outer app")
 }
 
 @Test func thisMacAnswers() async {
@@ -166,15 +192,21 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
     let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
     let first = model(defaults)
     try await first.take(snapshot())
-    #expect(first.isStandard && first.board == standard)
-    first.arrange(first.board.removing(.network))
+    let standard = first.board
+    #expect(first.isStandard && standard.rank(of: .disk) == 0 && standard.rank(of: .network) == nil && standard.places.count == 7)
+    first.arrange(first.board.removing(.memory))
     let second = model(defaults)
     try await second.take(snapshot())
-    #expect(second.board == standard.removing(.network) && !second.isStandard && second.library.contains(.network))
+    #expect(second.board == standard.removing(.memory) && !second.isStandard && second.library.contains(.memory))
     second.restoreBoard()
     let third = model(defaults)
     try await third.take(snapshot())
     #expect(third.board == standard)
+    // Arranged with an earlier version: a new first board changes nothing.
+    defaults.set(six.saved, forKey: "widgets")
+    let fourth = model(defaults)
+    try await fourth.take(snapshot())
+    #expect(fourth.board == six)
 }
 
 @MainActor @Test func aWidgetWithoutDataStepsAside() async throws {
@@ -198,10 +230,13 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
 
 @MainActor @Test func theFirstLineIsNotTheWholeMac() async throws {
     let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())")), mac = model(defaults)
-    let laptop = try Snapshot.decode(#"{"hardware":{"model":"MacBook Air","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3.5,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}]}"#)
+    let line = #"{"hardware":{"model":"MacBook Air","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3.5,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}],"uptime":"3d 4h""#
+    let laptop = try Snapshot.decode(line + "}"), whole = try Snapshot.decode(line + #","batteries":[{"percent":78,"status":"discharging","time_left":"6:42","capacity":96,"cycle_count":97}]}"#)
     await mac.take(laptop, isFirst: true)
-    #expect(mac.board == standard && !mac.isComplete, "the battery keeps its place")
-    try await mac.take(snapshot())
+    let early = mac.board
+    #expect(early.rank(of: .age) == 0 && early.rank(of: .battery) == 2 && !mac.isComplete, "the battery keeps its place")
+    await mac.take(whole)
+    #expect(mac.board == early, "nothing moves when the rest comes in")
     await mac.take(laptop, isFirst: true)
     #expect(mac.snapshot?.batteries?.count == 1 && mac.cpu.count == 2, "after a pause, the last figures stay")
 }

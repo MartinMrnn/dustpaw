@@ -215,11 +215,11 @@ final class Model {
         }
     }
 
-    private var wholeBoard: Board { ownBoard ?? .standard(hasBattery: hasBattery) }
+    private var wholeBoard: Board { ownBoard ?? .standard(canShow: canShow) }
     /// What is on screen.
     var board: Board { Board(tiles: wholeBoard.tiles.filter { canShow($0.widget) }) }
     var library: [WidgetKind] { WidgetKind.allCases.filter { canShow($0) && board.rank(of: $0) == nil } }
-    var isStandard: Bool { board == Board(tiles: Board.standard(hasBattery: hasBattery).tiles.filter { canShow($0.widget) }) }
+    var isStandard: Bool { board == .standard(canShow: canShow) }
 
     func arrange(_ new: Board) {
         var whole = new
@@ -244,7 +244,7 @@ final class Model {
     /// Asks macOS only for what is on the board, or in the open library.
     private func sense() async {
         let all: Set<WidgetKind> = [.temperature, .graphics, .appMemory]
-        let wanted = isEditing || snapshot == nil ? all : all.intersection(wholeBoard.tiles.map(\.widget))
+        let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).tiles.map(\.widget))
         let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
         silent.subtract(wanted)
         if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }

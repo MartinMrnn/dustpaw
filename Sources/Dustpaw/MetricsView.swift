@@ -68,9 +68,20 @@ struct WidgetCard: View {
             header(.circuitBoard, model.graphics.last.map { "\(Int($0.rounded()))%" })
             percentTrend(model.graphics)
         case .appMemory:
-            let apps = model.apps.prefix(5), most = apps.first?.bytes ?? 1
-            header(.layers)
-            rows(apps.map { .init(name: $0.name, value: bytes($0.bytes, .memory), share: $0.bytes / most, help: $0.name) })
+            let apps = Array(model.apps.prefix(5)), first = apps.first
+            if isWide {
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header(.layers, first.map { bytes($0.bytes, .memory) })
+                        Text(first?.name ?? "").font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.top, -6)
+                    }
+                    .frame(width: 134, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
+                    AppColumns(apps: apps, isWide: true)
+                }
+            } else {
+                header(.layers, first.map { bytes($0.bytes, .memory) }, first?.name)
+                AppColumns(apps: apps, isWide: false)
+            }
         case .diskActivity:
             rates(.arrowDownUp, ("Read", model.read), ("Write", model.write))
         case .category:
@@ -85,7 +96,9 @@ struct WidgetCard: View {
             sources
         case .age:
             let battery = s.batteries?.first, years = battery?.humanYears
-            header(.cake, years.map { "\($0)" }, years == 1 ? "human year" : "human years")
+            header(.cake, years.map { "\($0)" }, years == 1 ? "human year" : "human years").frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .topTrailing) {
+                InfoButton(label: "How the age is calculated", text: "Counts your battery’s wear, not the year of your Mac. Apple considers a battery used up after 1000 charge cycles: here, that is 80 human years.").offset(x: 4, y: -3)
+            }
             if let cycles = battery?.cycleCount {
                 PartsBar(parts: [(Double(min(cycles, 1000)), Theme.accent)], total: 1000, height: 24).padding(.top, 4).accessibilityHidden(true)
                 Spacer(minLength: 4)
@@ -97,7 +110,7 @@ struct WidgetCard: View {
             rows(devices.map { .init(name: $0.name, value: "\(Int($1))%", share: $1 / 100, help: "\($0.name), \($0.battery ?? "")") })
             if devices.isEmpty, model.isComplete { nothing("No battery level") }
         case .uptime:
-            header(.timer, s.uptime)
+            header(.timer, s.uptime, "since restart")
             Spacer(minLength: 4)
             if let count = s.procs { fact("Processes", "\(count)") }
         case .cleanup:
@@ -267,6 +280,20 @@ struct WidgetCard: View {
             .help(rows[i].help)
             .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// Says where a figure comes from.
+private struct InfoButton: View {
+    let label: String
+    let text: String
+    @State private var isOpen = false
+    var body: some View {
+        Button { isOpen.toggle() } label: { IconView(.info).foregroundStyle(Theme.secondary).frame(width: 24, height: 24).contentShape(.rect) }
+            .buttonStyle(.plain).help(text).accessibilityLabel(label)
+            .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+                Text(text).font(Theme.caption).foregroundStyle(Theme.text).lineSpacing(2).frame(width: 236, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(14)
+            }
     }
 }
 
