@@ -5,7 +5,7 @@ import Observation
 struct Mood: Equatable {
     enum Level { case good, warning, critical, busy, asleep }
     /// What the cat does: the names in Avatar/cat.js.
-    enum Act: String, CaseIterable { case clean, busy, asking, cheering, worried, failed, asleep }
+    enum Act: String, CaseIterable { case clean, busy, hunting, eating, asking, cheering, worried, failed, asleep }
     var level: Level
     var act: Act
     var title: String
@@ -95,6 +95,11 @@ final class Model {
     /// The run going on, or the one that failed.
     private(set) var run: Run?
     private(set) var failure: String?
+    /// The chosen files Mole's log says are gone, and what that frees so far.
+    private(set) var eaten: Set<Report.Pick> = []
+    private(set) var freed = 0.0
+    /// A cleanup went well a moment ago: the cat keeps the stage before the cards come.
+    private(set) var isCelebrating = false
     /// The user stopped a cleanup, and Mole is not gone yet.
     private(set) var isStopping = false
     private(set) var page = Page.overview
@@ -129,6 +134,8 @@ final class Model {
     private(set) var isMoving = false
     private var stream: Task<Void, Never>?
     private var work: Task<Void, Never>?
+    /// Mole's own log of what it deletes.
+    private var log: String?
 
     var hasMole: Bool { mole != nil }
     var isRunning: Bool { run != nil && failure == nil }
@@ -159,6 +166,7 @@ final class Model {
         if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
         reopened = nil
         card = nil
+        isCelebrating = false
         if page != .overview { isEditing = false }
         self.page = page
         news.removeAll { $0.action == page.action }
@@ -215,6 +223,7 @@ final class Model {
     private func loadHistory() async -> History? {
         guard let json = try? await Mole.output(["history", "--json", "--limit", "200"], executable: mole), let new = try? History.decode(json) else { return nil }
         history = new.sessions
+        log = new.logs?.operations ?? log
         return new
     }
 
@@ -303,6 +312,8 @@ final class Model {
         run = nil
         isStopping = false
         card = nil
+        isCelebrating = !report.isPreview && report.stop == nil && report.block(.left) == nil && report.block(.undone) == nil && report.block(.failed) == nil && page == report.action.page
+        if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); isCelebrating = false } }
         if page != report.action.page { news.append(report) }
         defer { next = nil }
         return next
@@ -390,6 +401,8 @@ final class Model {
         guard !isRunning else { return }
         failure = nil
         run = new
+        eaten = []; freed = 0
+        isCelebrating = false
         news.removeAll { $0.action == new.action }
         let kept = preview?.kept(without: selection) ?? []
         let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { preview!.promised(selection, list: $0) } ?? []
@@ -403,6 +416,7 @@ final class Model {
             return
         }
         let (gone, exit) = AsyncStream<Void>.makeStream()
+        if let preview, new.action == .clean { Task { await watch(new, preview.owned(promised), promised) } }
         work = Task {
             var stop: String?, hasStarted = false
             do {
@@ -441,6 +455,35 @@ final class Model {
         }
     }
 
+    /// Follows the log while Mole cleans: it is the only place where each deletion is written, when it happens.
+    private func watch(_ new: Run, _ files: [Report.Pick: [Item]], _ promised: [Item]) async {
+        if log == nil { await loadHistory() }
+        guard let log else { return }
+        var last: String?
+        while isRunning, run?.started == new.started {
+            // Years of cleanups may come before: only the end can be about this one.
+            let text = await Task.detached(priority: .utility) { Self.tail(of: log) }.value
+            if text != last {
+                last = text
+                let (gone, bytes) = await Task.detached(priority: .utility) {
+                    let left = Set(Item.undone(text, since: new.started, of: promised).map(\.path))
+                    return (Set(files.filter { !$0.value.contains { left.contains($0.path) } }.keys), Item.removed(text, since: new.started).reduce(0) { $0 + $1.bytes })
+                }.value
+                guard isRunning, run?.started == new.started else { return }
+                if gone != eaten { eaten = gone }
+                if bytes != freed { freed = bytes }
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
+    nonisolated static func tail(of path: String, most: UInt64 = 4_000_000) -> String {
+        guard let file = FileHandle(forReadingAtPath: path) else { return "" }
+        defer { try? file.close() }
+        let end = (try? file.seekToEnd()) ?? 0
+        try? file.seek(toOffset: end > most ? end - most : 0)
+        return String(decoding: (try? file.readToEnd()) ?? Data(), as: UTF8.self)
+    }
+
     /// The report of a real run, from what Mole wrote in its log.
     private func close(_ promised: [Item], _ kept: [Report.Row], _ bin: [Report.Row], planned: Report?, stop: String?) async {
         let path = await loadHistory()?.logs?.operations
@@ -474,14 +517,16 @@ final class Model {
     var mood: Mood {
         if let run, isRunning || page == .overview || run.action == page.action {
             if let failure { return Mood(level: .critical, act: .failed, title: "Something went wrong.", detail: failure) }
-            if isStopping { return Mood(level: .busy, act: .busy, title: "Stopping.", detail: "") }
+            // On its own page, the cat is at work too. Anywhere else, three dots.
+            let act: Mood.Act = page == .overview ? .busy : run.isPreview || run.action == .optimize ? .hunting : .eating
+            if isStopping { return Mood(level: .busy, act: act, title: "Stopping.", detail: "") }
             let title = switch (run.action, run.isPreview) {
             case (.clean, true): "Scanning your caches."
             case (.optimize, true): "Checking your system."
             case (.clean, false): "Cleaning up."
             case (.optimize, false): "Tuning things up."
             }
-            return Mood(level: .busy, act: .busy, title: title, detail: isMoving ? "Moving the last files to the Trash." : !run.isPreview ? "Keep Dustpaw open until it’s done." : run.action == .clean ? "This takes 1 to 4 minutes." : "")
+            return Mood(level: .busy, act: act, title: title, detail: isMoving ? "Moving the last files to the Trash." : !run.isPreview ? "Keep Dustpaw open until it’s done." : run.action == .clean ? "This takes 1 to 4 minutes." : "")
         }
         if page == .overview, let announcement { return announcement }
         if let action = page.action {
@@ -563,11 +608,16 @@ func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> Stri
     Int64(value).formatted(.byteCount(style: style).locale(Locale(identifier: "en_US"))).replacing(/\s/, with: "\u{00A0}")
 }
 
+extension Run {
+    /// Where Mole looks for caches, in its own order.
+    static let areas: [(title: String, name: String, icon: Icon)] = [
+        ("User essentials", "Caches and logs", .layers), ("App caches", "macOS caches", .laptop), ("Browsers", "Browser caches", .appWindow), ("Cloud & Office", "Office app caches", .wifi),
+        ("Developer tools", "Developer caches", .terminal), ("Apps & utilities", "App caches", .layoutDashboard), ("Virtualization", "Virtual machines", .circuitBoard), ("Application Support", "App data", .database),
+        ("App leftovers", "Files of deleted apps", .package), ("Apple Silicon updates", "Apple updates", .cpu), ("Device backups & firmware", "iPhone updates", .arrowDown),
+        ("Time Machine", "Time Machine", .history), ("Large files", "Large files", .hardDrive), ("Project artifacts", "Build files", .folderGit),
+    ]
+}
+
 /// Mole's section titles in plain words; an unknown one stays as Mole wrote it.
 func label(section: String) -> String { sectionLabels[section] ?? Report.tasks[section]?.name ?? section }
-private let sectionLabels = [
-    "User essentials": "Caches and logs", "App caches": "macOS caches", "Browsers": "Browsers", "Cloud & Office": "Cloud and office",
-    "Developer tools": "Developer tools", "Apps & utilities": "Apps", "Virtualization": "Virtual machines", "Application Support": "App data",
-    "App leftovers": "Deleted app leftovers", "Apple Silicon updates": "Apple updates", "Device backups & firmware": "iPhone updates",
-    "Time Machine": "Time Machine", "Large files": "Large files", "Project artifacts": "Compiled projects",
-]
+private let sectionLabels = Dictionary(uniqueKeysWithValues: Run.areas.map { ($0.title, $0.name) })

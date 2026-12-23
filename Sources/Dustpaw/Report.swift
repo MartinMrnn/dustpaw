@@ -124,8 +124,9 @@ struct Item {
     private static func logged(_ log: String, since start: Date) -> [(verb: String, path: String, note: String)] {
         let start = Mole.dates.string(from: start)
         return log.split(separator: "\n").compactMap { line in
-            guard let m = line.wholeMatch(of: /\[(.{19})\] \[clean run=[^\]]*\] (REMOVED|FAILED|SKIPPED) (.+?)(?: \(([^()]*)\))?/), m.1 >= start else { return nil }
-            return (String(m.2), String(m.3), String(m.4 ?? ""))
+            // The date first: years of older lines would take seconds to read whole.
+            guard line.dropFirst().prefix(19) >= start, let m = line.wholeMatch(of: /\[.{19}\] \[clean run=[^\]]*\] (REMOVED|FAILED|SKIPPED) (.+?)(?: \(([^()]*)\))?/) else { return nil }
+            return (String(m.1), String(m.2), String(m.3 ?? ""))
         }
     }
     /// Mole may empty a promised folder piece by piece: each piece counts for that folder.
@@ -253,6 +254,11 @@ extension Report {
         for row in choices.flatMap(\.rows) { for file in row.files ?? [] { for part in file.parts { files[Pick(card: row.name, file: part)] = Pick(card: row.name, file: file.name) } } }
         return { item in let (category, part) = Category.of(item); return files[Pick(card: category.name, file: part)] }
     }
+    /// The same paths, under the file the user ticked.
+    func owned(_ items: [Item]) -> [Pick: [Item]] {
+        let owner = owner()
+        return Dictionary(grouping: items.compactMap { item in owner(item).map { ($0, item) } }) { $0.0 }.mapValues { $0.map(\.1) }
+    }
     /// What Mole is about to delete.
     func promised(_ picks: Set<Pick>, list: String) -> [Item] {
         let owner = owner()
@@ -327,6 +333,9 @@ extension Report {
         }.sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) }
     }
 
+    /// A line of the scan, named as the thing it found.
+    static func name(of step: Run.Step) -> String { step.name == "Trash" ? "Files in the Trash" : step.status == .review ? reviews[step.name]?.name ?? step.name : step.name }
+
     /// One row per app and reason, the biggest first.
     private static func unfinished(_ left: [(item: Item, reason: String)]) -> Block {
         var sizes: [[String]: (bytes: Double, part: String)] = [:]
@@ -380,8 +389,9 @@ extension Report {
 // MARK: optimising
 
 extension Report {
-    /// Every task `mo optimize` knows, in plain words.
-    static let tasks: [String: (name: String, text: String)] = [
+    /// Every task `mo optimize` knows, in plain words and in its own order.
+    static let tasks = Dictionary(uniqueKeysWithValues: order.map { ($0.key, $0.value) })
+    static let order: KeyValuePairs<String, (name: String, text: String)> = [
         "Finder Cache Refresh": ("File previews", "Fixes blank or wrong icons in the Finder."),
         "App State Cleanup": ("Saved windows", "Clears saved windows older than 30 days."),
         "Broken Config Repair": ("App settings", "Removes unreadable settings files. The app goes back to its defaults."),
@@ -426,6 +436,7 @@ extension Report {
     }
 
     /// Mole prints a sentence per task but no outcome: these are the words its script uses for each.
+    static func outcome(_ section: Run.Section) -> Kind { outcome(section, section.steps.map(\.text).joined(separator: "\n")) }
     private static func outcome(_ section: Run.Section, _ text: String) -> Kind {
         if text.contains(/missing program|[Bb]roken login item|Disk issues/) { return .yours }
         if section.steps.contains(where: { $0.status == .skipped && $0.text.contains(/[Ff]ailed|incomplete|[Tt]imed out|Could not|not recognized/) }) { return .failed }

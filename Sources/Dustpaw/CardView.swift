@@ -170,15 +170,19 @@ private struct CardArt: View {
 /// A sheet with a folded corner: what goes is a file, not the app whose logo it carries.
 struct FileSheet: View {
     let file: Report.File
-    let card: String
+    /// Without an app's logo.
+    let icon: Icon
     var height: CGFloat = 33
+
+    init(file: Report.File, icon: Icon, height: CGFloat) { self.file = file; self.icon = icon; self.height = height }
+    init(file: Report.File, card: String, height: CGFloat) { self.init(file: file, icon: .of(card), height: height) }
 
     var body: some View {
         ZStack {
             Paper().fill(LinearGradient(colors: [.white, Color(hex: 0xF3F7FC)], startPoint: .top, endPoint: .bottom))
             Fold().fill(Color(hex: 0xCBDAEC))
             Group {
-                if let logo = Logo.of(file.parts) { Image(nsImage: logo).resizable().interpolation(.high).frame(width: height * 0.52, height: height * 0.52) } else { IconView(Icon.of(card)).foregroundStyle(Theme.accent).scaleEffect(min(1, height / 33)) }
+                if let logo = Logo.of(file.parts) { Image(nsImage: logo).resizable().interpolation(.high).frame(width: height * 0.52, height: height * 0.52) } else { IconView(icon, size: height > 44 ? height * 0.5 : min(icon.size, icon.size * height / 33)).foregroundStyle(Theme.accent) }
             }
             .padding(.top, height * 0.17)
         }

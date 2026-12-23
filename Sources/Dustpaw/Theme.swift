@@ -10,6 +10,8 @@ enum Theme {
     static let text = Color(hex: 0x1F2328)
     static let secondary = Color(hex: 0x59636E)
     static let accent = Color(hex: 0x0969DA)
+    /// The cat's own blue.
+    static let bright = Color(hex: 0x3B8CFF)
     /// Behind the chosen line or filter.
     static let selection = Color(hex: 0xE4F0FE)
     /// Behind what removes something, under the pointer.
@@ -103,11 +105,18 @@ struct Card<Content: View>: View {
 
 /// Dots around the cat only, gone before any edge: texture, not colour.
 struct DotHalo: View {
+    /// Drawn once at its largest, then only stretched: it grows with the cat.
+    let scale: Double
+    private static let largest = 2.2
     var body: some View {
+        dots.frame(width: 248 * Self.largest, height: 210 * Self.largest).scaleEffect(scale / Self.largest).frame(width: 248 * scale, height: 210 * scale)
+    }
+    private var dots: some View {
         Canvas { context, size in
             var dots = Path()
-            for x in stride(from: 6.5, to: size.width, by: 13) {
-                for y in stride(from: 6.5, to: size.height, by: 13) { dots.addEllipse(in: CGRect(x: x - 0.8, y: y - 0.8, width: 1.6, height: 1.6)) }
+            let k = Self.largest
+            for x in stride(from: 6.5, to: size.width / k, by: 13) {
+                for y in stride(from: 6.5, to: size.height / k, by: 13) { dots.addEllipse(in: CGRect(x: (x - 0.8) * k, y: (y - 0.8) * k, width: 1.6 * k, height: 1.6 * k)) }
             }
             context.fill(dots, with: .color(Theme.text.opacity(0.32)))
         }

@@ -1,28 +1,64 @@
 import SwiftUI
 
-/// The cat, what it has to say, and what to do next on this page.
+/// The cat, what it has to say, and what to do next on this page: in a row on top, or in the middle when it has the stage.
 struct HeroView: View {
     let height: CGFloat
     /// Not enough room for two buttons side by side.
     let isNarrow: Bool
+    let stage: Stage?
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.controlActiveState) private var activeState
     @State private var isConfirming = false
 
     var body: some View {
-        let mood = model.mood
-        HStack(spacing: 14) {
-            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive && !model.isRunning ? 12 : 30)
-                .frame(width: height * 1.05, height: height - 8)
+        let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
+        // The same views either way, so the cat walks there and its page never loads again.
+        (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
+            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive ? 12 : 30, size: CGSize(width: cat * 1.1, height: cat))
+                .frame(width: cat * 1.1, height: cat)
+                .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
                     // Contact shadow: puts the cat on the ground.
-                    Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: height * 0.7, height: height * 0.1).offset(y: height * -0.055)
+                    Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058)
                         // The three dots and the "!" float.
                         .opacity(mood.act == .busy || mood.act == .failed ? 0 : 1)
                 }
-                .background { DotHalo().frame(width: height * 1.55, height: height * 1.3) }
+                .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
+            words.id(stage == nil).transition(.opacity)
+            if stage == nil { Spacer(minLength: 0) }
+            (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+                if stage != nil, model.isRunning, let run = model.current { Clock(run: run, last: run.isPreview ? model.lastTime(run.action) : nil) }
+                buttons
+            }
+            .fixedSize().padding(.top, stage == nil ? 0 : 16)
+            if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
+        }
+        .padding(.leading, stage == nil ? 12 : 24).padding(.trailing, 24).padding(.top, stage.map { $0.cat.y - cat / 2 } ?? 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: stage?.size.height ?? height, alignment: stage == nil ? .center : .top)
+        .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
+            Button("Apply") { model.apply() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Fixes that need an admin password are skipped.") }
+        .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) } }
+    }
+
+    @ViewBuilder private var words: some View {
+        let mood = model.mood
+        if let stage {
+            let line = model.headline
+            VStack(spacing: 8) {
+                Text(line.title).font(.system(size: 42.6 * stage.scale, weight: .semibold)).tracking(-1.3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.5), value: line.title)
+                // Always there, or the button would jump.
+                Text(line.detail.isEmpty ? " " : line.detail).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.center)
+                    .contentTransition(.opacity).animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: line.detail)
+            }
+            .padding(.top, 41 * stage.scale)
+        } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text(mood.title)
                     .font(.system(size: isNarrow ? 26 : 30, weight: .semibold)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.8)
@@ -31,17 +67,7 @@ struct HeroView: View {
             }
             // Not the detail: it follows Mole's steps and would blur into the next one.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: mood.title)
-            Spacer(minLength: 0)
-            (isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) { buttons }.fixedSize()
-            if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
         }
-        .padding(.leading, 12).padding(.trailing, 24).padding(.top, 8)
-        .frame(height: height)
-        .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
-            Button("Apply") { model.apply() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Fixes that need an admin password are skipped.") }
-        .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) } }
     }
 
     // MARK: what to do next
@@ -81,6 +107,23 @@ struct HeroView: View {
         report.action == .clean ? (isEmpty(report) ? "Nothing checked" : report.deletes(model.selection) ? "Free \(report.amount(of: model.selection))…" : "Move to Trash…") : report.count == 1 ? "Apply…" : "Apply all…"
     }
     private func isEmpty(_ report: Report) -> Bool { report.action == .clean && !report.deletes(model.selection) && report.binned(model.selection).isEmpty }
+}
+
+/// How far Mole is, and for how long.
+private struct Clock: View {
+    let run: Run
+    let last: Double?
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(run.started, style: .timer).accessibilityLabel("Elapsed time")
+            if let last { Text(verbatim: " · last time \(Int(last) / 60):\(String(format: "%02d", Int(last) % 60))") } else if run.isPreview, run.action == .clean { Text(verbatim: " · takes 1 to 4 minutes") }
+        }
+        .font(Theme.figure).foregroundStyle(Theme.secondary).padding(.trailing, 6)
+        .background {
+            // The ring says it to the eye.
+            Color.clear.accessibilityElement().accessibilityLabel("Progress").accessibilityValue("Step \(run.sections.count) of \(max(run.expectedSections, run.sections.count))")
+        }
+    }
 }
 
 private struct ScoreRing: View {
