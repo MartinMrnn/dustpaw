@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 · 2026-12-23 · widgets where you want them
+
+- **Free placement**: a widget stays where you drop it, even under an empty place. Only the ones under it step aside, and taking one out moves nothing else. If you arranged your Overview, it opens as you left it. The library is now sorted by category, Performance, Storage, Connections and This Mac, and scrolls when it is long (#24)
+
 ## 1.4.1 · 2026-12-23 · widgets that follow your hand
 
 - **Better widgets**: the red mark now works on its whole surface. Pull a corner and the widget stretches with your pointer, with a blue area where it will land. The first layout shows what matters most: Mac age, disk, battery, memory by app, memory, temperature, processor and uptime. If you arranged yours, it stays, and **Restore default** shows the new one. Mac age explains how it is calculated, and Memory by app shows a column and an icon for each app (#21)
