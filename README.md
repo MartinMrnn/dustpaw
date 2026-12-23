@@ -187,6 +187,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Dustpaw asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
 - Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. Plugins and connectors belong to their tool, so you delete them there.
+- From Command line: a program without an installer, after a question, a link whose program is gone, or a Go program. For the others, the page gives the command to copy.
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
