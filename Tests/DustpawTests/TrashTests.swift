@@ -10,7 +10,7 @@ import Testing
         let bin = url.appending(path: ".Trash")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         files = FilesModel(home: url)
-        ai = AIModel(home: url)
+        ai = AIModel(home: url, root: url)
         trash = Trash(files: files, ai: ai) { item in
             // Like a folder macOS keeps to itself.
             if item.lastPathComponent.contains("locked") { throw CocoaError(.fileWriteNoPermission) }
@@ -68,6 +68,25 @@ import Testing
     let undo = try #require(home.trash.note?.undo)
     undo()
     #expect(folder.isThere && home.ai.repos?.count == 1)
+}
+
+@MainActor @Test func aCommandLineToolGoesAndComesBack() async throws {
+    let home = try Home(), file = try home.add(".local/bin/hugo", "#!/bin/sh\n")
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    try FileManager.default.createSymbolicLink(at: home.url.appending(path: ".local/bin/tldr"), withDestinationURL: home.url.appending(path: "gone"))
+    home.ai.open(.programs)
+    for _ in 0..<100 where home.ai.programs == nil { try await Task.sleep(for: .milliseconds(50)) }
+    let hugo = try #require(home.ai.programs?.first { $0.name == "hugo" }), link = try #require(home.ai.programs?.first { $0.name == "tldr" })
+    home.trash.move(link.name, link.items, risks: link.risks)
+    #expect(!link.file.isThere && home.trash.question == nil && home.ai.programs?.map(\.name) == ["hugo"])
+    home.trash.move(hugo.name, hugo.items, risks: hugo.risks)
+    let question = try #require(home.trash.question)
+    #expect(file.isThere)
+    question.go()
+    #expect(!file.isThere && home.ai.programs?.isEmpty == true)
+    let undo = try #require(home.trash.note?.undo)
+    undo()
+    #expect(file.isThere && home.ai.programs?.map(\.name) == ["hugo"])
 }
 
 @MainActor @Test func allOrNothing() throws {

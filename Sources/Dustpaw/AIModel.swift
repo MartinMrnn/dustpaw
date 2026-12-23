@@ -9,17 +9,19 @@ final class AIModel {
     private(set) var gear: [Gear]?
     /// Settings of a tool that were not understood.
     private(set) var unclear: [URL] = []
+    private(set) var programs: [Program]?
     private(set) var repos: [Repo]?
     private(set) var refused: [HomeScan.Refusal] = []
-    /// They arrive one repo after the other.
-    private(set) var sizes: [Repo.ID: Int] = [:]
+    /// Of the projects and the command line tools, by their path. They arrive one after the other.
+    private(set) var sizes: [String: Int] = [:]
 
-    let home: URL
+    let home: URL, root: URL
     private var wanted: Page?
     private var reading: Task<Void, Never>?
     private var read: [Page: Date] = [:]
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
+    /// `root` is where tools are installed outside of the home folder.
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, root: URL = URL(fileURLWithPath: "/")) { (self.home, self.root) = (home, root) }
 
     /// Reads what a page shows, unless it did in the last five minutes. One reading at a time: leaving the page does not stop it.
     func open(_ page: Page) {
@@ -42,8 +44,9 @@ final class AIModel {
 
     /// Puts the lists back as they are now. A list read in the meantime stays.
     func keep() -> () -> Void {
-        { [gear, conversations, repos] in
+        { [gear, programs, conversations, repos] in
             self.gear = gear ?? self.gear
+            self.programs = programs ?? self.programs
             self.conversations = conversations ?? self.conversations
             self.repos = repos ?? self.repos
             self.read[.repos] = nil
@@ -53,6 +56,7 @@ final class AIModel {
 
     func forgetMissing() {
         gear?.removeAll { !$0.file.isThere }
+        programs?.removeAll { !$0.file.isThere }
         let count = conversations?.count
         conversations?.removeAll { !FileManager.default.fileExists(atPath: $0.file.path) }
         repos?.removeAll { !FileManager.default.fileExists(atPath: $0.folder.path) }
@@ -62,6 +66,7 @@ final class AIModel {
 
     private func refresh(_ page: Page) async {
         guard Date().timeIntervalSince(read[page] ?? .distantPast) > 300 else { return }
+        guard page != .programs else { return await readPrograms() }
         let home = home, own = page == .toolbox ? await Task.detached { Toolbox(home: home).own() }.value : .init()
         // The projects take longer, and macOS may ask first: what is known already shows.
         if gear == nil, !own.gear.isEmpty { gear = own.gear }
@@ -83,5 +88,13 @@ final class AIModel {
         (repos, refused) = (result.found, result.refused)
         read[.repos] = Date()
         for repo in result.found { sizes[repo.id] = await Task.detached { HomeScan.weight(of: repo.folder) }.value }
+    }
+
+    private func readPrograms() async {
+        let home = home, root = root
+        let found = await Task.detached { Programs(home: home, root: root).all(Toolbox(home: home).own().gear) }.value
+        programs = found
+        read[.programs] = Date()
+        for one in found where !one.weighed.isEmpty { sizes[one.id] = await Task.detached { one.weighed.reduce(0) { $0 + HomeScan.weight(of: $1) } }.value }
     }
 }

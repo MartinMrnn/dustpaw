@@ -175,3 +175,17 @@ private final class Mac {
     #expect(signal(.last(now - 89 * 86400)) == nil && signal(.last(now - 91 * 86400)) == .unused(now - 91 * 86400))
     #expect(signal(.never, neededBy: ["b"]) == nil && signal(.last(now - 200 * 86400), neededBy: ["b"]) == nil)
 }
+
+@Test func theDetailOfACommandLineTool() {
+    let home = URL(fileURLWithPath: "/Users/ada"), day = Date(timeIntervalSince1970: 1_766_000_000)
+    func values(_ one: Program) -> [String] { one.facts(home: home).map { "\($0.name): \($0.value)" } }
+    #expect(values(Program(name: "video", installer: .homebrew, file: URL(fileURLWithPath: "/opt/homebrew/Cellar/video"), version: "8.1", commands: ["a", "b", "c", "d", "e"], installed: day, neededBy: ["subtitles"], others: 2))
+        == ["Installed by: Homebrew", "Version: 8.1", "Installed: \(date(day))", "Type: a, b, c and 2 more", "Came along: 2 others", "Needed by: subtitles", "Where: opt › homebrew › Cellar"])
+    #expect(values(Program(name: "x", installer: nil, file: home.appending(path: ".local/bin/x"), commands: ["x"])) == ["Installed by: Unknown, it left no note", "Type: x", "Where: .local › bin"])
+    #expect(values(Program(name: "Python 3.9 libraries", installer: .pip, file: home.appending(path: "Library/Python/3.9"), commands: ["pillow"]))[1] == "Asked for: pillow")
+    var lost = Program(name: "x", installer: nil, file: home)
+    #expect(lost.risks.count == 1 && Program(name: "x", installer: .go, file: home).risks.isEmpty)
+    lost.isGone = true
+    #expect(lost.risks.isEmpty, "only a link leaves")
+    #expect([Program.Use.unknown, .never, .last(day)].map(\.order).sorted() == [-.infinity, 0, day.timeIntervalSince1970] && Program.Use.never.words == "Never")
+}

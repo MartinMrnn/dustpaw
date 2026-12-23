@@ -126,6 +126,7 @@ struct RootView: View {
         case .overview: MetricsView().transition(.opacity)
         case .apps, .large, .old, .duplicates: FilesView(page: model.page).transition(.opacity)
         case .toolbox: ToolboxView().transition(.opacity)
+        case .programs: ProgramsView().transition(.opacity)
         case .conversations: ConversationsView().transition(.opacity)
         case .repos: ReposView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)
