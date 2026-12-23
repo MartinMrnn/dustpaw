@@ -2,16 +2,27 @@ import AppKit
 
 /// What a finished run means, in plain words: grouped by use, sorted by risk. Kept in the history.
 struct Report: Codable, Identifiable {
-    enum Kind: String, Codable { case safe, notice, left, undone, removed, kept, improvement, improved, yours, failed, aside, fine }
+    enum Kind: String, Codable { case safe, notice, left, undone, removed, binned, kept, improvement, improved, yours, failed, aside, fine }
     /// "Chrome cache". `parts` are the names its paths were grouped under, or the path itself of what is the user's call.
-    struct File: Codable, Identifiable { var name: String; var bytes: Double; var parts: [String]; var id: String { name } }
+    struct File: Codable, Identifiable, Sendable {
+        var name: String; var bytes: Double; var parts: [String]
+        /// Dustpaw may move it to the Trash. Only for what is the user's call.
+        var canGo: Bool?
+        var id: String { name }
+    }
     /// One card. `files` is nil in a report of 1.4.2 or before, and empty when Mole gave no list.
-    struct Row: Codable {
+    struct Row: Codable, Sendable {
         var name: String; var text: String; var contents = ""; var bytes = 0.0; var files: [File]?
-        var picks: [Pick] { (files ?? []).map { Pick(card: name, file: $0.name) } }
+        var canGo: Bool { files?.contains { $0.canGo == true } == true }
+        var picks: [Pick] { (files ?? []).filter { !canGo || $0.canGo == true }.map { Pick(card: name, file: $0.name) } }
+        /// The same card with only the files that pass.
+        func only(_ isIn: (File) -> Bool) -> Row? {
+            let files = (files ?? []).filter(isIn)
+            return files.isEmpty ? nil : Row(name: name, text: "", bytes: files.reduce(0) { $0 + $1.bytes }, files: files)
+        }
     }
     /// A file the user can tick.
-    struct Pick: Hashable { let card: String; let file: String }
+    struct Pick: Hashable, Sendable { let card: String; let file: String }
     struct Block: Codable { var kind: Kind; var rows: [Row]; var bytes: Double { rows.reduce(0) { $0 + $1.bytes } } }
 
     var id = UUID()
@@ -35,8 +46,10 @@ struct Report: Codable, Identifiable {
     var canApply: Bool {
         guard isPreview else { return false }
         // An older report does not say which files it holds.
-        return action == .clean ? total != nil && !choices.flatMap(\.rows).contains { $0.files == nil } : count > 0
+        return action == .clean ? (total != nil && !choices.flatMap(\.rows).contains { $0.files == nil }) || block(.yours)?.rows.contains(where: \.canGo) == true : count > 0
     }
+    /// Only the user's own things went, to the Trash.
+    var isWithoutMole: Bool { action == .clean && !isPreview && stop == nil && sections == 0 }
     func block(_ kind: Kind) -> Block? { blocks.first { $0.kind == kind } }
 
     /// The verdicts Mole can clean, for the user to pick from.
@@ -45,6 +58,13 @@ struct Report: Codable, Identifiable {
     /// Each file has its own checkbox. Without Mole's list, it is all or nothing.
     var isPickable: Bool { listPath != nil && !choices.isEmpty && choices.flatMap(\.rows).allSatisfy { $0.files?.isEmpty == false } }
     func picks(_ kind: Kind? = nil) -> Set<Pick> { Set(choices.filter { kind == nil || $0.kind == kind }.flatMap(\.rows).flatMap(\.picks)) }
+
+    func canPick(_ row: Row, _ kind: Kind) -> Bool { kind == .yours ? row.canGo : isPickable && (kind == .safe || kind == .notice) }
+
+    /// Whether Mole has something to delete.
+    func deletes(_ picks: Set<Pick>) -> Bool { !choices.isEmpty && (!isPickable || !picks.isDisjoint(with: self.picks())) }
+    /// What goes to the Trash.
+    func binned(_ picks: Set<Pick>) -> [Row] { (block(.yours)?.rows ?? []).filter(\.canGo).compactMap { row in row.only { picks.contains(Pick(card: row.name, file: $0.name)) } } }
 
     /// Mole's own total when everything goes, else the sum of what is ticked.
     func amount(of picks: Set<Pick>) -> String {
@@ -55,17 +75,18 @@ struct Report: Codable, Identifiable {
     /// The cards, with only what stays in them.
     func kept(without picks: Set<Pick>) -> [Row] {
         guard isPickable else { return [] }
-        return choices.flatMap(\.rows).compactMap { row in
-            let files = row.files?.filter { !picks.contains(Pick(card: row.name, file: $0.name)) } ?? []
-            return files.isEmpty ? nil : Row(name: row.name, text: "", bytes: files.reduce(0) { $0 + $1.bytes }, files: files)
-        }.sorted { $0.bytes > $1.bytes }
+        return choices.flatMap(\.rows).compactMap { row in row.only { !picks.contains(Pick(card: row.name, file: $0.name)) } }.sorted { $0.bytes > $1.bytes }
     }
 
     /// `left` is what Mole did not finish, `undone` what it had no time to start, `kept` what the user chose to leave in place.
-    /// `planned` is the preview an optimize run comes from.
-    init(_ run: Run, items: [Item] = [], left: [(item: Item, reason: String)] = [], undone: [Item] = [], kept: [Row] = [], planned: Report? = nil, stop: String? = nil) {
+    /// `planned` is the preview a run comes from. `yours` comes with checkboxes, `binned` went to the Trash and `refused` had to stay.
+    init(_ run: Run, items: [Item] = [], left: [(item: Item, reason: String)] = [], undone: [Item] = [], kept: [Row] = [], planned: Report? = nil, stop: String? = nil,
+         yours: [Row]? = nil, binned: [Row] = [], refused: [Row] = []) {
         action = run.action; isPreview = run.isPreview
-        let blocks = (run.action == .clean ? Self.clean(run, items, left, undone, kept) : Self.optimize(run, planned, isCut: stop != nil)).filter { !$0.rows.isEmpty }
+        // The user's own things that were not chosen.
+        let chosen = Set((binned + refused).flatMap(\.picks))
+        let waiting = yours ?? planned?.block(.yours)?.rows.compactMap { row in row.canGo ? row.only { !chosen.contains(Pick(card: row.name, file: $0.name)) } : row } ?? Self.yours(run.steps)
+        let blocks = (run.action == .clean ? Self.clean(run, items, left, undone, kept, binned, refused, waiting) : Self.optimize(run, planned, isCut: stop != nil)).filter { !$0.rows.isEmpty }
         // A run cut short has no summary: count what is done.
         let freed = stop == nil || run.action == .optimize ? 0 : items.reduce(0) { $0 + $1.bytes }
         total = run.total ?? (freed > 0 ? Dustpaw.bytes(freed) : nil); bytes = run.total == nil ? freed : run.totalBytes
@@ -287,20 +308,23 @@ extension Report {
         }.sorted { $0.row.bytes > $1.row.bytes }
     }
 
-    private static func clean(_ run: Run, _ items: [Item], _ left: [(item: Item, reason: String)], _ undone: [Item], _ kept: [Row]) -> [Block] {
+    private static func clean(_ run: Run, _ items: [Item], _ left: [(item: Item, reason: String)], _ undone: [Item], _ kept: [Row], _ binned: [Row], _ refused: [Row], _ yours: [Row]) -> [Block] {
         var rows = cards(items)
         if rows.isEmpty, run.total != nil {
             // No list to read: Mole's own sections, and nothing is called safe.
             rows = run.sections.filter { $0.bytes > 0 }.map { (true, Row(name: label(section: $0.title), text: "", bytes: $0.bytes, files: [])) }
         }
-        // One card per name: Mole prints a line for each project that holds worktrees.
-        let yours = Block(kind: .yours, rows: Dictionary(grouping: run.steps.filter { $0.status == .review }) { reviews[$0.name]?.name ?? $0.name }.map { name, steps in
+        guard run.isPreview else { return [unfinished(left), Block(kind: .removed, rows: rows.map(\.row)), Block(kind: .binned, rows: binned.sorted { $0.bytes > $1.bytes }), Block(kind: .undone, rows: refused + cards(undone).compactMap { $0.row.only { _ in true } }), Block(kind: .kept, rows: (kept + yours).sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) })] }
+        return [Block(kind: .safe, rows: rows.filter { !$0.hasEffect }.map(\.row)), Block(kind: .notice, rows: rows.filter(\.hasEffect).map(\.row)), Block(kind: .yours, rows: yours)]
+    }
+
+    /// What Mole finds but never deletes. One card per name: it prints a line for each project that holds worktrees.
+    static func yours(_ steps: [Run.Step]) -> [Row] {
+        Dictionary(grouping: steps.filter { $0.status == .review }) { reviews[$0.name]?.name ?? $0.name }.map { name, steps in
             let files = Dictionary(grouping: steps) { steps.count > 1 ? $0.owner ?? name : name }
                 .map { File(name: $0, bytes: $1.reduce(0) { $0 + $1.bytes }, parts: $1.compactMap(\.path)) }.sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) }
             return Row(name: name, text: reviews[steps[0].name]?.text ?? "", bytes: steps.reduce(0) { $0 + $1.bytes }, files: files)
-        }.sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) })
-        guard run.isPreview else { return [unfinished(left), Block(kind: .removed, rows: rows.map(\.row)), Block(kind: .undone, rows: cards(undone).map(\.row)), Block(kind: .kept, rows: kept), yours] }
-        return [Block(kind: .safe, rows: rows.filter { !$0.hasEffect }.map(\.row)), Block(kind: .notice, rows: rows.filter(\.hasEffect).map(\.row)), yours]
+        }.sorted { ($1.bytes, $0.name) < ($0.bytes, $1.name) }
     }
 
     /// One row per app and reason, the biggest first.
@@ -337,7 +361,7 @@ extension Report {
     private static let reviews: [String: (name: String, text: String)] = [
         "AI agent worktrees": ("AI agent worktrees", "May hold changes that were never committed."),
         "Docker Desktop data": ("Docker data", "Images, containers and volumes. May hold your databases."),
-        "Docker storage": ("Docker data", "Images, containers and volumes. May hold your databases."),
+        "Docker storage": ("Docker data", "Images, containers and volumes. Quit Docker and scan again to include them."),
         "OrbStack data": ("OrbStack data", "Images, containers and volumes. May hold your databases."),
         "Build artifacts": ("Build files", "Packages and compiled code. The next build brings them back."),
         "Codex runtimes": ("Codex runtimes", "Codex may still use them."),

@@ -1,0 +1,272 @@
+import Foundation
+import Testing
+@testable import Dustpaw
+
+/// A made-up home folder, a made-up Mole and a made-up Trash: nothing real is touched.
+private final class Desk: Sendable {
+    let url = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "dustpaw-\(UUID())")
+    var home: String { url.appending(path: "home").path }
+    var mo: String { url.appending(path: "mo").path }
+    var list: String { url.appending(path: "clean-list.txt").path }
+
+    init() throws { for folder in ["home", "bin"] { try FileManager.default.createDirectory(at: url.appending(path: folder), withIntermediateDirectories: true) } }
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    @discardableResult func folder(_ path: String) throws -> String {
+        try FileManager.default.createDirectory(atPath: "\(home)/\(path)", withIntermediateDirectories: true)
+        return "\(home)/\(path)"
+    }
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: "\(home)/\(path)") }
+    /// What happened, in order: Mole and the Trash both write here.
+    var order: [String] { ((try? String(contentsOf: url.appending(path: "order"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+
+    /// "locked" folders are refused, like those macOS keeps to itself.
+    func yourCall(open: Set<String> = []) -> YourCall {
+        let url = url
+        return YourCall(home: home, isOpen: { id in open.contains(id) || FileManager.default.fileExists(atPath: url.appending(path: id).path) }) { item in
+            if item.path.contains("locked") { throw CocoaError(.fileWriteNoPermission) }
+            let there = url.appending(path: "bin/\(UUID())"), log = url.appending(path: "order")
+            try FileManager.default.moveItem(at: item, to: there)
+            try (((try? String(contentsOf: log, encoding: .utf8)) ?? "") + "trash \(item.lastPathComponent)\n").write(to: log, atomically: true, encoding: .utf8)
+            return there
+        }
+    }
+
+    func git(_ arguments: String..., in folder: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: try #require(Repos.git))
+        process.arguments = ["-C", "\(home)/\(folder)", "-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"] + arguments
+        process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+        try process.run(); process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "git \(arguments)")
+    }
+    /// A project with a working copy for each name.
+    func project(_ name: String, copies: [String]) throws {
+        try folder("dev/\(name)")
+        try Data("one\n".utf8).write(to: URL(fileURLWithPath: "\(home)/dev/\(name)/notes.txt"))
+        try git("init", "-q", "-b", "main", in: "dev/\(name)"); try git("add", ".", in: "dev/\(name)"); try git("commit", "-q", "-m", "Start", in: "dev/\(name)")
+        for copy in copies { try git("worktree", "add", "-q", "-b", copy, "\(home)/dev/\(name)/.claude/worktrees/\(copy)", in: "dev/\(name)") }
+    }
+    func change(_ path: String) throws { try Data("two\n".utf8).write(to: URL(fileURLWithPath: "\(home)/\(path)/notes.txt")) }
+
+    /// Finds `lines` when it scans. Cleaning deletes the only cache, then does `end`.
+    func mole(_ lines: String = "", end: String = "echo =====; echo 'Removed: 1.42GB'; echo =====") throws {
+        let cache = "/Users/me/Library/Caches/Google/Chrome/Default", log = url.appending(path: "operations.log").path
+        try """
+        #!/bin/bash
+        case "$1 $2" in
+        "history "*) echo '{"sessions":[],"logs":{"operations":"\(log)"}}';;
+        "purge --dry-run") echo "✓ [DRY RUN] \(home)/dev/notes/target, 2.1MB";;
+        "clean --dry-run") printf '=== Browsers ===\\n\(cache)  # 1.42GB\\n' > "\(list)"
+          echo "➤ Browsers"; echo "  ○ Chrome cache · 1.42GB dry"; echo "➤ Large files"; printf '%s\\n' "\(lines)"
+          echo =====; echo "Potential space: 1.42GB"; echo "Detailed file list: \(list)"; echo =====;;
+        "clean "*) echo mole >> "\(url.path)/order"
+          echo "[$(date '+%Y-%m-%d %H:%M:%S')] [clean run=t] REMOVED \(cache) (1.42GB)" > "\(log)"
+          echo "➤ Browsers"; echo "  ✓ Chrome cache · 1.42GB"; \(end);;
+        *) exit 9;;
+        esac
+        """.write(toFile: mo, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mo)
+    }
+    /// Scanned, on the Clean page.
+    @MainActor func model(_ lines: String, end: String? = nil) async throws -> Model {
+        if let end { try mole(lines, end: end) } else { try mole(lines) }
+        let model = Model(file: url.appending(path: "reports.json"), mole: mo, yourCall: yourCall())
+        model.go(.clean); model.preview(.clean)
+        try await wait { !model.isRunning }
+        return model
+    }
+}
+
+@MainActor private func wait(_ isDone: () -> Bool) async throws {
+    for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(20)) }
+    try #require(isDone(), "took more than 10 seconds")
+}
+private func steps(_ lines: String) -> [Run.Step] {
+    var run = Run(action: .clean, isPreview: true)
+    for line in ("➤ Large files\n" + lines).split(separator: "\n") { run.ingest(String(line)) }
+    return run.steps
+}
+private let docker = "Library/Containers/com.docker.docker/Data"
+
+// MARK: what may leave
+
+@Test(arguments: [
+    ("Docker data", docker), ("OrbStack data", "Library/Group Containers/HUAQ24HBR6.dev.orbstack/data"), ("Xcode archives", "Library/Developer/Xcode/Archives"),
+    ("Xcode builds", "Library/Developer/Xcode/DerivedData"), ("iPhone simulators", "Library/Developer/CoreSimulator/Devices"), ("iPhone backups", "Library/Application Support/MobileSync/Backup"),
+    ("LM Studio models", ".lmstudio/models"), ("pnpm packages", "Library/pnpm/store/v10"), ("pnpm packages", ".local/share/pnpm/store"), ("Build files", "dev/notes/target"),
+]) func eachThingLeavesFromItsOwnFolder(card: String, path: String) throws {
+    let desk = try Desk(), call = desk.yourCall(), there = try desk.folder(path), other = try desk.folder("Documents")
+    #expect(call.canGo(card, there))
+    #expect(!call.canGo("Mail", there) && !call.canGo("Codex runtimes", there) && !call.canGo("Something new", there), "a name we do not know")
+    #expect(!call.canGo(card, other) && !call.canGo(card, desk.home), "not where it should be")
+    #expect(!call.canGo(card, there + "/../" + URL(fileURLWithPath: there).lastPathComponent) && !call.canGo(card, there + "/"))
+}
+
+@Test func aFolderBehindALinkStays() throws {
+    let desk = try Desk(), call = desk.yourCall()
+    try desk.folder("Library/Containers/com.docker.docker"); let elsewhere = try desk.folder("Documents")
+    try FileManager.default.createSymbolicLink(atPath: "\(desk.home)/\(docker)", withDestinationPath: elsewhere)
+    #expect(!call.canGo("Docker data", "\(desk.home)/\(docker)"))
+    try desk.folder("real/target")
+    try FileManager.default.createSymbolicLink(atPath: "\(desk.home)/dev", withDestinationPath: "\(desk.home)/real")
+    #expect(!call.canGo("Build files", "\(desk.home)/dev/target") && call.canGo("Build files", "\(desk.home)/real/target"))
+}
+
+@Test func whatTheUserMayNotMoveStays() throws {
+    let desk = try Desk(), call = desk.yourCall(), there = try desk.folder(".lmstudio/models"), above = "\(desk.home)/.lmstudio"
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: above)
+    #expect(!call.canGo("LM Studio models", there))
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: above)
+    #expect(call.canGo("LM Studio models", there))
+    #expect(!call.canGo("Build files", try desk.folder("Library/Caches/thing")) && !call.canGo("macOS installer", "/Applications/Safari.app") && !call.canGo("macOS installer", "/Applications/Install macOS Tahoe.app"))
+}
+
+@Test func onlyKnownThingsGetACheckbox() async throws {
+    let desk = try Desk(), there = try desk.folder(docker), mail = try desk.folder("Library/Mail")
+    let rows = await desk.yourCall().cards(steps("  ⊙ Docker Desktop data · 8.61GB · \(there)\n  ⊙ Mail data · 2GB · \(mail)\n  ⊙ Something new · 1GB · \(there)\n"))
+    // Docker is running: Mole gives its own figures, and no folder.
+    #expect(await desk.yourCall().cards(steps("  ⊙ Docker storage · Images 3GB, 1GB reclaimable\n")).first?.canGo == false)
+    #expect(rows.filter(\.canGo).map(\.name) == ["Docker data"])
+    #expect(rows.first { $0.name == "Mail" }?.canGo == false && rows.first { $0.name == "Something new" }?.canGo == false)
+    #expect(rows.first { $0.name == "Mail" }?.files?.first?.parts == [mail], "still there to look at")
+}
+
+@Test func buildFilesComeFromMolesOwnList() async throws {
+    let desk = try Desk(), line = "  ⊙ Build artifacts · 2 dirs, 1.56GB · mo purge\n"
+    let web = try desk.folder("dev/web/node_modules"), notes = try desk.folder("dev/notes/target")
+    let rows = await desk.yourCall().cards(steps(line), purge: "○ DRY RUN MODE\n✓ [DRY RUN] \(web), 1.2GB\n✓ [DRY RUN] \(notes), 2.1MB\n✓ [DRY RUN] \(desk.home)/gone/target, 5GB\n")
+    #expect(rows.first?.files?.map(\.name) == ["web / node_modules", "notes / target"] && rows.first?.bytes == 1.2021e9)
+    #expect(rows.first?.picks.count == 2)
+    let none = await desk.yourCall().cards(steps(line), purge: "No items selected\n")
+    #expect(none.first?.canGo == false && none.first?.text == "Used in the last 7 days.")
+    let failed = await desk.yourCall().cards(steps(line))
+    #expect(failed.first?.canGo == false && failed.first?.text != "Used in the last 7 days.", "Mole did not answer")
+}
+
+@Test func eachWorkingCopyIsAFile() async throws {
+    let desk = try Desk()
+    try desk.project("web", copies: ["fix-login", "new-search"])
+    // The Codex app keeps them one level lower, under the name of the project.
+    try desk.git("worktree", "add", "-q", "-b", "codex", "\(desk.home)/.codex/worktrees/a1b2/web", in: "dev/web")
+    try desk.folder("dev/web/.claude/worktrees/not-a-copy")
+    let built = try desk.folder("dev/web/.claude/worktrees/fix-login/node_modules")
+    let lines = "  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n  ⊙ AI agent worktrees · 1GB · Codex · \(desk.home)/.codex/worktrees\n  ⊙ Build artifacts · 1 dirs, 1GB · mo purge\n"
+    let rows = await desk.yourCall().cards(steps(lines), purge: "✓ [DRY RUN] \(built), 1GB\n")
+    let row = try #require(rows.first { $0.name == YourCall.worktrees })
+    #expect(Set(row.files?.map(\.name) ?? []) == ["web / fix-login", "web / new-search", "web / a1b2"] && row.picks.count == 3)
+    #expect(rows.first { $0.name == YourCall.builds }?.canGo == false, "it leaves with its working copy")
+}
+
+// MARK: the question
+
+@Test func aWorkingCopySaysWhatWouldBeLost() async throws {
+    let desk = try Desk(), call = desk.yourCall()
+    try desk.project("web", copies: ["fix-login", "new-search"])
+    let row = try #require(await call.cards(steps("  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n")).first)
+    let login = Report.Pick(card: row.name, file: "web / fix-login"), search = Report.Pick(card: row.name, file: "web / new-search")
+    #expect(await call.question(row, [login]).text == "All its changes are committed.")
+    try desk.change("dev/web/.claude/worktrees/fix-login")
+    let one = await call.question(row, [login])
+    #expect(one.name == "web / fix-login" && one.text == "Some changes are not committed." && one.told == [login: [.changes]])
+    #expect(await call.question(row, [login, search]).text == "web / fix-login: Some changes are not committed.")
+    // Committed, but on no branch: Git forgets it once the copy is gone.
+    try desk.git("switch", "-q", "--detach", in: "dev/web/.claude/worktrees/new-search")
+    try desk.git("commit", "-q", "--allow-empty", "-m", "More", in: "dev/web/.claude/worktrees/new-search")
+    #expect(await call.question(row, [search]).text == "Some commits are on no branch.")
+}
+
+@MainActor @Test func tickingAsksFirst() async throws {
+    let desk = try Desk(), there = try desk.folder(docker), model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)")
+    let report = try #require(model.report), pick = Report.Pick(card: "Docker data", file: "Docker data"), cache = model.selection
+    #expect(!cache.contains(pick) && cache.count == 1, "never ticked on its own")
+    model.toggle([pick])
+    try await wait { model.question != nil }
+    #expect(!model.selection.contains(pick) && model.asking.isEmpty)
+    #expect(model.question?.name == "Docker data" && model.question?.text == "Images, containers and volumes. May hold your databases." && model.question?.bytes == 8.61e9)
+    model.include(try #require(model.question)); model.question = nil
+    #expect(model.selection == cache.union([pick]) && model.mood.detail == "1.42\u{00A0}GB to delete, 8.61\u{00A0}GB to the Trash.")
+    #expect(report.amount(of: model.selection) == "1.42GB" || report.amount(of: model.selection) == "1.42\u{00A0}GB", "the Trash is not counted as freed")
+    model.toggle([pick])
+    #expect(model.question == nil && model.selection == cache, "unticking asks nothing")
+    // Its app is open.
+    try Data().write(to: desk.url.appending(path: "com.docker.docker"))
+    model.toggle([pick])
+    try await wait { model.refusal != nil }
+    #expect(model.refusal == "Quit Docker first." && model.question == nil && model.selection == cache)
+}
+
+// MARK: the move
+
+private extension Desk {
+    @MainActor func include(_ model: Model, _ card: String) async throws {
+        let row = try #require(model.report?.block(.yours)?.rows.first { $0.name == card })
+        model.toggle(row.picks)
+        try await wait { model.question != nil }
+        model.include(model.question!); model.question = nil
+    }
+}
+
+@MainActor @Test func moleGoesFirst() async throws {
+    let desk = try Desk(), there = try desk.folder(docker); try desk.folder("dev/notes/target")
+    let model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)\n  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge\n  ⊙ Codex runtimes · 1GB · ~/.cache/codex-runtimes")
+    #expect(model.report?.block(.yours)?.rows.filter(\.canGo).map(\.name) == ["Docker data", "Build files"])
+    try await desk.include(model, "Docker data"); model.apply()
+    try await wait { !model.isRunning }
+    let r = try #require(model.report)
+    #expect(desk.order == ["mole", "trash Data"] && !desk.exists(docker) && desk.exists("dev/notes/target"))
+    #expect(r.blocks.map(\.kind) == [.removed, .binned, .kept] && r.block(.binned)?.rows.map(\.name) == ["Docker data"])
+    #expect(Set(r.block(.kept)?.rows.map(\.name) ?? []) == ["Build files", "Codex runtimes"])
+    #expect(model.mood.title == "1.42GB freed." || model.mood.title == "1.42\u{00A0}GB freed.")
+    #expect(model.mood.detail == "8.61\u{00A0}GB more once you empty the Trash.")
+}
+
+@MainActor @Test func theTrashAloneNeedsNoMole() async throws {
+    let desk = try Desk(); try desk.folder("dev/notes/target")
+    let model = try await desk.model("  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge")
+    try await desk.include(model, "Build files")
+    model.selection = model.selection.filter { $0.card == "Build files" }
+    #expect(model.mood.detail == "2.1\u{00A0}MB to the Trash.")
+    model.apply()
+    try await wait { !model.isRunning }
+    let r = try #require(model.report)
+    #expect(desk.order == ["trash target"] && r.isWithoutMole && r.blocks.map(\.kind) == [.binned, .kept] && r.total == nil)
+    #expect(model.mood.title == "2.1\u{00A0}MB in the Trash." && model.mood.detail == "Empty it to free that space.")
+    #expect(model.sessions.count == 1 && model.report(for: model.sessions[0])?.id == r.id, "in the history, though Mole knows nothing of it")
+}
+
+@MainActor @Test func aRefusalStaysWholeAndTheOthersGo() async throws {
+    let desk = try Desk(); try desk.folder("dev/notes/target"); let locked = try desk.folder("dev/locked/node_modules")
+    try desk.mole(); let call = desk.yourCall()
+    let rows = await call.cards(steps("  ⊙ Build artifacts · 2 dirs, 1GB · mo purge\n"), purge: "✓ [DRY RUN] \(locked), 1GB\n✓ [DRY RUN] \(desk.home)/dev/notes/target, 2.1MB\n")
+    let (moved, refused) = await call.move(rows, told: [:])
+    #expect(moved.first?.files?.map(\.name) == ["notes / target"] && refused.first?.files?.map(\.name) == ["locked / node_modules"])
+    #expect(refused.first?.text == CocoaError(.fileWriteNoPermission).localizedDescription && desk.exists("dev/locked/node_modules") && !desk.exists("dev/notes/target"))
+}
+
+@Test func everythingIsLookedAtAgainBeforeItMoves() async throws {
+    let desk = try Desk(), there = try desk.folder(docker)
+    try desk.project("web", copies: ["fix-login"])
+    let call = desk.yourCall(), row = try #require(await call.cards(steps("  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n")).first)
+    let told = await call.question(row, row.picks).told
+    // An agent is still at work in it.
+    try desk.change("dev/web/.claude/worktrees/fix-login")
+    #expect(await call.move([row], told: told).refused.first?.text == "It changed since you checked it. Scan again.")
+    #expect(await call.move([row], told: [:]).moved.isEmpty, "never without the question")
+    let docker = await call.cards(steps("  ⊙ Docker Desktop data · 8.61GB · \(there)\n"))
+    #expect(await desk.yourCall(open: ["com.docker.docker"]).move(docker, told: [:]).refused.first?.text == "Docker is open. Quit it, then scan again.")
+    try FileManager.default.removeItem(atPath: there)
+    #expect(await call.move(docker, told: [:]).refused.first?.text == "It’s no longer there.")
+    #expect(desk.order.isEmpty && desk.exists("dev/web/.claude/worktrees/fix-login"))
+}
+
+@MainActor @Test(arguments: [("sleep 30", true), ("exit 1", false), ("trap '' TERM; sleep 0.5; echo =====; echo 'Removed: 1.42GB'; echo =====", true)]) func nothingGoesToTheTrashWhenMoleStops(end: String, isStopped: Bool) async throws {
+    let desk = try Desk(), there = try desk.folder(docker)
+    let model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)", end: end)
+    try await desk.include(model, "Docker data"); model.apply()
+    if isStopped { try await wait { model.run?.steps.isEmpty == false }; model.cancel() }
+    try await wait { !model.isRunning }
+    let r = try #require(model.report)
+    #expect(desk.order == ["mole"] && desk.exists(docker) && r.stop != nil)
+    #expect(r.block(.undone)?.rows.map(\.name) == ["Docker data"] && r.block(.binned) == nil && r.block(.removed) != nil)
+}

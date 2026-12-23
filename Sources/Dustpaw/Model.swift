@@ -116,16 +116,28 @@ final class Model {
     private let defaults: UserDefaults
     private let sensors: @Sendable (Set<WidgetKind>) -> Sensors.Reading
     private let mole: String?
+    private let yourCall: YourCall
+    /// Asked before something of the user's own is ticked, or why it cannot be.
+    var question: YourCall.Question?
+    var refusal: String?
+    /// What the user was told, for each thing ticked.
+    private var told: [Report.Pick: [Repos.Risk]] = [:]
+    /// Clicked, and the question is on its way. One at a time.
+    private(set) var asking: [Report.Pick] = []
+    private var isAsking = false
+    /// Mole is done, the Trash is next: too late to stop.
+    private(set) var isMoving = false
     private var stream: Task<Void, Never>?
     private var work: Task<Void, Never>?
 
     var hasMole: Bool { mole != nil }
     var isRunning: Bool { run != nil && failure == nil }
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
+    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, yourCall: YourCall = YourCall(), sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
         self.file = file
         self.defaults = defaults
         self.mole = mole
+        self.yourCall = yourCall
         self.sensors = sensors
         ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
@@ -286,7 +298,7 @@ final class Model {
     func finish(_ report: Report) -> Action? {
         reports = (reports + [report]).suffix(20)
         save()
-        if report.action == .clean, report.isPreview { selection = Self.safest(report) }
+        if report.action == .clean, report.isPreview { selection = Self.safest(report); told = [:]; question = nil }
         if reopened?.action == report.action { reopened = nil }
         run = nil
         isStopping = false
@@ -305,9 +317,38 @@ final class Model {
     /// Only reachable once that preview is on screen and the user confirmed.
     func apply() {
         guard let report, report.id == pending(report.action)?.id else { return }
-        guard !report.isPickable || !selection.isEmpty else { return }
+        guard report.action == .optimize || report.deletes(selection) || !report.binned(selection).isEmpty else { return }
         applied = report.id
         launch(Run(action: report.action, isPreview: false, expectedSections: report.sections), from: report)
+    }
+
+    /// What is the user's own comes with a question first. Unticking never does.
+    func tick(_ pick: Report.Pick, _ isOn: Bool) {
+        guard isOn else { selection.remove(pick); return }
+        guard !selection.contains(pick) else { return }
+        guard report?.block(.yours)?.rows.contains(where: { $0.canGo && $0.picks.contains(pick) }) == true else { selection.insert(pick); return }
+        guard !isAsking else { return }
+        asking.append(pick)
+        // One question for all the files of a card.
+        if asking.count == 1 { Task { await ask() } }
+    }
+    /// Everything, unless everything is ticked already.
+    func toggle(_ picks: [Report.Pick]) {
+        let isOn = !selection.isSuperset(of: picks)
+        for pick in picks { tick(pick, isOn) }
+    }
+    private func ask() async {
+        let picks = asking
+        isAsking = true
+        defer { isAsking = false; asking = [] }
+        guard let report, let row = report.block(.yours)?.rows.first(where: { $0.name == picks[0].card }) else { return }
+        if let app = yourCall.openApp(row.name) { refusal = "Quit \(app) first."; return }
+        let question = await yourCall.question(row, picks)
+        if self.report?.id == report.id { self.question = question }
+    }
+    func include(_ question: YourCall.Question) {
+        selection.formUnion(question.files.map { Report.Pick(card: question.card, file: $0.name) })
+        told.merge(question.told) { $1 }
     }
 
     func cancel() {
@@ -319,6 +360,12 @@ final class Model {
         run = nil
         failure = nil
         Task { await loadHistory() }
+    }
+
+    /// Mole's own, and what went to the Trash without it.
+    var sessions: [History.Session] {
+        let own = reports.filter(\.isWithoutMole).map { History.Session(command: "clean", runId: $0.id.uuidString, endedAt: Mole.dates.string(from: $0.date), items: nil, size: nil) }
+        return own.isEmpty ? history : (history + own).sorted { ($0.ended ?? $0.started ?? .distantPast) > ($1.ended ?? $1.started ?? .distantPast) }
     }
 
     func report(for session: History.Session) -> Report? {
@@ -346,6 +393,15 @@ final class Model {
         news.removeAll { $0.action == new.action }
         let kept = preview?.kept(without: selection) ?? []
         let promised = preview?.listPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { preview!.promised(selection, list: $0) } ?? []
+        let bin = preview?.binned(selection) ?? []
+        // Only the user's own things: Mole has nothing to do.
+        if let preview, preview.action == .clean, !preview.deletes(selection) {
+            work = Task {
+                let (moved, refused) = await move(bin)
+                finish(Report(new, kept: kept, planned: preview, binned: moved, refused: refused))
+            }
+            return
+        }
         let (gone, exit) = AsyncStream<Void>.makeStream()
         work = Task {
             var stop: String?, hasStarted = false
@@ -365,15 +421,18 @@ final class Model {
                 // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
                 guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
                 let path = done.action == .clean ? done.listPath : nil
+                // Mole says there are old build folders, but only this lists them. A dry run: nothing is deleted.
+                let purge = done.steps.contains { $0.status == .review && $0.name == "Build artifacts" } ? try? await Mole.output(["purge", "--dry-run"], executable: mole) : nil
+                let yours = await yourCall.cards(done.steps, purge: purge ?? "")
                 await loadHistory()
                 if Task.isCancelled { return }
-                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [])) { launch(scan(next)) }
+                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours)) { launch(scan(next)) }
             } else if hasStarted {
                 let isStopped = Task.isCancelled
                 // On its own: this task may be cancelled, and what was deleted must be told all the same.
                 Task {
                     for await _ in gone {}
-                    await close(promised, kept, planned: preview, stop: run?.isComplete == true ? nil : isStopped ? "" : stop ?? "Mole stopped before the end.")
+                    await close(promised, kept, bin, planned: preview, stop: run?.isComplete == true ? nil : isStopped ? "" : stop ?? "Mole stopped before the end.")
                 }
             } else if Task.isCancelled {
                 // Stopped before Mole started: the report can still be used.
@@ -383,13 +442,23 @@ final class Model {
     }
 
     /// The report of a real run, from what Mole wrote in its log.
-    private func close(_ promised: [Item], _ kept: [Report.Row], planned: Report?, stop: String?) async {
+    private func close(_ promised: [Item], _ kept: [Report.Row], _ bin: [Report.Row], planned: Report?, stop: String?) async {
         let path = await loadHistory()?.logs?.operations
         guard let done = run else { return }
+        // Stopped while Mole was finishing: the Trash part is still off.
+        let stop = stop ?? (isStopping && !bin.isEmpty ? "" : nil)
         let log = done.action == .clean ? path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? "" : ""
         let left = Item.left(log, since: done.started, of: promised), failed = Set(left.flatMap { Item.above($0.item.path) })
         let undone = stop == nil ? [] : Item.undone(log, since: done.started, of: promised).filter { !failed.contains($0.path) }
-        finish(Report(done, items: Item.removed(log, since: done.started, of: promised), left: left, undone: undone, kept: kept, planned: planned, stop: stop))
+        // After Mole, which may have emptied the Trash. And only if it went to the end.
+        let (moved, refused) = stop == nil ? await move(bin) : ([], bin)
+        finish(Report(done, items: Item.removed(log, since: done.started, of: promised), left: left, undone: undone, kept: kept, planned: planned, stop: stop, binned: moved, refused: refused))
+    }
+
+    private func move(_ bin: [Report.Row]) async -> (moved: [Report.Row], refused: [Report.Row]) {
+        isMoving = !bin.isEmpty
+        defer { isMoving = false }
+        return await yourCall.move(bin, told: told)
     }
 
     private func save() {
@@ -412,7 +481,7 @@ final class Model {
             case (.clean, false): "Cleaning up."
             case (.optimize, false): "Tuning things up."
             }
-            return Mood(level: .busy, act: .busy, title: title, detail: !run.isPreview ? "Keep Dustpaw open until it’s done." : run.action == .clean ? "This takes 1 to 4 minutes." : "")
+            return Mood(level: .busy, act: .busy, title: title, detail: isMoving ? "Moving the last files to the Trash." : !run.isPreview ? "Keep Dustpaw open until it’s done." : run.action == .clean ? "This takes 1 to 4 minutes." : "")
         }
         if page == .overview, let announcement { return announcement }
         if let action = page.action {
@@ -456,9 +525,14 @@ final class Model {
         }
         switch (report.action, report.isPreview) {
         case (.clean, true):
-            guard let total = report.total else { return Mood(level: .good, act: .clean, title: "All clean.", detail: "There’s nothing to delete.") }
+            let bin = report.binned(selection).reduce(0) { $0 + $1.bytes }
+            guard let total = report.total else {
+                if isPending { return Mood(level: .good, act: .clean, title: "No cache to delete.", detail: bin > 0 ? "\(bytes(bin)) to the Trash." : "The rest is your call.") }
+                return Mood(level: .good, act: .clean, title: "All clean.", detail: "There’s nothing to delete.")
+            }
             guard isPending else { return Mood(level: .asleep, act: .clean, title: "\(total) to free up.", detail: "\(old) Scan again to clean.") }
             let effect = report.block(.notice)?.bytes ?? 0
+            if bin > 0 { return Mood(level: .busy, act: .asking, title: "\(total) to free up.", detail: "\(report.deletes(selection) ? "\(report.amount(of: selection)) to delete, " : "")\(bytes(bin)) to the Trash.") }
             return Mood(level: .busy, act: .asking, title: "\(total) to free up.",
                         detail: effect < 1e6 ? "All of it is safe to delete." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe to delete, \(bytes(effect)) with a side effect.")
         case (.optimize, true):
@@ -466,9 +540,13 @@ final class Model {
             let title = report.count == 1 ? "1 thing to improve." : "\(report.count) things to improve."
             return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "")
                 : Mood(level: .asleep, act: .clean, title: title, detail: "\(old) Check again to apply them.")
-        case (.clean, false) where report.block(.left) != nil:
-            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? "Not everything was deleted.", detail: isNew ? "See why below." : old)
+        case (.clean, false) where report.block(.left) != nil || report.block(.undone) != nil:
+            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? (report.block(.binned) == nil ? "Nothing was moved." : "Not everything was moved."), detail: isNew ? "See why below." : old)
         case (.clean, false):
+            if let bin = report.block(.binned)?.bytes {
+                return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "\(bytes(bin)) in the Trash.",
+                            detail: !isNew ? old : report.total == nil ? "Empty it to free that space." : "\(bytes(bin)) more once you empty the Trash.")
+            }
             let free = snapshot?.disk.map { "You now have \(bytes($0.total - $0.used)) free." } ?? ""
             return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? free : old)
         case (.optimize, false):

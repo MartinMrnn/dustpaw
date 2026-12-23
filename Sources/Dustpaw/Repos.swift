@@ -21,7 +21,7 @@ struct Repos: Sendable {
     enum Pending: Equatable { case unknown, known(changes: Int, toPush: Int?) }
 
     /// What would be lost with a repo.
-    enum Risk: Equatable { case unknown, changes, commits, copies([String]) }
+    enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]) }
 
     var home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -72,6 +72,10 @@ struct Repos: Sendable {
         if repo.original == nil {
             guard let count = await git(["rev-list", "--count", "--all", "--not", "--remotes"], in: repo.folder)?.first else { return [.unknown] }
             if count != "0" { risks.append(.commits) }
+        } else {
+            // Except those made without a branch: Git forgets them some time after the copy is gone.
+            guard let count = await git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--tags"], in: repo.folder)?.first else { return [.unknown] }
+            if count != "0" { risks.append(.loose) }
         }
         let copies = copies(of: repo.folder)
         return copies.isEmpty ? risks : risks + [.copies(copies)]
@@ -133,7 +137,7 @@ struct Repos: Sendable {
     }
 
     /// In a second working copy, .git is a file: "gitdir: /…/shop-app/.git/worktrees/fix-login".
-    private func original(of folder: URL) -> String? {
+    func original(of folder: URL) -> String? {
         guard let link = try? String(contentsOf: folder.appending(path: ".git"), encoding: .utf8), let end = link.range(of: "/.git/worktrees/") else { return nil }
         return link[..<end.lowerBound].split(separator: "/").last.map(String.init)
     }

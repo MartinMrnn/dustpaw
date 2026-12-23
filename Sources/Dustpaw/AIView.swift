@@ -156,6 +156,7 @@ extension Repos.Risk {
         case .unknown: "Dustpaw can’t tell whether everything is committed and pushed."
         case .changes: "Some changes are not committed."
         case .commits: "Some commits are not pushed."
+        case .loose: "Some commits are on no branch."
         case .copies(let names): names.count == 1 ? "Its other working copy, \(names[0]), stops working without it." : "Its \(names.count) other working copies stop working without it."
         }
     }

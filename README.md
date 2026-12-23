@@ -29,7 +29,7 @@ A scan changes nothing. It ends with a report sorted by risk, in plain words:
 
 - **Safe to delete**: caches and logs your Mac rebuilds on its own.
 - **Has a side effect**: fine to delete, but you should know what happens next.
-- **Your call**: things only you can judge, like Docker data. These are never deleted.
+- **Your call**: things only you can judge, like Docker data or the working copies of an AI agent. They never go on their own, and only to the Trash.
 
 Each card says what it holds and fills up with its weight. Open one to see its files.
 
@@ -37,11 +37,11 @@ Each card says what it holds and fills up with its weight. Open one to see its f
 
 ### Cleans only what you check
 
-Only “Safe to delete” is checked at first. Pick a whole card, or single files inside it. You confirm, it cleans, and it shows what was really removed and what was kept. If something could not be deleted, or if you stop halfway, it says so.
+Only “Safe to delete” is checked at first. Pick a whole card, or single files inside it. Before you include something from “Your call”, Dustpaw tells you what you would lose. You confirm, it cleans, and it shows what was really removed, what is in the Trash and what was kept. If something could not be deleted, or if you stop halfway, it says so.
 
 ![An open card: one browser cache is left out](docs/pick.png)
 
-![After a cleanup: what was cleaned and what was kept](docs/cleaned.png)
+![After a cleanup: what was cleaned, what is in the Trash and what was kept](docs/cleaned.png)
 
 ### Tunes macOS
 
@@ -92,7 +92,7 @@ Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Ma
 
 ## How it stays safe
 
-- **Nothing is cleaned without a report on screen and your confirmation.** A cleanup is permanent: files do not go through the Trash.
+- **Nothing is cleaned without a report on screen and your confirmation.** Caches are deleted for good. What is “Your call” goes to the Trash.
 - **No admin password.** Tasks that need one are skipped.
 - **Unknown places are never called safe.**
 - **A report can be used once, within an hour.** After that, you scan again.
@@ -100,7 +100,7 @@ Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Ma
 - **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
 - **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
 
-Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Like any cleaner, use it at your own risk and keep a backup.
+Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash. Like any cleaner, use it at your own risk and keep a backup.
 
 ## How it works
 
@@ -150,6 +150,13 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Cursor and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
+
+From “Your call” in Clean, after Mole is done:
+
+- The data of Docker and OrbStack, Xcode archives and builds, iPhone simulators and backups, LM Studio models, pnpm packages, macOS installers, the working copies of AI agents, and the build files `mo purge` would offer: projects left alone for 7 days.
+- Only from the folder each of them is known to use, never through a link. Anything else Mole reports has no checkbox.
+- Dustpaw looks again just before the move: the app must be closed, and a working copy must not hold anything new. If Mole stops before the end, nothing moves.
+- The space is free once you empty the Trash. See `YourCall.swift`.
 
 </details>
 

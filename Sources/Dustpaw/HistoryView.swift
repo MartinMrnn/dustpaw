@@ -7,11 +7,11 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("History").font(.system(size: 22, weight: .semibold)).padding(.horizontal, 24).accessibilityAddTraits(.isHeader)
-            Text(model.history.isEmpty ? "No scans yet" : "Your past scans and cleanups")
+            Text(model.sessions.isEmpty ? "No scans yet" : "Your past scans and cleanups")
                 .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 14)
             ScrollView {
                 // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
-                LazyVStack(spacing: 2) { ForEach(model.history.prefix(50)) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
+                LazyVStack(spacing: 2) { ForEach(model.sessions.prefix(50)) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
             }
         }
         .padding(.top, 24)
@@ -26,14 +26,14 @@ private struct HistoryRow: View {
     @Environment(Model.self) private var model
     @State private var isHovered = false
 
-    private var isPartial: Bool { report?.block(.left) != nil }
+    private var isPartial: Bool { report?.block(.left) != nil || report?.block(.undone) != nil }
     /// Stopped by the user, or by itself: never shown as done.
     private var isCut: Bool { !session.isPreview && (session.ended == nil || report?.stop != nil) }
     private var isGood: Bool { !isPartial && !isCut }
     private var title: String {
         switch (session.action, session.isPreview) {
         case (.clean, true): "Caches scanned"
-        case (.clean, false): isCut ? "Cleaning stopped" : isPartial ? "Partly cleaned" : "Caches cleaned"
+        case (.clean, false): report?.isWithoutMole == true ? "Moved to the Trash" : isCut ? "Cleaning stopped" : isPartial ? "Partly cleaned" : "Caches cleaned"
         case (_, true): "System checked"
         case (_, false): isCut ? "Tuning stopped" : "System tuned"
         }
@@ -44,6 +44,7 @@ private struct HistoryRow: View {
             guard let report else { return "" }
             return session.action == .clean ? bytes(report.block(.removed)?.bytes ?? 0) : fixes(report.block(.improved)?.rows.count ?? 0)
         }
+        if let report, report.isWithoutMole { return bytes(report.block(.binned)?.bytes ?? 0) }
         if session.action == .clean { return session.size.flatMap(Run.size) ?? "" }
         return session.items.map(fixes) ?? ""
     }

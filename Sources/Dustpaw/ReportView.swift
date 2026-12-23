@@ -5,6 +5,7 @@ struct ReportView: View {
     let report: Report
     /// Still the one to decide on: Mole's list on disk matches it.
     let isPending: Bool
+    @Environment(Model.self) private var model
 
     var body: some View {
         // Made to fit: the cards get lower, then lose their sentence. Scrolling is only for a list longer than any seen so far.
@@ -17,18 +18,21 @@ struct ReportView: View {
             ScrollView { content(112) }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .sheet(item: Binding { model.question } set: { model.question = $0 }) { AskView(question: $0) }
+        .alert(model.refusal ?? "", isPresented: Binding { model.refusal != nil } set: { if !$0 { model.refusal = nil } }) {}
     }
 
     private func content(_ height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: height < 130 ? 10 : 16) {
             ForEach(report.blocks, id: \.kind) { block in
-                let canPick = isPending && report.isPickable && block.kind.goes
+                // No checkbox for all of "Your call": each one is its own question.
+                let canPick = isPending && report.isPickable && block.kind.goes, isAsked = isPending && block.kind == .yours && block.rows.contains(where: \.canGo)
                 VStack(alignment: .leading, spacing: 8) {
-                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : block.kind.title, canPick: canPick)
+                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
                     if block.kind == .fine {
                         grid(block.rows, spacing: 6) { Chip(name: $0.name) }
                     } else {
-                        grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: canPick) }
+                        grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: isPending && report.canPick($0, block.kind)) }
                     }
                 }
             }
@@ -49,7 +53,7 @@ struct ReportView: View {
 
     private func height(of kind: Report.Kind, _ height: CGFloat) -> CGFloat {
         // What went wrong always says why.
-        if kind == .left || kind == .failed { return max(height, 112) }
+        if kind == .left || kind == .failed || (kind == .undone && report.stop == nil) { return max(height, 112) }
         return report.action == .optimize ? min(height, 126) : height
     }
 
@@ -76,6 +80,7 @@ extension Report.Kind {
         case .left: "Not fully cleaned"
         case .undone: "Not deleted"
         case .removed: "Cleaned"
+        case .binned: "In the Trash"
         case .kept: "Kept"
         case .improvement: "Can be improved"
         case .improved: "Improved"
@@ -92,6 +97,7 @@ extension Report.Kind {
         case .improvement: (.sparklesSolid, Theme.accent)
         case .yours: (.handSolid, Theme.secondary)
         case .kept: (.lockSolid, Theme.secondary)
+        case .binned: (.trash, Theme.secondary)
         case .failed: (.circleXSolid, Mood.Level.critical.fill)
         case .aside, .undone: (.circleMinusSolid, Theme.neutral)
         }
@@ -101,6 +107,7 @@ extension Report.Kind {
 private struct BlockTitle: View {
     let block: Report.Block
     let title: String
+    let note: String
     let canPick: Bool
 
     var body: some View {
@@ -108,6 +115,7 @@ private struct BlockTitle: View {
             if canPick { PickBox(picks: block.rows.flatMap(\.picks), label: "\(title), \(bytes(block.bytes))") }
             IconView(block.kind.mark.icon).foregroundStyle(block.kind.mark.color)
             Text(title).font(Theme.title).accessibilityAddTraits(.isHeader)
+            if !note.isEmpty { Text(note).font(Theme.caption).foregroundStyle(Theme.secondary) }
             Spacer()
             if block.bytes > 0 { Text(bytes(block.bytes)).font(Theme.title).monospacedDigit() }
         }

@@ -61,19 +61,20 @@ struct CardView: View {
 
     /// Before: what changes once it is gone. After: what it was.
     private var detail: String {
-        if [.removed, .undone, .kept].contains(kind), let files = row.files, !files.isEmpty { return files.count == 1 && files[0].name == row.name ? "" : files.map(\.name).joined(separator: ", ") }
+        // A refusal says why, and what Dustpaw never moves still says what to do.
+        if kind == .removed || [.binned, .undone, .kept].contains(kind) && row.text.isEmpty, let files = row.files, !files.isEmpty { return files.count == 1 && files[0].name == row.name ? "" : files.map(\.name).joined(separator: ", ") }
         return row.text.isEmpty ? row.contents : row.text
     }
     private var place: URL? {
-        guard kind == .yours, let path = row.files?.first?.parts.first, FileManager.default.fileExists(atPath: path) else { return nil }
+        guard kind == .yours || kind == .kept, let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(fileURLWithPath: path)
     }
 }
 
 extension Report.Kind {
     /// Blue goes or is gone, grey stays on the disk.
-    var goes: Bool { [.removed, .safe, .notice].contains(self) }
-    var isWeighed: Bool { [.safe, .notice, .removed, .undone, .kept, .yours].contains(self) }
+    var goes: Bool { [.removed, .binned, .safe, .notice].contains(self) }
+    var isWeighed: Bool { [.safe, .notice, .removed, .binned, .undone, .kept, .yours].contains(self) }
 }
 
 extension Report {
@@ -83,8 +84,6 @@ extension Report {
 
 extension Model {
     func weight(of row: Report.Row) -> Double { (row.files ?? []).reduce(0) { selection.contains(.init(card: row.name, file: $1.name)) ? $0 + $1.bytes : $0 } }
-    /// Everything, unless everything is ticked already.
-    func toggle(_ picks: [Report.Pick]) { if selection.isSuperset(of: picks) { selection.subtract(picks) } else { selection.formUnion(picks) } }
 }
 
 private extension View {
@@ -104,8 +103,13 @@ struct PickBox: View {
     let label: String
     @Environment(Model.self) private var model
     var body: some View {
-        Toggle(sources: picks.map { pick in Binding { model.selection.contains(pick) } set: { if $0 { model.selection.insert(pick) } else { model.selection.remove(pick) } } }, isOn: \.self) { Text(label) }
-            .toggleStyle(.checkbox).labelsHidden().tint(Theme.accent)
+        if picks.contains(where: model.asking.contains) {
+            // Git can take a second to say what would be lost.
+            ProgressView().controlSize(.mini).frame(width: 14, height: 14).accessibilityLabel("Checking \(label)")
+        } else {
+            Toggle(sources: picks.map { pick in Binding { model.selection.contains(pick) } set: { model.tick(pick, $0) } }, isOn: \.self) { Text(label) }
+                .toggleStyle(.checkbox).labelsHidden().tint(Theme.accent)
+        }
     }
 }
 
@@ -308,7 +312,7 @@ struct OpenCard: View {
             .frame(height: 17).padding(.top, 7)
             if !row.text.isEmpty { Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(height: textHeight, alignment: .topLeading).padding(.top, 2) }
             ScrollView {
-                VStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, canPick: canPick, share: $0.bytes / max(files[0].bytes, 1)) } }
+                VStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, canPick: canPick && row.picks.contains(.init(card: row.name, file: $0.name)), share: $0.bytes / max(files[0].bytes, 1)) } }
             }
             .scrollBounceBehavior(.basedOnSize)
             .opacity(isOpen ? 1 : 0)
