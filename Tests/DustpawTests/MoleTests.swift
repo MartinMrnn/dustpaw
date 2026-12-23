@@ -427,6 +427,17 @@ private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appen
     let file = reportsFile(), model = Model(file: file)
     defer { try? FileManager.default.removeItem(at: file) }
     model.next = .optimize
-    #expect(model.finish(cleanScan("3.56GB")) == .optimize && model.next == nil)
-    #expect(model.finish(systemCheck(2)) == nil)
+    #expect(model.finish(cleanScan("3.56GB")) == .optimize && model.next == nil && model.checked == [.clean])
+    #expect(model.finish(systemCheck(2)) == nil && model.checked == [.clean, .optimize])
+    model.cancel()
+    #expect(model.checked.isEmpty)
+}
+
+@Test func theRingFillsWithTheSections() {
+    var run = Run(action: .optimize, isPreview: true, expectedSections: 4)
+    #expect(run.part == 0)
+    run.ingest("➤ One"); #expect(run.part == 0.125)
+    // More sections than last time: full, never over.
+    for title in ["Two", "Three", "Four", "Five", "Six"] { run.ingest("➤ \(title)") }
+    #expect(run.part < 1 && run.part > 0.9)
 }

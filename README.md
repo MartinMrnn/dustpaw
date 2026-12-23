@@ -21,7 +21,7 @@ The age of your Mac, its disk, battery, memory, temperature and processor, live,
 
 ### Checks everything in one click
 
-**Run a checkup** scans your caches, then your system, and the cat tells you what it found. Nothing changes until you decide.
+**Run a full checkup** goes through Clean, then Optimize: your caches first, your system next. In the menu, a small ring next to each one fills as it goes, then turns into a check. The cat tells you what it found. Nothing changes until you decide.
 
 A scan takes 1 to 4 minutes. What it finds turns around the cat, and the ring fills as Mole goes from one part of your Mac to the next.
 

@@ -103,7 +103,7 @@ struct BrowseView<Details: View>: View {
     var body: some View {
         let shown = listing.shown(search: search, filter: filter, flaggedOnly: showsFlagged, by: column, ascending: isAscending)
         let selected = shown.first { $0.id == selection } ?? shown.first
-        HStack(alignment: .top, spacing: 20) {
+        HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(listing.title).font(.system(size: 22, weight: .semibold)).padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
                 Text(listing.summary).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.top, 2)
@@ -123,7 +123,7 @@ struct BrowseView<Details: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if !isEmpty, let selected {
-                ScrollView {
+                SideScroll {
                     VStack(alignment: .leading, spacing: 14) {
                         if let app = selected.app { AppIcon(path: app, size: 52) }
                         Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
@@ -171,7 +171,7 @@ struct BrowseView<Details: View>: View {
 
     private var tools: some View {
         // Tight on purpose: five filters fit on one line in the smallest window.
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
             HStack(spacing: 6) {
                 IconView(.search).foregroundStyle(Theme.secondary)
                 TextField("Search", text: $search).textFieldStyle(.plain).font(Theme.body).focused($isTyping)
@@ -188,7 +188,7 @@ struct BrowseView<Details: View>: View {
     }
     private func pill(_ title: String, value: String?) -> some View {
         Button { filter = value; flaggedOnly = false } label: {
-            Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 8).frame(height: 28)
+            Text(title).font(.system(size: 12, weight: .medium)).fixedSize().padding(.horizontal, 7).frame(height: 28)
                 .foregroundStyle(filter == value && !showsFlagged ? Mood.Level.busy.ink : Theme.secondary)
                 .background(filter == value && !showsFlagged ? Theme.selection : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
         }
@@ -219,7 +219,7 @@ struct BrowseView<Details: View>: View {
 
     private func list(_ shown: [Entry], selected: Entry?) -> some View {
         ScrollViewReader { reader in
-            ScrollView {
+            SideScroll {
                 LazyVStack(spacing: 2) {
                     ForEach(shown) { entry in
                         EntryRow(entry: entry, value: listing.value, isSelected: entry.id == selected?.id, isOutlined: usesKeys && isListFocused) { selection = entry.id; isListFocused = true; usesKeys = false } remove: { remove(entry) }
@@ -235,6 +235,17 @@ struct BrowseView<Details: View>: View {
                 usesKeys = true
                 reader.scrollTo(next.id)
             }
+        }
+    }
+}
+
+/// The scroll bar stays in the margin on the right, away from what can be clicked. The content keeps its width even when macOS always shows the bar.
+private struct SideScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView { content.frame(width: geo.size.width).frame(maxWidth: .infinity, alignment: .leading) }
+                .padding(.trailing, -20)
         }
     }
 }
@@ -278,7 +289,7 @@ private struct EntryRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).focusable(false)
-        .overlay(alignment: .trailing) { if isHovered, entry.canLeave { TrashIcon(action: leave).padding(.trailing, 8) } }
+        .overlay(alignment: .trailing) { if isHovered, entry.canLeave { TrashIcon(action: leave).padding(.trailing, 12) } }
         .onHover { isHovered = $0 }
         .contextMenu { if entry.canLeave { Button("Move to Trash", action: leave) } }
         .accessibilityElement(children: .ignore)
