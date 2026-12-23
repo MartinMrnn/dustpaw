@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 · 2026-12-23 · see what goes, and choose it
+
+- **Clean and Optimize have a new look**: what Dustpaw finds is on cards, with icons and the logos of your apps, instead of long lists. Each thing is called what it is: a cache, logs, a list (#28)
+- **The cat works in front of you**: during a scan, what Mole finds turns around it, and the ring fills as Mole goes from one part of your Mac to the next. During a cleanup, it eats a file once that file is really deleted. If something stops or fails, it does not celebrate. With **Reduce motion**, nothing flies and nothing is missing (#32)
+- **Choose file by file**: open a card to see its files, each with a checkbox. The confirmation lists everything that goes. A cleanup that stops halfway ends with what was cleaned and what was not. Your past reports still open, but going back to an older version may lose them (#30)
+- **“Your call” can go too**: tick Docker data, the working copies of an AI agent or build files, and Dustpaw first tells you what you would lose. They go to the Trash, and are not counted as freed until you empty it (#31)
+- **Move a line to the Trash from Files and AI**: the icon on the line, the red button in the details, or ⌘⌫. **Undo** stays for 10 seconds. The last copy of a duplicate always stays. Checkup now comes first in the sidebar (#27)
+
 ## 1.4.2 · 2026-12-23 · widgets where you want them
 
 - **Free placement**: a widget stays where you drop it, even under an empty place. Only the ones under it step aside, and taking one out moves nothing else. If you arranged your Overview, it opens as you left it. The library is now sorted by category, Performance, Storage, Connections and This Mac, and scrolls when it is long (#24)
