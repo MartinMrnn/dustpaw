@@ -63,36 +63,90 @@ private let list = """
 @Test func cleanReportSortsByRisk() throws {
     let r = Report(run(.clean, "➤ Large files\n  ⊙ AI agent worktrees · 2.11GB · my-project · ~/dev\n=====\nPotential space: 10.82GB\n====="), items: Item.preview(list))
     #expect(r.canApply)
-    #expect(r.block(.safe)?.rows.map(\.name) == ["Browsers", "Logs and crash reports", "macOS"])
-    #expect(r.block(.safe)?.rows.first?.contents == "Arc 7.14\u{00A0}GB, Chrome 1.42\u{00A0}GB")
+    #expect(r.block(.safe)?.rows.map(\.name) == ["Browser caches", "Logs and crash reports", "macOS caches"])
+    // A file says what it is: a cache goes, never the app.
+    #expect(r.block(.safe)?.rows.map { $0.files?.map(\.name) } == [["Arc cache", "Chrome cache"], ["Claude logs"], ["macOS Help cache"]])
     // Anything lost for good, or in a place we do not know, is never called safe. A deleted app's settings neither, whatever the path.
-    #expect(r.block(.notice)?.rows.map(\.name) == ["Developer tools", "Deleted app leftovers", "Trash"])
-    #expect(r.block(.notice)?.rows.last?.contents == "photo (1).jpg 2\u{00A0}MB")
+    #expect(r.block(.notice)?.rows.map(\.name) == ["Developer caches", "Files of deleted apps", "Files in the Trash"])
+    #expect(r.block(.notice)?.rows.map { $0.files?.map(\.name) } == [["npm cache", "Swift cache"], ["Arc", "Strange"], ["photo (1).jpg"]])
     #expect(r.block(.yours)?.rows.map(\.name) == ["AI agent worktrees"])
     // Paths counted twice by Mole are counted once.
     #expect(abs((r.block(.notice)?.rows.first?.bytes ?? 0) - 2147.8e6) < 1)
     #expect(try JSONDecoder().decode(Report.self, from: JSONEncoder().encode(r)).blocks.count == 3)
-    #expect(Report(run(.clean, "=====\nPotential space: 1GB\n====="), items: Item.preview("=== X ===\n/opt/strange  # 1GB")).block(.notice)?.rows.map(\.name) == ["Other places"])
+    #expect(Report(run(.clean, "=====\nPotential space: 1GB\n====="), items: Item.preview("=== X ===\n/opt/strange  # 1GB")).block(.notice)?.rows.map(\.name) == ["Other files"])
 }
 
+private func scan(_ list: String) -> Report { Report(run(.clean, "=====\nPotential space: 10.82GB\nDetailed file list: /x\n====="), items: Item.preview(list)) }
+
 @Test func cleaningOneVerdictProtectsTheOther() throws {
-    let r = Report(run(.clean, "=====\nPotential space: 10.82GB\n====="), items: Item.preview(list))
+    let r = scan(list)
     func covers(_ rules: [String], _ path: String) -> Bool { rules.contains { path == $0 || path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") } }
     let safe = ["Library/Caches/Arc", "Library/Caches/com.apple.helpd", "Library/Logs/Claude", "Library/Caches/Google/Chrome/Default"].map { "/Users/me/" + $0 }
     let notice = ["Library/Caches/org.swift.swiftpm", ".Trash/photo (1).jpg", ".npm/_cacache", "Library/Application Support/Arc/old"].map { "/Users/me/" + $0 } + ["/opt/strange"]
 
-    let rules = try #require(r.protections(keepingAllBut: [.safe], list: list, home: "/Users/me"))
+    let rules = try #require(r.protections(keepingAllBut: r.picks(.safe), list: list, home: "/Users/me"))
     #expect(notice.allSatisfy { covers(rules, $0) } && !safe.contains { covers(rules, $0) })
     // The whole folder, so that what npm adds in the meantime is kept too. Homebrew cleans without giving a path.
     #expect(rules.contains("/Users/me/.npm") && rules.contains("/Users/me/Library/Caches/Homebrew"))
-    let others = try #require(r.protections(keepingAllBut: [.notice], list: list, home: "/Users/me"))
+    let others = try #require(r.protections(keepingAllBut: r.picks(.notice), list: list, home: "/Users/me"))
     #expect(safe.allSatisfy { covers(others, $0) } && !notice.contains { covers(others, $0) })
 
     // Mole skips a line with "..", and reads * as a wildcard: the folder above is protected instead.
     let odd = "=== X ===\n/Users/me/Library/Caches/Arc  # 1MB\n/Users/me/.npm/a..b/c  # 1MB\n/Users/me/dev/*x/y  # 1MB"
-    #expect(try #require(Report(run(.clean, "=====\nPotential space: 3MB\n====="), items: Item.preview(odd)).protections(keepingAllBut: [.safe], list: odd, home: "/nowhere")).filter { $0.hasPrefix("/Users") } == ["/Users/me/.npm", "/Users/me/dev"])
+    #expect(try #require(scan(odd).protections(keepingAllBut: scan(odd).picks(.safe), list: odd, home: "/nowhere")).filter { $0.hasPrefix("/Users") } == ["/Users/me/.npm", "/Users/me/dev"])
     // Another list than the report's: refuse.
-    #expect(r.protections(keepingAllBut: [.safe], list: list.replacing("2.00GB", with: "1.00GB"), home: "/Users/me") == nil)
+    #expect(r.protections(keepingAllBut: r.picks(.safe), list: list.replacing("2.00GB", with: "1.00GB"), home: "/Users/me") == nil)
+}
+
+/// Mole keeps a whole path when a protected one is above it, or inside it.
+private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains { path == $0 || path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") } }
+
+@Test func eachFileIsKeptOnItsOwn() throws {
+    let r = scan(list)
+    let rules = try #require(r.protections(keepingAllBut: r.picks(.safe).filter { $0.file != "Chrome cache" }, list: list, home: "/Users/me"))
+    #expect(rules.contains("/Users/me/Library/Caches/Google") && !covers(rules, "/Users/me/Library/Caches/Arc"))
+    // What brew and docker would clean without naming it stays too.
+    #expect(covers(rules, "/Users/me/Library/Caches/Homebrew") && covers(rules, "/Users/me/Library/Containers/com.docker.docker"))
+    // One file with a side effect: the others of the same card stay.
+    let npm = try #require(r.protections(keepingAllBut: [.init(card: "Developer caches", file: "npm cache")], list: list, home: "/Users/me"))
+    #expect(!covers(npm, "/Users/me/.npm/_cacache") && covers(npm, "/Users/me/Library/Caches/org.swift.swiftpm") && npm.contains("/Users/me/.cargo"))
+    #expect(r.protections(keepingAllBut: [], list: list, home: "/Users/me") == nil)
+    // A path the report does not know.
+    #expect(r.protections(keepingAllBut: r.picks(.safe), list: list + "\n/Users/me/Library/Caches/New  # 0B", home: "/Users/me") == nil)
+}
+
+/// Otherwise the crash reports, left unticked, would keep the whole folder.
+@Test func aPathInsideACountedFolderFollowsIt() throws {
+    let nested = "=== X ===\n/Users/me/Library/Caches/Figma  # 10MB\n/Users/me/Library/Caches/Figma/Crashpad  # 1MB, counted under /Users/me/Library/Caches/Figma\n/Users/me/Library/Logs/Slack  # 1MB"
+    let rules = try #require(scan(nested).protections(keepingAllBut: [.init(card: "App caches", file: "Figma cache")], list: nested, home: "/nowhere"))
+    #expect(!covers(rules, "/Users/me/Library/Caches/Figma") && covers(rules, "/Users/me/Library/Logs/Slack"))
+}
+
+/// Mole prints a line per folder: one card, and one file per project in it.
+@Test func worktreesShareACard() {
+    let lines = [("web", ".claude"), ("notes", ".claude"), ("web", ".codex")].map { "  ⊙ AI agent worktrees · 1GB · \($0) · ~/dev/\($0)/\($1)/worktrees\n" }.joined()
+    let row = Report(run(.clean, "➤ Large files\n" + lines + "=====\nPotential space: 1GB\n====="), items: Item.preview(list)).block(.yours)?.rows.first
+    #expect(row?.bytes == 3e9 && row?.files?.map(\.name) == ["web", "notes"])
+    #expect(row?.files?.first?.parts == ["~/dev/web/.claude/worktrees", "~/dev/web/.codex/worktrees"].map { NSString(string: $0).expandingTildeInPath })
+}
+
+@Test func theAmountFollowsTheTicks() {
+    let r = scan(list), all = r.picks()
+    #expect(r.isPickable && all.count == 9)
+    #expect(r.amount(of: all) == "10.82\u{00A0}GB")
+    #expect(r.amount(of: [.init(card: "Browser caches", file: "Chrome cache")]) == "1.42\u{00A0}GB")
+    #expect(r.kept(without: r.picks(.safe).filter { $0.file != "Chrome cache" }).map(\.name) == ["Developer caches", "Browser caches", "Files of deleted apps", "Files in the Trash"])
+    #expect(r.kept(without: all.filter { $0.file != "Chrome cache" }).map { [$0.bytes, Double($0.files?.count ?? 0)] } == [[1.42e9, 1]])
+    // Mole gave no list: all or nothing.
+    let blind = Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · 3.56GB dry\n=====\nPotential space: 3.56GB\n====="))
+    #expect(blind.canApply && !blind.isPickable && blind.amount(of: []) == "3.56\u{00A0}GB")
+}
+
+/// Written by 1.4.2: it opens, and cannot be applied since it does not say which files it holds.
+@Test func olderReportsStillOpen() throws {
+    let json = #"[{"id":"6F1B1C0E-0000-4000-8000-000000000001","action":"clean","isPreview":true,"date":0,"blocks":[{"kind":"safe","rows":[{"name":"Browsers","text":"","contents":"Arc 1 GB","bytes":1000000000}]}],"total":"1 GB","bytes":1000000000,"count":0,"sections":14}]"#
+    let r = try #require(JSONDecoder().decode([Report].self, from: Data(json.utf8)).first)
+    #expect(r.block(.safe)?.rows.first?.name == "Browsers" && !r.canApply && !r.isPickable)
 }
 
 @Test func theUsersOwnListComesBack() async throws {
@@ -169,12 +223,44 @@ private let list = """
     [2026-12-22 18:00:33] [clean run=b] SKIPPED /Users/me/Library/Logs/Claude (live user cache)
     [2026-12-22 18:00:34] [clean run=b] FAILED /Library/Caches/never-promised (auth required)
     """
+    // What is deleted inside a promised folder counts for that folder, under the name the user ticked.
+    let inside = "[2026-12-22 18:00:01] [clean run=b] REMOVED /Users/me/Library/Application Support/Arc/old/Crashpad (5MB)"
+    #expect(Report(run(.clean, "", isPreview: false), items: Item.removed(inside, since: start, of: Item.preview(list))).block(.removed)?.rows.map(\.name) == ["Files of deleted apps"])
     let left = Item.left(log, since: start, of: safe)
     #expect(left.map(\.item.path) == ["/Users/me/Library/Caches/Arc", "/Users/me/Library/Logs/Claude"])
     let r = Report(run(.clean, "=====\nCleanup complete\nRemoved: 1.42GB · 1 item\n=====", isPreview: false), items: Item.removed(log, since: start), left: left)
     #expect(r.blocks.map(\.kind) == [.left, .removed])
-    #expect(r.block(.left)?.rows.map(\.name) == ["Arc", "Claude"] && r.block(.left)?.rows.first?.contents == "up to 7.14\u{00A0}GB left")
+    #expect(r.block(.left)?.rows.map(\.name) == ["Arc cache", "Claude logs"] && r.block(.left)?.rows.first?.contents == "up to 7.14\u{00A0}GB left")
     #expect(r.block(.left)?.rows.map(\.text) == ["Mole ran out of time. Scan again to finish.", "In use during the cleanup. Quit the app, then scan again."])
+}
+
+@Test func aRunCutShortSaysWhatIsStillThere() throws {
+    let start = try #require(Mole.dates.date(from: "2026-12-22 18:00:00"))
+    let log = """
+    [2026-12-22 18:00:01] [clean run=b] REMOVED /Users/me/Library/Caches/Arc (7.14GB)
+    [2026-12-22 18:00:02] [clean run=b] REMOVED /Users/me/Library/Caches/Google/Chrome/Default/Cache (420MB)
+    [2026-12-22 18:00:02] [clean run=b] REMOVED /Users/me/Library/Caches/com.apple.helpd/a (47.2MB)
+    """
+    let promised = Item.preview(list).filter { $0.kind == .safe }, undone = Item.undone(log, since: start, of: promised)
+    #expect(undone.map(\.path) == ["/Users/me/Library/Logs/Claude", "/Users/me/Library/Caches/Google/Chrome/Default"])
+    let r = Report(run(.clean, "➤ Browsers\n  ✓ Arc cache · 7.14GB", isPreview: false), items: Item.removed(log, since: start, of: promised), undone: undone, stop: "")
+    #expect(r.blocks.map(\.kind) == [.removed, .undone] && r.total == "7.61\u{00A0}GB")
+    #expect(r.block(.undone)?.rows.map(\.name) == ["Browser caches", "Logs and crash reports"] && r.block(.undone)?.rows.first?.bytes == 1e9)
+}
+
+@Test func optimizeCutShort() {
+    let text = "➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n"
+    let planned = Report(run(.optimize, text + "=====\nWould apply 2 optimizations\n====="))
+    // The second one has started, and says nothing yet.
+    let r = Report(run(.optimize, "➤ Finder Cache Refresh\n  ✓ QuickLook thumbnails refreshed\n➤ Prevent Finder .DS_Store", isPreview: false), planned: planned, stop: "")
+    #expect(r.blocks.map(\.kind) == [.improved, .undone] && r.count == 1)
+    #expect(r.block(.undone)?.rows.map(\.name) == ["USB and network drives"])
+}
+
+@Test func aStoppedRunFindsItsReport() throws {
+    let json = #"{"sessions":[{"command":"clean","run_id":"20261222180000-411-7-9","ended_at":null,"items":1,"size":"1GB"}]}"#
+    let session = try #require(History.decode(json).sessions.first)
+    #expect(session.started == Mole.dates.date(from: "2026-12-22 18:00:00") && session.ended == nil)
 }
 
 /// The names must match between Swift and Avatar/cat.js, or the cat would silently stay as it was.
@@ -302,6 +388,39 @@ private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appen
     model.go(.optimize); #expect(model.unread == nil)
     // Its page is open: nothing to announce.
     model.finish(systemCheck(1)); #expect(model.unread == nil && model.report?.count == 1)
+}
+
+/// A fake Mole deletes one of the two files, then takes its time.
+@MainActor @Test func stoppingACleanupTellsWhatIsGone() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let paths = "=== Browsers ===\n/Users/me/Library/Caches/Arc  # 7.14GB\n/Users/me/Library/Caches/Google/Chrome/Default  # 1.42GB\n"
+    let list = folder.appending(path: "clean-list.txt"), log = folder.appending(path: "operations.log"), mo = folder.appending(path: "mo")
+    try paths.write(to: list, atomically: true, encoding: .utf8)
+    try """
+    #!/bin/bash
+    if [ "$1" = history ]; then echo '{"sessions":[],"logs":{"operations":"\(log.path)"}}'; exit; fi
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] [clean run=t] REMOVED /Users/me/Library/Caches/Arc (7.14GB)" > "\(log.path)"
+    echo "➤ Browsers"; echo "  ✓ Arc cache · 7.14GB"; sleep 30
+    """.write(to: mo, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mo.path)
+
+    let model = Model(file: folder.appending(path: "reports.json"), mole: mo.path)
+    model.finish(Report(run(.clean, "=====\nPotential space: 8.56GB\nDetailed file list: \(list.path)\n====="), items: Item.preview(paths)))
+    model.go(.clean)
+    let ticked = model.selection
+    // Nothing ticked: nothing starts.
+    model.selection = []; model.apply(); #expect(!model.isRunning)
+    model.selection = ticked; model.apply()
+    while model.run?.steps.isEmpty == true { try await Task.sleep(for: .milliseconds(20)) }
+    model.cancel(); #expect(model.isStopping && model.isRunning)
+    while model.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+    let r = try #require(model.report)
+    #expect(r.stop == "" && r.blocks.map(\.kind) == [.removed, .undone] && !model.isStopping)
+    #expect(r.block(.removed)?.rows.first?.files?.map(\.name) == ["Arc cache"] && r.block(.undone)?.rows.first?.files?.map(\.name) == ["Chrome cache"])
+    #expect(model.mood.title == "Stopped. 7.14\u{00A0}GB already freed." && model.mood.detail == "1.42\u{00A0}GB you chose is still there.")
+    #expect(model.pending(.clean) == nil)
 }
 
 @MainActor @Test func aCheckupGoesOnWithTheSystem() {

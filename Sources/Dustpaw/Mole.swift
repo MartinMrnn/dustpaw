@@ -67,6 +67,11 @@ struct History: Decodable {
         var isPreview: Bool { command.hasSuffix("-dry-run") }
         var action: Action? { Action(rawValue: command.replacing("-dry-run", with: "")) }
         var ended: Date? { endedAt.flatMap(Mole.dates.date) }
+        /// Mole starts each name with the date: "20261222180000-411-7-9".
+        var started: Date? {
+            guard let m = runId.prefixMatch(of: /(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/) else { return nil }
+            return Mole.dates.date(from: "\(m.1)-\(m.2)-\(m.3) \(m.4):\(m.5):\(m.6)")
+        }
     }
     struct Logs: Decodable { let operations: String }
     let sessions: [Session]
@@ -87,7 +92,13 @@ enum Action: String, Codable { case clean, optimize }
 struct Run {
     enum Status { case done, skipped, unavailable, review }
     /// `text` is Mole's line, `name` what comes before its first separator.
-    struct Step { let status: Status; let name: String; let text: String; let bytes: Double }
+    struct Step {
+        let status: Status; let name: String; let text: String; let bytes: Double
+        /// Of a line to review: "AI agent worktrees · 2.11GB · my-project · ~/dev/my-project/.claude/worktrees".
+        private var parts: [Substring] { text.split(separator: " · ") }
+        var path: String? { parts.last.flatMap { $0.hasPrefix("~/") || $0.hasPrefix("/") ? NSString(string: String($0)).expandingTildeInPath : nil } }
+        var owner: String? { path != nil && parts.count > 3 ? String(parts[2]) : nil }
+    }
     struct Section: Identifiable {
         let id: Int; let title: String; var steps: [Step] = []
         /// Good to 2 %: some lines count the same files. The report has the exact figures.
@@ -249,7 +260,7 @@ enum Mole {
         }
     }
 
-    static func output(_ arguments: [String]) async throws -> String {
-        try await lines(arguments).reduce(into: "") { $0 += $1 + "\n" }
+    static func output(_ arguments: [String], executable: String? = executable) async throws -> String {
+        try await lines(arguments, executable: executable).reduce(into: "") { $0 += $1 + "\n" }
     }
 }

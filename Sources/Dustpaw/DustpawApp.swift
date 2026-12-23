@@ -79,6 +79,15 @@ struct RootView: View {
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
+                        // Over the cat too: the dimmed page has no edge.
+                        .overlayPreferenceValue(CardFrames.self) { frames in
+                            GeometryReader { geo in
+                                if let report = model.report, let id = model.card, let frame = frames[id], let block = report.blocks.first(where: { block in block.rows.contains { CardView.id(block.kind, $0) == id } }),
+                                   let row = block.rows.first(where: { CardView.id(block.kind, $0) == id }) {
+                                    OpenCard(row: row, kind: block.kind, canPick: report.isPickable && block.kind.goes && report.id == model.pending(report.action)?.id, scale: report.heaviest, origin: geo[frame], room: geo.size).id(id)
+                                }
+                            }
+                        }
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)

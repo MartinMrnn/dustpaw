@@ -37,14 +37,11 @@ struct HeroView: View {
         }
         .padding(.leading, 12).padding(.trailing, 24).padding(.top, 8)
         .frame(height: height)
-        .confirmationDialog(confirmTitle, isPresented: $isConfirming) {
-            Button(model.page == .optimize ? "Apply" : "Delete", role: model.page == .optimize ? nil : .destructive) { model.apply() }
+        .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
+            Button("Apply") { model.apply() }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(model.page == .optimize
-                 ? "Fixes that need an admin password are skipped."
-                 : "\(effects)These files are deleted for good. They don’t go to the Trash.")
-        }
+        } message: { Text("Fixes that need an admin password are skipped.") }
+        .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) } }
     }
 
     // MARK: what to do next
@@ -52,11 +49,13 @@ struct HeroView: View {
     @ViewBuilder private var buttons: some View {
         if let action = model.page.action {
             if model.isRunning, let run = model.current {
-                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)
+                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction).disabled(model.isStopping)
             } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
-                Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)
+                Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle())
+                    // Escape closes the open card first.
+                    .keyboardShortcut(model.card == nil ? .cancelAction : nil)
                 Button(applyLabel(report)) { isConfirming = true }.buttonStyle(ActionButtonStyle(kind: .primary))
-                    .disabled(model.isRunning || (action == .clean && model.selection.isEmpty))
+                    .disabled(model.isRunning || isEmpty(report))
             } else {
                 let isFirst = model.report == nil && model.current == nil
                 Button(action == .clean ? (isFirst ? "Scan caches" : "Scan again") : (isFirst ? "Check system" : "Check again")) { model.preview(action) }
@@ -79,22 +78,9 @@ struct HeroView: View {
     }
 
     private func applyLabel(_ report: Report) -> String {
-        report.action == .clean ? (model.selection.isEmpty ? "Nothing checked" : "Free \(amount(report))…") : report.count == 1 ? "Apply…" : "Apply all…"
+        report.action == .clean ? (isEmpty(report) ? "Nothing checked" : "Free \(report.amount(of: model.selection))…") : report.count == 1 ? "Apply…" : "Apply all…"
     }
-    private var confirmTitle: String {
-        guard let report = model.report else { return "" }
-        return report.action == .optimize ? "Apply the improvements?" : "Delete \(amount(report))?"
-    }
-    private var effects: String {
-        guard let rows = model.report?.block(.notice)?.rows, !rows.isEmpty else { return "" }
-        return (model.selection.contains(.notice) ? "Has a side effect: " : "You keep: ")
-            + rows.map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }.joined(separator: ", ") + ".\n\n"
-    }
-    /// Mole's own total when everything goes, else the sum of what is ticked.
-    private func amount(_ report: Report) -> String {
-        let ticked = report.choices.filter { model.selection.contains($0.kind) }
-        return ticked.count == report.choices.count ? report.total ?? "these caches" : bytes(ticked.reduce(0) { $0 + $1.bytes })
-    }
+    private func isEmpty(_ report: Report) -> Bool { report.isPickable && model.selection.isEmpty }
 }
 
 private struct ScoreRing: View {

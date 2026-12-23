@@ -29,13 +29,17 @@ A scan changes nothing. It ends with a report sorted by risk, in plain words:
 
 - **Safe to delete**: caches and logs your Mac rebuilds on its own.
 - **Has a side effect**: fine to delete, but you should know what happens next.
-- **Check these yourself**: things only you can judge, like Docker data. These are never deleted.
+- **Your call**: things only you can judge, like Docker data. These are never deleted.
 
-![The report: what is safe to delete, what has a side effect, and what to check yourself](docs/report.png)
+Each card says what it holds and fills up with its weight. Open one to see its files.
+
+![The report: what is safe to delete, what has a side effect, and what is your call](docs/report.png)
 
 ### Cleans only what you check
 
-Only “Safe to delete” is checked at first. You confirm, it cleans, and it shows what was really removed and what was kept. If something could not be deleted, it says so and why.
+Only “Safe to delete” is checked at first. Pick a whole card, or single files inside it. You confirm, it cleans, and it shows what was really removed and what was kept. If something could not be deleted, or if you stop halfway, it says so.
+
+![An open card: one browser cache is left out](docs/pick.png)
 
 ![After a cleanup: what was cleaned and what was kept](docs/cleaned.png)
 
