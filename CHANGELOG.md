@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 · 2026-12-23 · widgets that follow your hand
+
+- **Better widgets**: the red mark now works on its whole surface. Pull a corner and the widget stretches with your pointer, with a blue area where it will land. The first layout shows what matters most: Mac age, disk, battery, memory by app, memory, temperature, processor and uptime. If you arranged yours, it stays, and **Restore default** shows the new one. Mac age explains how it is calculated, and Memory by app shows a column and an icon for each app (#21)
+
 ## 1.4.0 · 2026-12-23 · your own Overview
 
 - **The Overview is now made of widgets**: **Edit widgets** (⌘E) opens a library on the left. Drag a widget in and the others make room, click the red mark to take one out, use its corner to change its size. There are sixteen, ten of them new: temperature, graphics, memory by app, disk activity, disk by category, apps by source, Mac age, Bluetooth, uptime and last cleanup. Your layout is kept, and **Restore default** brings back the first one (#3)
