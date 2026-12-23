@@ -22,7 +22,7 @@ struct FilesView: View {
         }
         .id(page)
         // Not onAppear: from one Files page to another, this view stays.
-        .onChange(of: page, initial: true) { files.open(page) }
+        .onChange(of: page, initial: true) { QuickLook.shared.close(); files.open(page) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack(to: page) }
     }
 
@@ -69,7 +69,7 @@ struct FilesView: View {
                     var places: [String] = []
                     for place in group.map({ files.folder(of: $0.path) }) where !places.contains(place) { places.append(place) }
                     return Entry(id: group[0].group, name: name(group[0].path), detail: places.joined(separator: ", "), value: "\(group.count)", order: Double(group.count),
-                                 size: Double(group[0].length), filters: [group.allSatisfy(\.isHidden) ? "Hidden" : "Visible"])
+                                 size: Double(group[0].length), filters: [group.allSatisfy(\.isHidden) ? "Hidden" : "Visible"], file: group[0].path)
                 })
         default:
             let large = files.scan?.large ?? []
@@ -82,7 +82,7 @@ struct FilesView: View {
     private func entry(_ item: FileItem) -> Entry {
         let day = item.untouched ?? item.changed
         return Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(day), order: day.timeIntervalSince1970,
-              size: Double(item.size), filters: [item.isHidden ? "Hidden" : "Visible"], canLeave: true)
+              size: Double(item.size), filters: [item.isHidden ? "Hidden" : "Visible"], file: item.path, canLeave: true)
     }
     private func reading(_ things: String) -> (title: String, text: String)? {
         files.scan == nil ? ("Looking for \(things)", "\(count(files.seen, "file")) checked") : nil
