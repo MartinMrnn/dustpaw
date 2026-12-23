@@ -189,3 +189,21 @@ private final class Mac {
     #expect(lost.risks.isEmpty, "only a link leaves")
     #expect([Program.Use.unknown, .never, .last(day)].map(\.order).sorted() == [-.infinity, 0, day.timeIntervalSince1970] && Program.Use.never.words == "Never")
 }
+
+@Test func aProjectSaysWhatItDownloadsAgain() throws {
+    let mac = try Mac(), shop = Repo(folder: mac.at("~/shop")), reader = Repos(home: mac.home)
+    try mac.write("~/shop/readme.md")
+    #expect(reader.libraries(of: shop) == nil)
+    try mac.write("~/shop/node_modules/a/node_modules/b/x.js"); try mac.write("~/shop/apps/web/node_modules/c/x.js")
+    let first = try #require(reader.libraries(of: shop))
+    #expect(first.back == nil && first.bytes > 0, "nothing says how to get them back")
+    try mac.write("~/shop/pnpm-lock.yaml")
+    #expect(reader.libraries(of: shop)?.back == ["pnpm install"])
+    try mac.write("~/shop/.venv/pyvenv.cfg")
+    #expect(reader.libraries(of: shop)?.back == nil, "half of it would be a lie")
+    try mac.write("~/shop/uv.lock")
+    let both = try #require(reader.libraries(of: shop))
+    #expect(both.back == ["pnpm install", "uv sync"] && both.bytes > first.bytes)
+    let words = shop.facts(size: 1, libraries: .init(bytes: 612_000_000, back: ["npm install"]), pending: nil, home: mac.home).first { $0.name == "Libraries" }?.value
+    #expect(words == "\(bytes(612_000_000)), “npm install” brings them back")
+}

@@ -101,12 +101,14 @@ private struct RepoDetails: View {
     let remove: (() -> Void)?
     @Environment(AIModel.self) private var ai
     @State private var pending: Repos.Pending?
+    @State private var libraries: Repos.Libraries?
 
     var body: some View {
         let opener = repo.opener
         if !repo.hasGit { Caution(title: "May be the only copy", text: "This project is in a hidden folder and has no Git history.") }
-        Facts(repo.facts(size: ai.sizes[repo.id], pending: pending, home: ai.home))
+        Facts(repo.facts(size: ai.sizes[repo.id], libraries: libraries, pending: pending, home: ai.home))
             .task(id: repo.commit) { pending = repo.hasGit ? await Repos(home: ai.home).pending(repo) : nil }
+            .task(id: repo.id) { let repo = repo, reader = Repos(home: ai.home); libraries = await Task.detached { reader.libraries(of: repo) }.value }
         VStack(alignment: .leading, spacing: 7) {
             SmallTitle("Conversations")
             if repo.talks.isEmpty { Text("None").font(Theme.caption) } else { Facts(Tool.allCases.compactMap { tool in repo.talks[tool].map { (tool.rawValue, "\($0)") } }) }
@@ -175,7 +177,7 @@ extension Repo {
     }
 
     /// `pending` is nil while Git is asked, and without Git.
-    func facts(size: Int?, pending: Repos.Pending?, home: URL) -> [(name: String, value: String)] {
+    func facts(size: Int?, libraries: Repos.Libraries? = nil, pending: Repos.Pending?, home: URL) -> [(name: String, value: String)] {
         var facts = maker.map { [("Made by", $0.rawValue)] } ?? []
         facts += hasGit ? [("Branch", branch ?? "No branch"), ("Last commit", commit.map(date) ?? "None")] : [("Last change", changed.map(date) ?? "Unknown")]
         if let signed {
@@ -184,6 +186,7 @@ extension Repo {
         }
         if !guides.isEmpty { facts.append(("AI files", guides.joined(separator: "\n"))) }
         facts.append(("Size", size.map { bytes(Double($0)) } ?? "…"))
+        if let libraries { facts.append(("Libraries", bytes(Double(libraries.bytes)) + (libraries.back.map { ", \($0.map { "“\($0)”" }.joined(separator: " and ")) \($0.count == 1 ? "brings" : "bring") them back" } ?? ""))) }
         if let original { facts.append(("Copy of", original)) }
         // The Claude app puts its folders in two others, named with identifiers.
         let folders = place(of: folder.path, in: home.resolvingSymlinksInPath()).components(separatedBy: " › ").filter { UUID(uuidString: $0) == nil }
