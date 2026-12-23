@@ -5,6 +5,8 @@ struct Trend: View {
     struct Series { let color: Color; let values: [Double]; var name = "" }
     let series: [Series]
     let ceiling: Double
+    /// A small card has no room for the words under the graph.
+    var isWide = true
     let format: (Double) -> String
     @Environment(Model.self) private var model
     @State private var hoverX: CGFloat?
@@ -40,7 +42,7 @@ struct Trend: View {
                 if let hoverX, count > 0 {
                     let i = min(count - 1, max(0, count - 1 - Int(((geo.size.width - hoverX) / step).rounded())))
                     Rectangle().fill(Theme.secondary).frame(width: 1, height: geo.size.height).position(x: x(i), y: geo.size.height / 2)
-                    HStack(spacing: 8) {
+                    (isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 1))) {
                         ForEach(series.indices, id: \.self) { s in
                             HStack(spacing: 4) {
                                 Circle().fill(series[s].color).frame(width: 6, height: 6)
@@ -54,15 +56,17 @@ struct Trend: View {
                     .background(.white, in: .rect(cornerRadius: 6))
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
                     .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
-                    .position(x: min(max(x(i), 90), geo.size.width - 90), y: -10)
+                    .position(x: isWide ? min(max(x(i), 90), geo.size.width - 90) : geo.size.width / 2, y: -10)
                 }
             }
-            HStack {
-                Text(capacity == 60 ? "2 min ago" : "\(capacity * 2) s ago")
-                Spacer()
-                Text(now)
+            if isWide {
+                HStack {
+                    Text(capacity == 60 ? "2 min ago" : "\(capacity * 2) s ago")
+                    Spacer()
+                    Text(now)
+                }
+                .font(Theme.axis).foregroundStyle(Theme.secondary)
             }
-            .font(Theme.axis).foregroundStyle(Theme.secondary)
         }
         .contentShape(.rect)
         .onContinuousHover { phase in if case .active(let p) = phase { hoverX = p.x } else { hoverX = nil } }
@@ -78,10 +82,11 @@ struct PartsBar: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 2) {
+                let isFull = parts.reduce(0) { $0 + $1.value } >= total
                 ForEach(parts.indices, id: \.self) { i in
-                    parts[i].color.frame(width: max(3, geo.size.width * parts[i].value / max(1, total) - 2))
+                    parts[i].color.frame(width: isFull && i == parts.count - 1 ? nil : max(3, geo.size.width * parts[i].value / max(1, total) - 2))
                 }
-                Theme.track
+                if !isFull { Theme.track }
             }
         }
         .frame(height: height)
@@ -117,6 +122,26 @@ struct CoreBars: View {
                 }
                 .frame(width: 7, height: 28)
                 .help("Core \(i + 1): \(Int(cores[i].rounded()))%")
+            }
+        }
+    }
+}
+
+/// One bar for each time, the last one on the right.
+struct Bars: View {
+    let bars: [(label: String, value: Double)]
+    var body: some View {
+        let top = bars.map(\.value).max() ?? 1
+        HStack(spacing: 10) {
+            ForEach(bars.indices, id: \.self) { i in
+                VStack(spacing: 4) {
+                    GeometryReader { geo in
+                        let height = max(3, geo.size.height * bars[i].value / top)
+                        RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(height: height).offset(y: geo.size.height - height)
+                    }
+                    Text(bars[i].label).font(Theme.axis).foregroundStyle(Theme.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: 48)
             }
         }
     }

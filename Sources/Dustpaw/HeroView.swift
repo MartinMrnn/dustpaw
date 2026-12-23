@@ -32,7 +32,7 @@ struct HeroView: View {
             // Not the detail: it follows Mole's steps and would blur into the next one.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: mood.title)
             Spacer(minLength: 0)
-            (isNarrow ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) { buttons }.fixedSize()
+            (isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) { buttons }.fixedSize()
             if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
         }
         .padding(.leading, 12).padding(.trailing, 24).padding(.top, 8)
@@ -62,7 +62,12 @@ struct HeroView: View {
                 Button(action == .clean ? (isFirst ? "Scan caches" : "Scan again") : (isFirst ? "Check system" : "Check again")) { model.preview(action) }
                     .buttonStyle(ActionButtonStyle(kind: .primary)).disabled(model.isRunning)
             }
+        } else if model.isEditing {
+            Button("Done") { model.stepBack() }.buttonStyle(ActionButtonStyle(kind: .primary)).keyboardShortcut(.cancelAction)
         } else if model.page == .overview {
+            if model.snapshot != nil {
+                Button { model.toggleEditing() } label: { IconView(.layoutDashboard) }.buttonStyle(ActionButtonStyle()).help("Edit widgets (⌘E)").accessibilityLabel("Edit widgets")
+            }
             if model.isRunning, let run = model.run {
                 Button("See progress") { model.go(run.action.page) }.buttonStyle(ActionButtonStyle())
             } else if model.failure == nil, let report = model.unread {
