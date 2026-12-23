@@ -259,6 +259,26 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(model.conversations?.count == 1 && repo.talks == [.claude: 1] && model.sizes[repo.id] ?? 0 > 0)
 }
 
+@MainActor @Test func theToolboxAddsTheProjects() async throws {
+    let home = try Home()
+    try home.write(".claude/skills/voice/SKILL.md", "---\ndescription: x\n---")
+    try home.repo("Developer/shop-app")
+    try home.write("Developer/shop-app/AGENTS.md", "x")
+    try home.git("worktree", "add", "-q", "-b", "fix", home.url.appending(path: "Developer/shop-app-fix").path, in: "Developer/shop-app")
+    try home.write("Developer/shop-app-fix/AGENTS.md", "x")
+    let model = AIModel(home: home.url)
+    model.open(.toolbox)
+    for _ in 0..<100 where model.gear?.count != 2 { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(model.gear?.map(\.name).sorted() == ["AGENTS.md", "voice"], "a second working copy says nothing new")
+    let putBack = model.keep(), skill = home.url.appending(path: ".claude/skills/voice"), away = home.url.appending(path: "away")
+    try FileManager.default.moveItem(at: skill, to: away)
+    model.forgetMissing()
+    #expect(model.gear?.map(\.name) == ["AGENTS.md"])
+    try FileManager.default.moveItem(at: away, to: skill)
+    putBack()
+    #expect(model.gear?.count == 2)
+}
+
 @Test func theDetailSaysOnlyWhatIsKnown() {
     let home = URL(fileURLWithPath: "/Users/ada")
     let talk = Conversation(tool: .cursor, key: "", title: "", folder: nil, started: nil, used: nil, bytes: 2_400_000, file: home)

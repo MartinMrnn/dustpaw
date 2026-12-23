@@ -124,6 +124,7 @@ struct RootView: View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
         case .apps, .large, .old, .duplicates: FilesView(page: model.page).transition(.opacity)
+        case .toolbox: EmptyView()
         case .conversations: ConversationsView().transition(.opacity)
         case .repos: ReposView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)
