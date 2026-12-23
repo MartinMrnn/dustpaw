@@ -15,10 +15,23 @@ struct Repo: Identifiable, Sendable {
     var changed: Date?
     /// The Claude app names these folders with numbers: the conversation says more.
     var title: String?
+    /// The commits that carry the name of an AI tool, among the last 1,000.
+    var signed: Signed?
+    /// The files at its root that are written for AI tools.
+    var guides: [String] = []
+
+    struct Signed: Equatable, Sendable { let count: Int, all: Int, names: [String] }
 
     var id: String { folder.path }
     var name: String { title ?? folder.lastPathComponent }
     var last: Date? { commit ?? changed }
+    var hasAI: Bool { maker != nil || !talks.isEmpty || signed != nil || !guides.isEmpty }
+    /// The AI tools that left a trace in it.
+    var tools: [Tool] {
+        Tool.allCases.filter { tool in
+            maker == tool || talks[tool] != nil || signed?.names.contains(tool.rawValue) == true || Repos.guides.contains { $0.tool == tool && guides.contains($0.file) }
+        }
+    }
     /// Some people keep their settings in a repo that is the home folder itself.
     func holds(_ home: URL) -> Bool { (home.path + "/").hasPrefix(folder.path + "/") }
 }
@@ -36,6 +49,17 @@ struct Repos: Sendable {
     /// Not /usr/bin/git: without the developer tools, calling it makes macOS offer to install them.
     static let git = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"]
         .first { FileManager.default.isExecutableFile(atPath: $0) }
+
+    /// How the AI tools sign: an address, since a person can be called Claude or Devin.
+    private static let signatures = [
+        ("noreply@anthropic.com", Tool.claude.rawValue), ("+claude[bot]@users.noreply.github.com", Tool.claude.rawValue), ("noreply@openai.com", Tool.codex.rawValue), ("cursoragent@cursor.com", Tool.cursor.rawValue),
+        ("copilot@github.com", "GitHub Copilot"), ("+copilot@users.noreply.github.com", "GitHub Copilot"), ("devin-ai-integration[bot]", "Devin"), ("google-labs-jules[bot]", "Jules"), ("aider@aider.chat", "Aider"),
+    ]
+    /// Written for AI tools, with the tool when only one of the four reads it.
+    static let guides: [(file: String, tool: Tool?)] = [
+        ("CLAUDE.md", .claude), ("CLAUDE.local.md", .claude), (".claude", .claude), ("AGENTS.md", nil), (".agents", nil), ("GEMINI.md", .antigravity),
+        (".codex", .codex), (".cursor", .cursor), (".cursorrules", .cursor), (".github/copilot-instructions.md", nil),
+    ]
 
     /// Last change first, with the folders that could not be read.
     func all(_ conversations: [Conversation]) async -> (found: [Repo], refused: [HomeScan.Refusal]) {
@@ -59,6 +83,8 @@ struct Repos: Sendable {
         for folder in folders.map(Self.real) where seen.insert(folder.path).inserted {
             var repo = Repo(folder: folder, original: original(of: folder), talks: talks[folder.path] ?? [:])
             if repo.original == nil, !isCloned(folder) { repo.maker = makers[folder.path] }
+            // In the home folder, they are the settings of the tools.
+            if folder != Self.real(home) { repo.guides = Self.guides.map(\.file).filter { folder.appending(path: $0).isThere } }
             guard Self.hasGit(folder) else {
                 (repo.hasGit, repo.changed) = (false, lastChange(in: folder))
                 if repo.maker == .claude { repo.title = titles[folder.path] }
@@ -66,10 +92,20 @@ struct Repos: Sendable {
                 continue
             }
             repo.branch = await git(["symbolic-ref", "--short", "-q", "HEAD"], in: folder)?.first
-            repo.commit = await git(["rev-list", "-1", "--timestamp", "HEAD"], in: folder)?.first?.split(separator: " ").first.flatMap { Double($0) }.map(Date.init(timeIntervalSince1970:))
+            (repo.commit, repo.signed) = await history(of: folder)
             found.append(repo)
         }
         return (found.sorted { ($0.last ?? .distantPast) > ($1.last ?? .distantPast) }, refused)
+    }
+
+    /// When the last commit was made, and which of the last ones an AI tool signed.
+    private func history(of folder: URL) async -> (last: Date?, signed: Repo.Signed?) {
+        // Not `git log`: the settings of a repo can make it run a program.
+        let lines = await git(["rev-list", "-n", "1000", "--format=>%ct %ae %(trailers:key=Co-authored-by,valueonly,unfold,separator=%x20)", "HEAD"], in: folder) ?? []
+        let commits = lines.filter { $0.hasPrefix(">") }.map { $0.dropFirst().lowercased() }
+        let names = commits.map { commit in Self.signatures.filter { commit.contains($0.0) }.map(\.1) }, count = names.filter { !$0.isEmpty }.count
+        return (commits.first?.split(separator: " ").first.flatMap { Double($0) }.map(Date.init(timeIntervalSince1970:)),
+                count == 0 ? nil : .init(count: count, all: commits.count, names: Set(names.joined()).sorted()))
     }
 
     /// The projects, without their second working copies.

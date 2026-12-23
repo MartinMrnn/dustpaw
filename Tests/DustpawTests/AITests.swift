@@ -256,6 +256,53 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(await repos.risks(of: budget) == [.history, .inUse])
 }
 
+@Test func whatSaysThatAnAIToolWasThere() async throws {
+    let home = try Home()
+    func commit(_ message: String, in path: String) throws { #expect(try home.git("commit", "-q", "--allow-empty", "-m", message, in: path) == 0) }
+    try home.repo("signed")
+    try commit("One\n\nCo-Authored-By: Claude Opus 5 <noreply@anthropic.com>", in: "signed")
+    try commit("Two\n\nCo-authored-by: Codex <noreply@openai.com>\nCo-authored-by: Grok Build <cursoragent@cursor.com>", in: "signed")
+    try home.git("commit", "-q", "--allow-empty", "--author", "Copilot <198982749+Copilot@users.noreply.github.com>", "-m", "Three", in: "signed")
+    try home.repo("people")
+    try commit("One\n\nCo-authored-by: Claude Martin <claude@example.com>\nCo-authored-by: Devin <devin@example.com>", in: "people")
+    try commit("noreply@anthropic.com is not a signature here", in: "people")
+    try home.repo("ready"); try home.write("ready/AGENTS.md", "x"); try home.write("ready/.cursor/rules/style.mdc", "x")
+    try home.repo("talked")
+    // The home folder can be a repo: there, .claude holds the settings of Claude Code.
+    try home.git("init", "-q", "-b", "main", in: ""); try home.write(".claude/settings.json", "{}")
+    let talk = Conversation(tool: .codex, key: "k", title: "", folder: home.url.appending(path: "talked").path, started: nil, used: nil, bytes: 0, file: home.url)
+    let found = await Repos(home: home.url).all([talk]).found, named = Dictionary(uniqueKeysWithValues: found.map { ($0.name, $0) })
+    let signed = try #require(named["signed"]), ready = try #require(named["ready"])
+    #expect(signed.signed == .init(count: 3, all: 4, names: ["Claude Code", "Codex", "GitHub Copilot", "Grok Build"]) && signed.tools == [.claude, .codex, .cursor])
+    #expect(signed.facts(size: 1, pending: nil, home: home.url).contains { $0 == ("AI commits", "3 of 4, with Claude Code, Codex, GitHub Copilot, and Grok Build") })
+    #expect(named["people"]?.hasAI == false && named["people"]?.signed == nil, "a person can be called Claude")
+    #expect(ready.hasAI && ready.signed == nil && ready.guides == ["AGENTS.md", ".cursor"] && ready.tools == [.cursor], "AGENTS.md is for all of them")
+    #expect(named["talked"]?.hasAI == true && named["talked"]?.tools == [.codex])
+    #expect(named[home.url.lastPathComponent]?.hasAI == false)
+}
+
+/// Asked for signatures, `git log` runs this program. The list of commits is read without it.
+@Test func readingTheCommitsRunsNothing() async throws {
+    let home = try Home(), trace = home.url.appending(path: "trace").path
+    try home.repo("trap")
+    let program = try home.write("program", "#!/bin/sh\ntouch '\(trace)'\n")
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    // A commit that says it is signed.
+    let tree = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor Ada <ada@example.com> 1766000000 +0000\ncommitter Ada <ada@example.com> 1766000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nOne\n"
+    let file = try home.write("commit", tree)
+    try home.git("hash-object", "-w", "-t", "tree", "/dev/null", in: "trap")
+    try home.git("config", "log.showSignature", "true", in: "trap"); try home.git("config", "gpg.program", program.path, in: "trap")
+    let before = await Repos(home: home.url).all([]).found.first?.commit
+    let id = try await Mole.output(["-C", home.url.appending(path: "trap").path, "hash-object", "-w", "-t", "commit", file.path], executable: Repos.git).trimmingCharacters(in: .newlines)
+    try home.git("update-ref", "HEAD", id, in: "trap")
+    let after = await Repos(home: home.url).all([]).found.first?.commit
+    #expect(before != after && after == Date(timeIntervalSince1970: 1_766_000_000))
+    #expect(!FileManager.default.fileExists(atPath: trace))
+    // The trap works: Git itself falls into it.
+    try home.git("log", in: "trap")
+    #expect(FileManager.default.fileExists(atPath: trace))
+}
+
 /// Git runs what a repo's settings say, and a repo can come from anywhere.
 @Test(arguments: ["filter.x.clean", "core.fsmonitor"]) func aTrappedRepoRunsNothing(setting: String) async throws {
     let home = try Home(), trace = home.url.appending(path: "trace").path
