@@ -64,7 +64,7 @@ private struct ConversationDetails: View {
     }
 }
 
-/// Every repo on this Mac, and what waits in it.
+/// Every project on this Mac, and what waits in it.
 struct ReposView: View {
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
@@ -83,15 +83,15 @@ struct ReposView: View {
     }
 
     private var listing: Listing {
-        let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }
+        let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }, isMixed = all.contains(where: \.hasGit) && all.contains { $0.maker != nil }
         return Listing(
-            title: Page.repos.rawValue, summary: all.isEmpty ? "Your Git projects" : count(all.count, "repo") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
-            value: "Last commit", sort: .value, notice: .init(refused: ai.refused, home: ai.home),
-            empty: .init(icon: .folderGit, title: "No repos found", text: "Dustpaw looks in your home folder."),
-            progress: ai.repos == nil ? ("Looking for repos", "") : nil,
+            title: Page.repos.rawValue, summary: all.isEmpty ? "Your Git repos, and what AI tools made" : count(all.count, "project") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
+            value: "Last change", sort: .value, filters: isMixed ? ["With Git", "Made by AI"] : [], notice: .init(refused: ai.refused, home: ai.home),
+            empty: .init(icon: .folderGit, title: "No projects found", text: "Dustpaw looks in your home folder."),
+            progress: ai.repos == nil ? ("Looking for projects", "") : nil,
             entries: all.map { one in
-                Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.commit.map { shortDay($0) } ?? "–", order: one.commit?.timeIntervalSince1970 ?? -.infinity,
-                      size: ai.sizes[one.id].map(Double.init), canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
+                Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.last.map { shortDay($0) } ?? "–", order: one.last?.timeIntervalSince1970 ?? -.infinity,
+                      size: ai.sizes[one.id].map(Double.init), filters: Set((one.hasGit ? ["With Git"] : []) + (one.maker == nil ? [] : ["Made by AI"])), tools: one.maker.map { [$0] } ?? [], isFlagged: !one.hasGit, canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
             })
     }
 }
@@ -104,8 +104,9 @@ private struct RepoDetails: View {
 
     var body: some View {
         let opener = repo.opener
+        if !repo.hasGit { Caution(title: "May be the only copy", text: "This project is in a hidden folder and has no Git history.") }
         Facts(repo.facts(size: ai.sizes[repo.id], pending: pending, home: ai.home))
-            .task(id: repo.commit) { pending = await Repos(home: ai.home).pending(repo) }
+            .task(id: repo.commit) { pending = repo.hasGit ? await Repos(home: ai.home).pending(repo) : nil }
         VStack(alignment: .leading, spacing: 7) {
             SmallTitle("Conversations")
             if repo.talks.isEmpty { Text("None").font(Theme.caption) } else { Facts(Tool.allCases.compactMap { tool in repo.talks[tool].map { (tool.rawValue, "\($0)") } }) }
@@ -158,6 +159,8 @@ extension Repos.Risk {
         case .commits: "Some commits are not pushed."
         case .loose: "Some commits are on no branch."
         case .copies(let names): names.count == 1 ? "Its other working copy, \(names[0]), stops working without it." : "Its \(names.count) other working copies stop working without it."
+        case .history: "It has no Git history: this may be the only copy."
+        case .inUse: "Its conversation in Claude still works in this folder."
         }
     }
 }
@@ -165,13 +168,22 @@ extension Repos.Risk {
 extension Repo {
     private static let editors = [("VS Code", "com.microsoft.VSCode"), (Tool.cursor.app.name, Tool.cursor.app.id), ("Zed", "dev.zed.Zed"), ("Sublime Text", "com.sublimetext.4"), ("Terminal", "com.apple.Terminal")]
 
-    func subtitle(home: URL) -> String { [branch ?? "No branch", place(of: folder.path, in: home.resolvingSymlinksInPath())].joined(separator: " · ") }
+    func subtitle(home: URL) -> String {
+        let state = hasGit ? branch ?? "No branch" : "no Git"
+        // Its logo says which one.
+        return (maker != nil ? ["Made by AI", state] : [state, place(of: folder.path, in: home.resolvingSymlinksInPath())]).joined(separator: " · ")
+    }
 
     /// `pending` is nil while Git is asked, and without Git.
     func facts(size: Int?, pending: Repos.Pending?, home: URL) -> [(name: String, value: String)] {
-        var facts = [("Branch", branch ?? "No branch"), ("Last commit", commit.map(date) ?? "None"), ("Size", size.map { bytes(Double($0)) } ?? "…")]
+        var facts = maker.map { [("Made by", $0.rawValue)] } ?? []
+        facts += hasGit ? [("Branch", branch ?? "No branch"), ("Last commit", commit.map(date) ?? "None")] : [("Last change", changed.map(date) ?? "Unknown")]
+        facts.append(("Size", size.map { bytes(Double($0)) } ?? "…"))
         if let original { facts.append(("Copy of", original)) }
-        facts.append(("Where", place(of: folder.path, in: home.resolvingSymlinksInPath())))
+        // The Claude app puts its folders in two others, named with identifiers.
+        let folders = place(of: folder.path, in: home.resolvingSymlinksInPath()).components(separatedBy: " › ").filter { UUID(uuidString: $0) == nil }
+        facts.append(("Where", folders.joined(separator: " › ")))
+        guard hasGit else { return facts }
         switch pending {
         case nil: if Repos.git != nil { facts += [("Changes", "…"), ("To push", "…")] }
         case .unknown: facts += [("Changes", "Unknown"), ("To push", "Unknown")]

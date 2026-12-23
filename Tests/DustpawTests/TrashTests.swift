@@ -55,6 +55,21 @@ import Testing
     #expect(!home.exists(".tool/model.bin") && home.trash.note?.undo != nil)
 }
 
+@MainActor @Test func theOnlyCopyOfAProjectAsksFirst() async throws {
+    let home = try Home(), folder = try home.add(".gemini/antigravity/scratch/photo-sorter/index.html", "x").deletingLastPathComponent()
+    home.ai.open(.repos)
+    for _ in 0..<100 where home.ai.repos == nil { try await Task.sleep(for: .milliseconds(50)) }
+    let project = try #require(home.ai.repos?.first)
+    home.trash.move(project.name, [project.folder], risks: await Repos(home: home.url).risks(of: project).map(\.words))
+    let question = try #require(home.trash.question)
+    #expect(question.risks == ["It has no Git history: this may be the only copy."] && folder.isThere)
+    question.go()
+    #expect(!folder.isThere && home.ai.repos?.isEmpty == true)
+    let undo = try #require(home.trash.note?.undo)
+    undo()
+    #expect(folder.isThere && home.ai.repos?.count == 1)
+}
+
 @MainActor @Test func allOrNothing() throws {
     let home = try Home(), talk = try home.add("a.jsonl"), folder = try home.add("locked/b.jsonl").deletingLastPathComponent()
     home.trash.move("a", [talk, folder])
