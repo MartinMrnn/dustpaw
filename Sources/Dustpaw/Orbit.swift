@@ -6,7 +6,7 @@ struct Stage: Equatable {
 
     /// 1 is a cat 330 points tall. The usual window gives 1.08, the smallest one 0.94.
     var scale: Double { min(1.3, 0.94 + max(0, size.height - 664) * 0.00156) }
-    var cat: CGPoint { CGPoint(x: size.width / 2, y: 165 * scale + max(0, size.height - 363 * scale - 130) * 0.4) }
+    var cat: CGPoint { CGPoint(x: size.width / 2, y: 165 * scale + max(0, Double(size.height) - 363 * scale - 130) * 0.4) }
     /// Where a file goes when the cat eats it.
     var mouth: CGPoint { CGPoint(x: cat.x, y: cat.y + 30 * scale) }
     var bin: CGPoint { CGPoint(x: size.width - 62, y: size.height - 60) }
