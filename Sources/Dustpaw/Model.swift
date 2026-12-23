@@ -111,6 +111,10 @@ final class Model {
     private(set) var news: [Report] = []
     /// The second half of a checkup.
     var next: Action?
+    /// The pointer is on the checkup button: the menu shows what it goes through.
+    var isPointing = false
+    /// Just scanned: a check in the menu, until the whole checkup is over.
+    private(set) var checked: Set<Action> = []
     /// An older report, opened from the history.
     private var reopened: Report?
     /// The files to clean. Without a word from the user, only what is safe.
@@ -177,6 +181,7 @@ final class Model {
             reopened = nil
             card = nil
             isCelebrating = false
+            isPointing = false
             if page != .overview { isEditing = false }
             self.page = page
             news.removeAll { $0.action == page.action }
@@ -312,10 +317,14 @@ final class Model {
         go(.overview) { [self] in
             news = []
             next = .optimize
-            launch(scan(.clean))
+            launch(scan(.clean, isCheckup: true))
         }
     }
-    private func scan(_ action: Action) -> Run { Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections) }
+    private func scan(_ action: Action, isCheckup: Bool = false) -> Run {
+        var run = Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections)
+        run.isCheckup = isCheckup
+        return run
+    }
 
     /// Keeps the report, and announces it when its page is closed. Returns what is left of a checkup.
     @discardableResult
@@ -330,13 +339,19 @@ final class Model {
         isCelebrating = report.wentWell && page == report.action.page
         if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); change(unseen: isCelebrating && hasCards) { self.isCelebrating = false } } }
         if page != report.action.page { news.append(report) }
+        if report.isPreview {
+            checked.insert(report.action)
+            if next == nil { Task { try? await Task.sleep(for: .seconds(1.8)); checked = [] } }
+        }
         defer { next = nil }
         return next
     }
 
     /// The end of a run: its cards take the place of the cat, unless there is none, or something to celebrate first.
-    private func end(_ report: Report) {
-        change(unseen: page == report.action.page && !report.isEmpty && !report.wentWell) { [self] in if let next = finish(report) { launch(scan(next)) } }
+    func end(_ report: Report) {
+        let bringsCards = page == report.action.page && !report.isEmpty && !report.wentWell
+        // In one go when the next scan has to hide something: apart, nothing would run in between.
+        change(unseen: bringsCards || (next?.page == page && !isOnStage)) { [self] in if let next = finish(report) { launch(scan(next, isCheckup: true)) } }
     }
 
     /// The last preview, as long as it can be trusted: under an hour old, and nothing was applied since.
@@ -383,6 +398,7 @@ final class Model {
 
     func cancel() {
         next = nil
+        checked = []
         work?.cancel()
         // What is already deleted has to be told: the report comes once Mole is gone.
         if let run, !run.isPreview, failure == nil { isStopping = true; return }
@@ -427,6 +443,7 @@ final class Model {
         guard !isRunning else { return }
         if let preview { applied = preview.id }
         failure = nil
+        if !new.isCheckup || new.action == .clean { checked = [] }
         run = new
         eaten = []; freed = 0
         isCelebrating = false
@@ -460,7 +477,7 @@ final class Model {
             if new.isPreview {
                 if Task.isCancelled { return }
                 // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
-                guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
+                guard let done = run, done.isComplete else { next = nil; checked = []; return failure = stop ?? "Mole stopped before the end." }
                 let path = done.action == .clean ? done.listPath : nil
                 // Mole says there are old build folders, but only this lists them. A dry run: nothing is deleted.
                 let purge = done.steps.contains { $0.status == .review && $0.name == "Build artifacts" } ? try? await Mole.output(["purge", "--dry-run"], executable: mole) : nil

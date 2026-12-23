@@ -33,7 +33,7 @@ struct DustpawApp: App {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(model.snapshot == nil)
             }
             CommandMenu("Mole") {
-                Button("Run a checkup") { model.checkup() }
+                Button("Run a full checkup: Clean, then Optimize") { model.checkup() }
                     .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
                 Button("Scan caches") { model.preview(.clean) }
                     .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
@@ -68,7 +68,8 @@ struct RootView: View {
                     let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
                     let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), stage = model.isOnStage ? Stage(size: panel) : nil
                     HStack(spacing: 0) {
-                        ZStack { if !model.isEditing { SidebarView().transition(aside) } }
+                        // The menu stays in sight while the page changes: its rings keep their moves.
+                        ZStack { if !model.isEditing { SidebarView().transaction { $0.disablesAnimations = false }.transition(aside) } }
                             .frame(width: 208)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isEditing)
                         VStack(spacing: 0) {

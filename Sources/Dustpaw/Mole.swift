@@ -110,6 +110,10 @@ struct Run {
     let started = Date()
     /// How many sections the last run had, for the progress bar.
     let expectedSections: Int
+    /// One of the two scans of a checkup.
+    var isCheckup = false
+    /// From 0 to 1, by the sections Mole went through.
+    var part: Double { min(1, max(0, Double(sections.count) - 0.5) / Double(max(expectedSections, sections.count, 1))) }
 
     private(set) var sections: [Section] = []
     private(set) var summary: [String] = []

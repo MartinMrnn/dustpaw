@@ -166,6 +166,19 @@ private extension Orbit {
     model.apply(); #expect(!model.isRunning && !model.isOnStage && hide() == 1 && model.isRunning && model.isOnStage)
 }
 
+@MainActor @Test func aCheckupNeverStopsBetweenItsScans() {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: "/usr/bin/true")
+    defer { model.cancel(); try? FileManager.default.removeItem(at: file) }
+    model.go(.optimize)
+    model.finish(Report(run("➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
+    // Clean ends while the cards of Optimize are open: they have to leave first.
+    var hidden: [() -> Void] = []; model.turn = { hidden.append($0) }
+    model.next = .optimize; model.end(Report(run("Potential space: 0B")))
+    #expect(hidden.count == 1 && model.next == .optimize && !model.checked.contains(.clean), "the menu waits with the page")
+    model.turn = { $0() }; hidden.forEach { $0() }
+    #expect(model.isRunning && model.run?.isCheckup == true && model.checked.contains(.clean) && model.isOnStage)
+}
+
 @Test func onlyTheEndOfTheLogIsRead() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).log")
     defer { try? FileManager.default.removeItem(at: file) }
