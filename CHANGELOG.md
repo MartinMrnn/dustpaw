@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 · 2026-12-23 · your own Overview
+
+- **The Overview is now made of widgets**: **Edit widgets** (⌘E) opens a library on the left. Drag a widget in and the others make room, click the red mark to take one out, use its corner to change its size. There are sixteen, ten of them new: temperature, graphics, memory by app, disk activity, disk by category, apps by source, Mac age, Bluetooth, uptime and last cleanup. Your layout is kept, and **Restore default** brings back the first one (#3)
+
 ## 1.3.1 · 2026-12-23 · clearer words
 
 - **The small texts say less, and say it clearly**: no more "nothing is changed" on every page, no more explanations of how the app works inside. A line is there when it tells you something: how long it takes, how many files, what to do next (#16)
