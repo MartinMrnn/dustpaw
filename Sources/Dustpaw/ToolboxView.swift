@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// What was made for the AI tools, and which of them use it.
@@ -19,11 +20,10 @@ struct ToolboxView: View {
     }
 
     private var listing: Listing {
-        let all = ai.gear ?? []
-        let kinds = [Gear.Kind.skill, .plugin, .connector, .agent, .instructions].compactMap { kind in
-            let n = all.filter { $0.kind == kind }.count
-            return n == 0 ? nil : count(n, kind == .instructions ? "instruction" : kind.rawValue.lowercased())
-        }
+        // The lines without a date keep this order.
+        let groups = Gear.Kind.allCases.map { kind in (ai.gear ?? []).filter { $0.kind == kind }.sorted { ($0.name, $0.id) < ($1.name, $1.id) } }.filter { !$0.isEmpty }
+        let all = groups.flatMap { $0 }
+        let kinds = groups.map { count($0.count, $0[0].kind == .instructions ? "instruction" : $0[0].kind.rawValue.lowercased()) }
         return Listing(
             title: Page.toolbox.rawValue, summary: all.isEmpty ? "What your AI tools know how to do" : kinds.joined(separator: ", "),
             value: "Last used", sort: .value, filters: ["Skills", "Connectors", "Agents", "Instructions"], things: "", notice: notice,
@@ -51,7 +51,7 @@ private struct GearDetails: View {
         if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) {
             VStack(alignment: .leading, spacing: 2) { Text(words.title).font(.system(size: 12, weight: .semibold)); Text(words.text).font(Theme.caption) }
                 .foregroundStyle(Mood.Level.warning.ink).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Mood.Level.warning.fill.opacity(0.12), in: .rect(cornerRadius: 8))
+                .background(Theme.caution, in: .rect(cornerRadius: 8))
                 .accessibilityElement(children: .combine)
         }
         Facts(gear.facts(home: ai.home))
@@ -62,24 +62,58 @@ private struct GearDetails: View {
     }
 }
 
-/// Who uses a line, put down a little tilted. Same shadows as the sheets of Clean.
+/// Who uses a line, their logos a little tilted.
 struct ToolLogos: View {
     let tools: [Tool]
     var body: some View {
-        HStack(spacing: -12) {
-            ForEach(tools, id: \.self) { tool in
-                Group {
-                    if let logo = Logo.of([tool.app.id]) { Image(nsImage: logo).resizable().interpolation(.high) }
-                    else { IconView(.terminal).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).background(.white, in: .rect(cornerRadius: 6)) }
-                }
-                .frame(width: 32, height: 32)
-                .rotation3DEffect(.degrees(-26), axis: (x: 0, y: 1, z: 0), perspective: 0.2)
-                .rotationEffect(.degrees(-5))
-                .shadow(color: Theme.text.opacity(0.45), radius: 0.5).shadow(color: Theme.text.opacity(0.14), radius: 2, y: 1.5)
-            }
+        HStack(spacing: -20) { ForEach(tools, id: \.self) { Image(nsImage: $0.logo) } }
+            // The room of the shadows sticks out: the logos line up with the columns.
+            .padding(.horizontal, -4)
+            .help(tools.map(\.rawValue).formatted(.list(type: .and).locale(english)))
+            .accessibilityHidden(true)
+    }
+}
+
+extension Tool {
+    @MainActor private static var logos: [Tool: NSImage] = [:]
+
+    /// The icon of its app, tilted, with the shadows of the sheets of Clean. Drawn once: a long list scrolls without working them out.
+    @MainActor var logo: NSImage {
+        if let logo = Self.logos[self] { return logo }
+        let flat = Logo.of([app.id]) ?? NSImage(size: CGSize(width: 32, height: 32), flipped: false) { frame in
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 3), xRadius: 6, yRadius: 6).fill()
+            Icon.terminal.image.draw(in: frame.insetBy(dx: 8, dy: 8))
+            return true
         }
-        .help(tools.map(\.rawValue).formatted(.list(type: .and).locale(english)))
-        .accessibilityHidden(true)
+        let tilted = Self.tilted(flat)
+        let logo = NSImage(size: CGSize(width: 40, height: 40), flipped: false) { frame in
+            for (blur, drop, strength) in [(4.0, -1.5, 0.14), (1.0, 0.0, 0.45)] {
+                let shadow = NSShadow()
+                shadow.shadowBlurRadius = blur; shadow.shadowOffset = CGSize(width: 0, height: drop); shadow.shadowColor = NSColor(Theme.text.opacity(strength))
+                shadow.set()
+                tilted.draw(in: frame)
+            }
+            return true
+        }
+        Self.logos[self] = logo
+        return logo
+    }
+
+    /// Turned by 5°, then by 26° around its upright axis, seen from five times its width. In the middle of 40 points for 32.
+    @MainActor private static func tilted(_ flat: NSImage) -> NSImage {
+        var frame = CGRect(x: 0, y: 0, width: 128, height: 128)
+        let tilt = CIFilter.perspectiveTransform()
+        guard let picture = flat.cgImage(forProposedRect: &frame, context: nil, hints: nil) else { return flat }
+        let side = Double(picture.width), turn = 5 * Double.pi / 180, depth = 26 * Double.pi / 180
+        func corner(_ x: Double, _ y: Double) -> CGPoint {
+            let across = x * cos(turn) - y * sin(turn), up = x * sin(turn) + y * cos(turn), near = 5 / (5 - across * sin(depth))
+            return CGPoint(x: (across * cos(depth) * near + 0.625) * side, y: (up * near + 0.625) * side)
+        }
+        tilt.inputImage = CIImage(cgImage: picture)
+        (tilt.topLeft, tilt.topRight, tilt.bottomRight, tilt.bottomLeft) = (corner(-0.5, 0.5), corner(0.5, 0.5), corner(0.5, -0.5), corner(-0.5, -0.5))
+        guard let image = tilt.outputImage, let drawn = CIContext().createCGImage(image, from: CGRect(x: 0, y: 0, width: side * 1.25, height: side * 1.25)) else { return flat }
+        return NSImage(cgImage: drawn, size: CGSize(width: 40, height: 40))
     }
 }
 
@@ -138,14 +172,14 @@ extension Gear.Signal {
             let month = day.formatted(isThisYear ? .dateTime.month(.wide).locale(english) : .dateTime.month(.wide).year().locale(english))
             return ("Not used since \(month)", "Claude Code still reads its \(gear.kind == .plugin ? "descriptions" : "description") at the start of every conversation.")
         case .folderGone:
-            let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: gear.file.path)).map { URL(fileURLWithPath: $0, relativeTo: gear.file.deletingLastPathComponent()).standardizedFileURL }
+            let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: gear.file.path)).map { URL(fileURLWithPath: $0, relativeTo: gear.file.deletingLastPathComponent()).resolvingSymlinksInPath() }
             let what = gear.kind == .skill ? "folder" : "file"
             return ("Its \(what) is gone", target.map { "This is a link to “\($0.lastPathComponent)” in \(place(of: $0.path, in: home)), which no longer exists." } ?? "This is a link to a \(what) that no longer exists.")
         case .programGone:
             guard case .here(let program?) = gear.start else { return ("Its program is gone", "\(names(gear.tools)) can’t use this connector.") }
             return ("Its program is gone", "“\(program)” is no longer on this Mac, so \(names(gear.tools)) can’t use this connector.")
         case .tooLong(let lines): return (count(lines, "line"), "Claude Code advises fewer than 200: the longer it is, the less closely it is followed.")
-        case .tooBig(let length): return (bytes(Double(length)), "Codex stops reading after the first 32 KB.")
+        case .tooBig(let length): return (bytes(Double(length)), "Codex stops reading after the first 32 kB.")
         }
     }
 }

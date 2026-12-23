@@ -2,7 +2,7 @@ import Foundation
 
 /// One thing made for the AI tools.
 struct Gear: Identifiable, Sendable {
-    enum Kind: String, Sendable { case skill = "Skill", plugin = "Plugin", connector = "Connector", agent = "Agent", instructions = "Instructions" }
+    enum Kind: String, CaseIterable, Sendable { case skill = "Skill", plugin = "Plugin", connector = "Connector", agent = "Agent", instructions = "Instructions" }
     /// How a connector starts: the name of a site or of a program. Never its address or its arguments, they can hold a key.
     enum Start: Equatable, Sendable { case online(String?), here(String?) }
     struct Reader: Equatable, Sendable {
@@ -213,7 +213,7 @@ struct Toolbox: Sendable {
         let installed = json(home.appending(path: ".claude/plugins/installed_plugins.json"))?["plugins"] as? [String: [[String: Any]]] ?? [:]
         let enabled = json(home.appending(path: ".claude/settings.json"))?["enabledPlugins"] as? [String: Any] ?? [:]
         return installed.compactMap { key, places in
-            guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0) }).first(where: \.isThere) else { return nil }
+            guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }).first(where: \.isThere) else { return nil }
             let isOff = enabled[key] as? Bool == false
             let inside = [Shelf("skills", .skill, .claude), Shelf("agents", .agent, .claude), Shelf("commands", .instructions, .claude)].map { shelf in (shelf, items(on: shelf, in: folder)) }
             var one = Gear(kind: .plugin, name: String(key.prefix { $0 != "@" }), file: folder, readers: [.init(tool: .claude, isOff: isOff)])

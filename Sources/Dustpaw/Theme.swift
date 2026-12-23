@@ -16,6 +16,8 @@ enum Theme {
     static let selection = Color(hex: 0xE4F0FE)
     /// Behind what removes something, under the pointer.
     static let danger = Color(hex: 0xFDEBEC)
+    /// Behind what is worth a look.
+    static let caution = Color(hex: 0xFFF6E5)
 
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)

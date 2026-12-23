@@ -260,7 +260,8 @@ private struct EntryRow: View {
                         Text(entry.name).font(Theme.label).foregroundStyle(Theme.text).truncationMode(.middle)
                         if entry.isFlagged { Circle().fill(Mood.Level.warning.fill).frame(width: 7, height: 7) }
                     }
-                    if !entry.detail.isEmpty { Text(entry.detail).truncationMode(.middle) }
+                    // A path keeps its end, a project keeps its name.
+                    if !entry.detail.isEmpty { Text(entry.detail).truncationMode(entry.tools.isEmpty ? .middle : .tail) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !entry.tools.isEmpty { ToolLogos(tools: entry.tools) }
