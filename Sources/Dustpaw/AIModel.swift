@@ -32,10 +32,27 @@ final class AIModel {
 
     /// Back from another app: something may be gone, a folder may be allowed.
     func comeBack(to page: Page) {
-        conversations?.removeAll { !FileManager.default.fileExists(atPath: $0.file.path) }
-        repos?.removeAll { !FileManager.default.fileExists(atPath: $0.folder.path) }
+        forgetMissing()
         let isAllowed = refused.contains { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) != nil }
         if isAllowed { reload(page) } else { open(page) }
+    }
+
+    /// Puts the lists back as they are now. A list read in the meantime stays.
+    func keep() -> () -> Void {
+        { [conversations, repos] in
+            self.conversations = conversations ?? self.conversations
+            self.repos = repos ?? self.repos
+            self.read[.repos] = nil
+            self.forgetMissing()
+        }
+    }
+
+    func forgetMissing() {
+        let count = conversations?.count
+        conversations?.removeAll { !FileManager.default.fileExists(atPath: $0.file.path) }
+        repos?.removeAll { !FileManager.default.fileExists(atPath: $0.folder.path) }
+        // Each repo says how many it has.
+        if conversations?.count != count { read[.repos] = nil }
     }
 
     private func refresh(_ page: Page) async {

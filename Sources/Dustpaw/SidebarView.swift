@@ -7,6 +7,10 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             SidebarItem(page: .overview, icon: .gauge)
+            group("Checkup")
+            SidebarItem(page: .clean, icon: .brush, selected: .brushSolid)
+            SidebarItem(page: .optimize, icon: .sliders)
+            SidebarItem(page: .history, icon: .history)
             group("Files")
             SidebarItem(page: .apps, icon: .appWindow)
             SidebarItem(page: .large, icon: .hardDriveMenu)
@@ -15,10 +19,6 @@ struct SidebarView: View {
             group("AI")
             SidebarItem(page: .conversations, icon: .messages, selected: .messagesSolid)
             SidebarItem(page: .repos, icon: .folderGit, selected: .folderGitSolid)
-            group("Checkup")
-            SidebarItem(page: .clean, icon: .brush, selected: .brushSolid)
-            SidebarItem(page: .optimize, icon: .sliders)
-            SidebarItem(page: .history, icon: .history)
             Spacer(minLength: 0)
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

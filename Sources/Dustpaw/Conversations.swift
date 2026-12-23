@@ -14,6 +14,8 @@ enum Tool: String, CaseIterable {
         case .antigravity: ("Antigravity", "com.google.antigravity")
         }
     }
+    /// A file for each conversation, that the tool can do without. The others have an index or a database that would still name it.
+    var ownsItsFiles: Bool { self == .claude || self == .codex }
     /// The link to one conversation, for the tools that have one.
     func link(_ key: String) -> URL? {
         guard UUID(uuidString: key) != nil else { return nil }
@@ -41,6 +43,12 @@ struct Conversation: Identifiable, Sendable {
 
     /// A tool can keep the same conversation in two folders.
     var id: String { "\(file.path) \(key)" }
+
+    /// What goes to the Trash. Claude Code keeps the subagents and the images in a folder of the same name.
+    var items: [URL] {
+        let folder = file.deletingPathExtension()
+        return tool == .claude && FileManager.default.fileExists(atPath: folder.path) ? [file, folder] : [file]
+    }
 
     /// Read from the path alone: looking at the disk could make macOS ask for access.
     func project(home: URL) -> String? {
@@ -117,6 +125,15 @@ struct Conversations: Sendable {
         }
     }
 
+    /// Claude Code would write the rest of it in a new file. It notes each session that runs.
+    func isOpen(_ conversation: Conversation) -> Bool {
+        conversation.tool == .claude && children(home.appending(path: ".claude/sessions")).contains { file in
+            guard let data = try? Data(contentsOf: file), let session = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  session["sessionId"] as? String == conversation.key, let process = session["pid"] as? Int32 else { return false }
+            return kill(process, 0) == 0
+        }
+    }
+
     private func claudeFirst(_ file: URL) -> String? {
         var first: String?
         eachLine(file, containing: "\"user\"") { line in first = Self.typed(line); return first == nil }
@@ -159,10 +176,11 @@ struct Conversations: Sendable {
         let version = { (file: URL) in Int(file.deletingPathExtension().lastPathComponent.dropFirst("state_".count)) ?? 0 }
         guard let file = children(home.appending(path: ".codex")).filter({ $0.lastPathComponent.hasPrefix("state_") && $0.pathExtension == "sqlite" })
             .max(by: { version($0) < version($1) }) else { return [] }
-        return try Database(file).rows("select id, title, first_user_message, cwd, created_at, updated_at, rollout_path from threads where coalesce(agent_role, '') = ''").map { row in
-            let rollout = URL(fileURLWithPath: row[6] ?? file.path)
+        return try Database(file).rows("select id, title, first_user_message, cwd, created_at, updated_at, rollout_path from threads where coalesce(agent_role, '') = ''").compactMap { row in
+            // Codex packs the old ones, and leaves out those whose file is gone.
+            guard let path = row[6], let rollout = [path, path + ".zst"].map(URL.init(fileURLWithPath:)).first(where: exists) else { return nil }
             return Conversation(tool: .codex, key: row[0] ?? "", title: Self.title(row[1], or: { row[2] }), folder: row[3],
-                                started: seconds(row[4]), used: seconds(row[5]), bytes: HomeScan.weight(of: rollout), file: exists(rollout) ? rollout : file)
+                                started: seconds(row[4]), used: seconds(row[5]), bytes: HomeScan.weight(of: rollout), file: rollout)
         }
     }
 

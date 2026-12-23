@@ -11,12 +11,17 @@ struct Repo: Identifiable, Sendable {
 
     var id: String { folder.path }
     var name: String { folder.lastPathComponent }
+    /// Some people keep their settings in a repo that is the home folder itself.
+    func holds(_ home: URL) -> Bool { (home.path + "/").hasPrefix(folder.path + "/") }
 }
 
 /// Finds the repos and asks Git about them. Nothing is changed, nothing is fetched, and no command hidden in a repo is run.
 struct Repos: Sendable {
     /// What waits in a repo. `toPush` is nil without a remote branch.
     enum Pending: Equatable { case unknown, known(changes: Int, toPush: Int?) }
+
+    /// What would be lost with a repo.
+    enum Risk: Equatable { case unknown, changes, commits, copies([String]) }
 
     var home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -57,6 +62,29 @@ struct Repos: Sendable {
         // "# branch.ab +2 -0": commits the remote branch lacks, then the ones it has more.
         let ahead = status.first { $0.hasPrefix("# branch.ab ") }?.split(separator: " ")[2].dropFirst()
         return .known(changes: status.filter { !$0.hasPrefix("#") }.count, toPush: ahead.flatMap { Int($0) })
+    }
+
+    /// `toPush` is about one branch: here, all of them and what is stashed.
+    func risks(of repo: Repo) async -> [Risk] {
+        guard case .known(let changes, _) = await pending(repo) else { return [.unknown] }
+        var risks: [Risk] = changes > 0 ? [.changes] : []
+        // The commits of a second working copy are in the first one.
+        if repo.original == nil {
+            guard let count = await git(["rev-list", "--count", "--all", "--not", "--remotes"], in: repo.folder)?.first else { return [.unknown] }
+            if count != "0" { risks.append(.commits) }
+        }
+        let copies = copies(of: repo.folder)
+        return copies.isEmpty ? risks : risks + [.copies(copies)]
+    }
+
+    /// Its other working copies. Each has a note here with its place: "/…/shop-app-login/.git".
+    private func copies(of folder: URL) -> [String] {
+        let notes = (try? FileManager.default.contentsOfDirectory(at: folder.appending(path: ".git/worktrees"), includingPropertiesForKeys: nil)) ?? []
+        return notes.compactMap { note in
+            guard let place = try? String(contentsOf: note.appending(path: "gitdir"), encoding: .utf8).trimmingCharacters(in: .newlines) else { return nil }
+            let link = URL(fileURLWithPath: place, relativeTo: note)
+            return FileManager.default.fileExists(atPath: link.path) ? link.standardizedFileURL.deletingLastPathComponent().lastPathComponent : nil
+        }.sorted()
     }
 
     private func git(_ arguments: [String], in folder: URL) async -> [String]? {

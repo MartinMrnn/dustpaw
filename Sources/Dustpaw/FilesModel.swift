@@ -67,6 +67,20 @@ final class FilesModel {
         open(page)
     }
 
+    /// A copy is not what it was.
+    func compareAgain() { scan?.date = .distantPast; open(.duplicates) }
+
+    /// Puts the lists back as they are now. A list read in the meantime stays.
+    func keep() -> () -> Void {
+        { [scan, copies, apps] in
+            self.scan = scan ?? self.scan
+            self.apps = apps ?? self.apps
+            self.copies = copies ?? self.copies
+            if copies == nil { self.copiesDate = nil }
+            self.forgetMissing()
+        }
+    }
+
     func forgetMissing() {
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
         scan?.large.removeAll { !exists($0.path) }

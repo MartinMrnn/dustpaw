@@ -29,7 +29,17 @@ struct FileItem: Identifiable, Equatable, Sendable {
     let inode: UInt64
     let isPackage: Bool
     let isHidden: Bool
+    /// Duplicates only: the same for all copies, even once the first one is gone.
+    var group = ""
     var id: String { path }
+
+    /// Not changed since it was read.
+    private var isAsRead: Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && Int(info.st_size) == length && info.latest == changed
+    }
+    /// Another copy is really there: the last one must stay.
+    func hasTwin(in group: [FileItem]) -> Bool { isAsRead && group.contains { $0 != self && $0.isAsRead } }
 }
 
 struct AppItem: Identifiable, Equatable, Sendable {
@@ -38,6 +48,8 @@ struct AppItem: Identifiable, Equatable, Sendable {
     let size: Int
     /// macOS only knows it for some apps.
     let opened: Date?
+    /// From the App Store or an installer: only the Finder can ask for it.
+    let needsPassword: Bool
     var id: String { path }
 }
 
@@ -162,6 +174,7 @@ struct HomeScan: Sendable {
             .flatMap { groups($0) { digest(of: $0.path, upTo: .max) } }
             // The plainest name first: "photo.jpg" before "photo copy.jpg".
             .map { $0.sorted { (($0.path as NSString).lastPathComponent.count, $0.path) < (($1.path as NSString).lastPathComponent.count, $1.path) } }
+            .map { copies in copies.map { var copy = $0; copy.group = copies[0].path; return copy } }
             .sorted { ($0[0].length, $1[0].path) > ($1[0].length, $0[0].path) }
     }
 
@@ -192,7 +205,8 @@ struct HomeScan: Sendable {
             let known = MDItemCreateWithURL(nil, app as CFURL)
             return AppItem(path: app.path, version: Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String,
                            size: known.flatMap { MDItemCopyAttribute($0, "kMDItemPhysicalSize" as CFString) as? Int } ?? weight(of: app),
-                           opened: lastOpened(app.path))
+                           opened: lastOpened(app.path),
+                           needsPassword: ![app, app.deletingLastPathComponent()].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) })
         }.sorted { $0.size > $1.size }
     }
     /// What a file takes on the disk, or a folder with all it holds.
