@@ -5,6 +5,8 @@ struct Gear: Identifiable, Sendable {
     enum Kind: String, CaseIterable, Sendable { case skill = "Skill", plugin = "Plugin", connector = "Connector", agent = "Agent", instructions = "Instructions" }
     /// How a connector starts: the name of a site or of a program. Never its address or its arguments, they can hold a key.
     enum Start: Equatable, Sendable { case online(String?), here(String?) }
+    /// What brought it, when it is not a file or a setting of its own. `tool`: it comes with the tool.
+    enum Origin: Equatable, Sendable { case account, plugin(String), appExtension, tool }
     struct Reader: Equatable, Sendable {
         let tool: Tool
         /// The chat of the Claude app has its own connectors.
@@ -35,8 +37,11 @@ struct Gear: Identifiable, Sendable {
     var secrets = 0
     var settings: [URL] = []
     var uses: Int?, used: Date?
+    var origin: Origin?
+    /// What the Claude account holds is online: the last time this Mac knew.
+    var seen: Date?
 
-    var id: String { "\(file.path) \(project ?? "") \(name)" }
+    var id: String { "\(file.path) \(project ?? "") \(name)" + (origin.map { " \($0)" } ?? "") }
     var tools: [Tool] { Tool.allCases.filter { tool in readers.contains { $0.tool == tool } } }
     /// What "Open" opens.
     var text: URL {
@@ -89,12 +94,16 @@ struct Toolbox: Sendable {
         for index in found.gear.indices where found.gear[index].kind == .skill && found.gear[index].tools.contains(.claude) {
             (found.gear[index].uses, found.gear[index].used) = uses[found.gear[index].name] ?? (nil, nil)
         }
-        found.gear += plugins(Self.uses(settings["pluginUsage"]))
+        found.gear += accountSkills(uses) + builtIn()
+        let off = turnedOff(), plugins = plugins(Self.uses(settings["pluginUsage"]), off: off)
+        found.gear += plugins.filter { $0.kind == .plugin }
         var servers = Found()
         for (path, reader) in [(".claude.json", Gear.Reader(tool: .claude)), (".codex/config.toml", .init(tool: .codex)), (".cursor/mcp.json", .init(tool: .cursor)), (".gemini/config/mcp_config.json", .init(tool: .antigravity)),
                                ("Library/Application Support/Claude/claude_desktop_config.json", .init(tool: .claude, isApp: true))] {
             servers = servers + connectors(in: home.appending(path: path), reader)
         }
+        for index in servers.gear.indices where servers.gear[index].readers[0].tool == .cursor && off.contains("user-\(servers.gear[index].name)") { servers.gear[index].readers[0].isOff = true }
+        servers.gear += plugins.filter { $0.kind == .connector } + extensions() + account(settings["claudeAiMcpEverConnected"] as? [String] ?? [])
         for (path, project) in settings["projects"] as? [String: [String: Any]] ?? [:] {
             servers.gear += connectors(project["mcpServers"], in: claude, Gear.Reader(tool: .claude), project: (path as NSString).lastPathComponent)
         }
@@ -201,7 +210,34 @@ struct Toolbox: Sendable {
         return [:]
     }
 
-    // MARK: what Claude Code keeps
+    // MARK: what comes with a tool, an account or a plugin
+
+    private func folders(in folder: URL) -> [URL] {
+        let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+        return all.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+    }
+    private static func changed(_ file: URL) -> Date { (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+    private static func date(_ milliseconds: Any?) -> Date? { (milliseconds as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } }
+
+    /// One line for each tool: nobody chose them.
+    private func builtIn() -> [Gear] {
+        [(".cursor/skills-cursor", Tool.cursor), (".codex/skills/.system", .codex), (".gemini/antigravity/builtin/skills", .antigravity)].compactMap { path, tool in
+            let skills = items(on: Shelf(path, .skill, tool), in: home).count, folder = home.appending(path: path)
+            return skills == 0 ? nil : Gear(kind: .skill, name: "Built into \(tool.rawValue)", file: folder, readers: [.init(tool: tool)], holds: count(skills, "skill"), bytes: HomeScan.weight(of: folder), origin: .tool)
+        }
+    }
+
+    /// The skills of the Claude account, which Claude Code copies here.
+    private func accountSkills(_ uses: [String: (Int?, Date?)]) -> [Gear] {
+        let accounts = folders(in: home.appending(path: ".claude/skills/synced")).sorted { Self.changed($0) > Self.changed($1) }
+        var names = Set<String>()
+        return accounts.flatMap { gear(on: [Shelf(".claude/skills/synced/\($0.lastPathComponent)", .skill, .claude)], in: home) }.filter { names.insert($0.name).inserted }.map { one in
+            var one = one
+            (one.origin, one.items) = (.account, [])
+            (one.uses, one.used) = uses["anthropic-skills:\(one.name)"] ?? (nil, nil)
+            return one
+        }
+    }
 
     private static func uses(_ counters: Any?) -> [String: (Int?, Date?)] {
         (counters as? [String: [String: Any]] ?? [:]).compactMapValues { counter in
@@ -210,31 +246,127 @@ struct Toolbox: Sendable {
         }
     }
 
-    private func plugins(_ uses: [String: (Int?, Date?)]) -> [Gear] {
+    /// The plugins of each tool, and the connectors they bring.
+    private func plugins(_ uses: [String: (Int?, Date?)], off: Set<String>) -> [Gear] {
         let installed = json(home.appending(path: ".claude/plugins/installed_plugins.json"))?["plugins"] as? [String: [[String: Any]]] ?? [:]
         let enabled = json(home.appending(path: ".claude/settings.json"))?["enabledPlugins"] as? [String: Any] ?? [:]
-        return installed.compactMap { key, places in
-            guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }).first(where: \.isThere) else { return nil }
-            let isOff = enabled[key] as? Bool == false
-            let inside = [Shelf("skills", .skill, .claude), Shelf("agents", .agent, .claude), Shelf("commands", .instructions, .claude)].map { shelf in (shelf, items(on: shelf, in: folder)) }
-            var one = Gear(kind: .plugin, name: String(key.prefix { $0 != "@" }), file: folder, readers: [.init(tool: .claude, isOff: isOff)])
-            one.about = json(folder.appending(path: ".claude-plugin/plugin.json"))?["description"] as? String
-            one.holds = zip(["skill", "agent", "command"], inside).filter { !$1.1.isEmpty }.map { count($1.1.count, $0) }.joined(separator: ", ")
-            one.bytes = HomeScan.weight(of: folder)
-            if !isOff {
-                let texts = inside.flatMap { shelf, items in items.map { shelf.kind == .skill ? $0.appending(path: "SKILL.md") : $0 } }.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
-                one.words = texts.map(Self.header).filter { $0["disable-model-invocation"] != "true" }.compactMap { $0["description"] }.map(Self.words).reduce(0, +)
-            }
-            (one.uses, one.used) = uses[key] ?? (nil, nil)
-            return one
+        var found = installed.flatMap { key, places -> [Gear] in
+            guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }).first(where: \.isThere) else { return [] }
+            return plugin(String(key.prefix { $0 != "@" }), in: folder, [.init(tool: .claude, isOff: enabled[key] as? Bool == false)], uses[key])
         }
+        // Those of the Claude account. Two accounts can have the same one.
+        let lists = folders(in: claudeApp.appending(path: "local-agent-mode-sessions")).flatMap(folders).map { $0.appending(path: "rpm/manifest.json") }.sorted { Self.changed($0) > Self.changed($1) }
+        var known = Set<String>()
+        for list in lists {
+            let settings = json(list) ?? [:]
+            for id in (settings["plugins"] as? [[String: Any]] ?? []).compactMap({ $0["id"] as? String }) where !id.contains("/") && known.insert(id).inserted {
+                let folder = list.deletingLastPathComponent().appending(path: id)
+                guard folder.isThere else { continue }
+                let name = manifest(of: folder)["name"] as? String ?? id
+                found += plugin(name, in: folder, Self.inClaude, uses["\(name)@synced"], seen: Self.date(settings["lastUpdated"]) ?? Self.changed(list))
+            }
+        }
+        // <shop>/<plugin>/<version>
+        func cached(_ path: String) -> [(id: String, name: String, folder: URL)] {
+            folders(in: home.appending(path: path)).flatMap { shop in
+                folders(in: shop).compactMap { plugin in
+                    folders(in: plugin).max { Self.changed($0) < Self.changed($1) }.map { ("\(plugin.lastPathComponent)@\(shop.lastPathComponent)", plugin.lastPathComponent, $0) }
+                }
+            }
+        }
+        for one in cached(".cursor/plugins/cache") { found += plugin(one.name, in: one.folder, [.init(tool: .cursor)], off: off) }
+        let codex = (try? String(contentsOf: home.appending(path: ".codex/config.toml"), encoding: .utf8)).map { Self.tables("plugins", toml: $0) } ?? [:]
+        for one in cached(".codex/plugins/cache") {
+            guard let settings = codex[one.id] else { continue }
+            found += plugin(one.name, in: one.folder, [.init(tool: .codex, isOff: settings["enabled"] as? Bool == false)])
+        }
+        for folder in folders(in: home.appending(path: ".gemini/config/plugins")) { found += plugin(folder.lastPathComponent, in: folder, [.init(tool: .antigravity)]) }
+        return found
+    }
+
+    private func manifest(of plugin: URL) -> [String: Any] {
+        [".claude-plugin/", ".cursor-plugin/", ".codex-plugin/", ""].lazy.compactMap { json(plugin.appending(path: $0 + "plugin.json")) }.first ?? [:]
+    }
+
+    /// `seen` when it comes from the Claude account.
+    private func plugin(_ name: String, in folder: URL, _ readers: [Gear.Reader], _ uses: (Int?, Date?)? = nil, seen: Date? = nil, off: Set<String> = []) -> [Gear] {
+        let isOff = readers.allSatisfy(\.isOff), manifest = manifest(of: folder)
+        let inside = [Shelf("skills", .skill, .claude), Shelf("agents", .agent, .claude), Shelf("commands", .instructions, .claude)].map { shelf in (shelf, items(on: shelf, in: folder)) }
+        let settings = [".mcp.json", "mcp.json", "mcp_config.json"].map { folder.appending(path: $0) }.first(where: \.isThere)
+        // Some plugins name their connectors without a word around them.
+        let servers = settings.flatMap(json).map { $0["mcpServers"] ?? $0 } ?? manifest["mcpServers"]
+        let connectors = connectors(servers, in: settings ?? folder, readers[0], project: nil).map { connector in
+            var connector = connector
+            let isOff = isOff || connector.readers[0].isOff || off.contains("plugin-\(name)-\(connector.name)")
+            connector.readers = readers.map { .init(tool: $0.tool, isApp: $0.isApp, isOff: isOff) }
+            (connector.origin, connector.seen) = (.plugin(name), seen)
+            return connector
+        }
+        var one = Gear(kind: .plugin, name: name, file: folder, readers: readers)
+        one.about = manifest["description"] as? String
+        one.holds = (zip(["skill", "agent", "command"], inside).map { ($0, $1.1.count) } + [("connector", connectors.count)]).filter { $0.1 > 0 }.map { count($0.1, $0.0) }.joined(separator: ", ")
+        one.bytes = HomeScan.weight(of: folder)
+        if !isOff {
+            let texts = inside.flatMap { shelf, items in items.map { shelf.kind == .skill ? $0.appending(path: "SKILL.md") : $0 } }.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+            one.words = texts.map(Self.header).filter { $0["disable-model-invocation"] != "true" }.compactMap { $0["description"] }.map(Self.words).reduce(0, +)
+        }
+        (one.uses, one.used) = uses ?? (nil, nil)
+        (one.origin, one.seen) = (seen == nil ? nil : .account, seen)
+        return [one] + connectors
     }
 
     // MARK: connectors
 
+    private var claudeApp: URL { home.appending(path: "Library/Application Support/Claude") }
+    private static let inClaude = [Gear.Reader(tool: .claude), Gear.Reader(tool: .claude, isApp: true)]
+
+    /// The connectors turned off in Grok Build: "user-notes", "plugin-maps-maps". Only this key: others hold tokens.
+    private func turnedOff() -> Set<String> {
+        let text = try? Database(Conversations(home: home).cursorFile).rows("select value from ItemTable where key = 'cursor/disabledGlobalMcpServers'").first?[0]
+        return Set(text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String] ?? [])
+    }
+
+    /// The connectors of the Claude account, as the last session of each account had them. `ever`: the names Claude Code never forgets.
+    private func account(_ ever: [String]) -> [Gear] {
+        let places = ["claude-code-sessions", "local-agent-mode-sessions"].flatMap { folders(in: claudeApp.appending(path: $0)) }.flatMap(folders)
+        let last = Dictionary(grouping: places) { $0.pathComponents.suffix(2) }.values.compactMap { places -> (seen: Date, folder: URL, servers: [[String: Any]])? in
+            let files = places.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] }
+                .filter { $0.lastPathComponent.hasPrefix("local_") && $0.pathExtension == "json" }.map { ($0, Self.changed($0)) }.sorted { $0.1 > $1.1 }
+            // shortcut: the last five, they can weigh 1 MB each; more if the newest ones ever come without a list
+            return files.prefix(5).lazy.compactMap { file, changed in
+                json(file).flatMap { session in (session["remoteMcpServersConfig"] as? [[String: Any]]).map { (Self.date(session["lastActivityAt"]) ?? changed, places[0], $0) } }
+            }.first
+        }.sorted { $0.seen > $1.seen }
+        var found: [Gear] = []
+        for (seen, folder, servers) in last {
+            for server in servers {
+                guard let name = server["name"] as? String else { continue }
+                var one = connector(name, server.filter { $0.key == "url" }, in: folder, Self.inClaude[0], project: nil)
+                (one.readers, one.origin, one.seen) = (Self.inClaude, .account, seen)
+                if !found.contains(where: { $0.name == name && ($0.start == one.start || $0.file == folder) }) { found.append(one) }
+            }
+        }
+        for name in ever.map({ $0.replacing("claude.ai ", with: "") }) where !found.contains(where: { $0.name.lowercased() == name.lowercased() }) {
+            found.append(Gear(kind: .connector, name: name, file: home.appending(path: ".claude.json"), readers: [Self.inClaude[0]], origin: .account))
+        }
+        return found
+    }
+
+    /// The extensions of the Claude app: a connector in a folder.
+    private func extensions() -> [Gear] {
+        folders(in: claudeApp.appending(path: "Claude Extensions")).compactMap { folder in
+            guard let manifest = json(folder.appending(path: "manifest.json")) else { return nil }
+            let name = manifest["display_name"] as? String ?? manifest["name"] as? String ?? folder.lastPathComponent
+            var one = connector(name, (manifest["server"] as? [String: Any])?["mcp_config"] as? [String: Any] ?? [:], in: folder, Self.inClaude[1], project: nil)
+            one.readers[0].isOff = json(claudeApp.appending(path: "Claude Extensions Settings/\(folder.lastPathComponent).json"))?["isEnabled"] as? Bool == false
+            (one.about, one.bytes, one.origin) = (manifest["description"] as? String, HomeScan.weight(of: folder), .appExtension)
+            return one
+        }
+    }
+
     private func connectors(in file: URL, _ reader: Gear.Reader, project: String? = nil) -> Found {
         guard let data = try? Data(contentsOf: file), !data.isEmpty else { return Found() }
-        if file.pathExtension == "toml" { return Found(gear: connectors(Self.servers(toml: String(decoding: data, as: UTF8.self)), in: file, reader, project: project)) }
+        if file.pathExtension == "toml" { return Found(gear: connectors(Self.tables("mcp_servers", toml: String(decoding: data, as: UTF8.self)), in: file, reader, project: project)) }
         guard let settings = json(file) else { return Found(unreadable: [file]) }
         return Found(gear: connectors(settings["mcpServers"], in: file, reader, project: project))
     }
@@ -265,10 +397,10 @@ struct Toolbox: Sendable {
         return one
     }
 
-    /// The same connector in several tools is one line.
+    /// The same connector in several tools is one line. One that comes with a plugin leaves with it.
     private static func merged(_ gear: [Gear]) -> [Gear] {
         gear.reduce(into: []) { found, one in
-            if let index = found.firstIndex(where: { $0.name == one.name && $0.project == one.project && $0.start == one.start && $0.secrets == one.secrets }) {
+            if let index = found.firstIndex(where: { $0.name == one.name && $0.project == one.project && $0.start == one.start && $0.secrets == one.secrets && $0.origin == nil && one.origin == nil }) {
                 found[index].readers += one.readers
                 found[index].settings += one.settings.filter { !found[index].settings.contains($0) }
             } else { found.append(one) }
@@ -280,28 +412,28 @@ struct Toolbox: Sendable {
     }
 
     /// shortcut: the tables Codex itself writes, not all of TOML; a real reader if people write theirs another way
-    static func servers(toml: String) -> [String: [String: Any]] {
-        var servers: [String: [String: Any]] = [:], name: String?, part: String?
+    static func tables(_ kind: String, toml: String) -> [String: [String: Any]] {
+        var tables: [String: [String: Any]] = [:], name: String?, part: String?
         for line in toml.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if line.hasPrefix("[") {
-                let table = line.firstMatch(of: /^\[\s*mcp_servers\.("[^"]+"|'[^']+'|[\w\-]+)(?:\.([\w\-]+))?\s*\]/)
-                (name, part) = (table.map { $0.1.trimmingCharacters(in: ["\"", "'"]) }, table?.2.map(String.init))
-                if let name, servers[name] == nil { servers[name] = [:] }
+                let table = line.firstMatch(of: /^\[\s*(\w+)\.("[^"]+"|'[^']+'|[\w\-]+)(?:\.([\w\-]+))?\s*\]/).flatMap { $0.1 == kind ? $0 : nil }
+                (name, part) = (table.map { $0.2.trimmingCharacters(in: ["\"", "'"]) }, table?.3.map(String.init))
+                if let name, tables[name] == nil { tables[name] = [:] }
             } else if let name, let pair = line.firstMatch(of: /^["']?([\w\-]+)["']?\s*=\s*(.*)$/) {
                 let key = String(pair.1), value = pair.2
                 if let part {
-                    let known = servers[name]?[part] as? [String: Any] ?? [:]
-                    servers[name]?[part] = known.merging([key: true]) { $1 }
+                    let known = tables[name]?[part] as? [String: Any] ?? [:]
+                    tables[name]?[part] = known.merging([key: true]) { $1 }
                 } else if value.hasPrefix("{") {
-                    servers[name]?[key] = Dictionary(value.matches(of: /["']?([\w\-]+)["']?\s*=\s*(?:"(?:[^"\\]|\\.)*"|'[^']*')/).map { (String($0.1), true as Any) }) { $1 }
+                    tables[name]?[key] = Dictionary(value.matches(of: /["']?([\w\-]+)["']?\s*=\s*(?:"(?:[^"\\]|\\.)*"|'[^']*')/).map { (String($0.1), true as Any) }) { $1 }
                 } else if let text = value.firstMatch(of: /^(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/) {
-                    servers[name]?[key] = text.2.map(String.init) ?? String((text.1 ?? "").replacing(/\\(.)/) { $0.1 })
+                    tables[name]?[key] = text.2.map(String.init) ?? String((text.1 ?? "").replacing(/\\(.)/) { $0.1 })
                 } else if value.hasPrefix("true") || value.hasPrefix("false") {
-                    servers[name]?[key] = value.hasPrefix("true")
+                    tables[name]?[key] = value.hasPrefix("true")
                 }
             }
         }
-        return servers
+        return tables
     }
 }
 
@@ -321,7 +453,7 @@ extension Gear {
         case .skill, .plugin:
             if isGone { return .folderGone }
             // In a project, another version is on purpose.
-            if kind == .skill, project == nil, hash != nil, let other = all.first(where: { $0.kind == .skill && $0.project == nil && $0.name == name && $0.hash != nil && $0.hash != hash }) { return .twoVersions(other.id) }
+            if kind == .skill, project == nil, origin == nil, hash != nil, let other = all.first(where: { $0.kind == .skill && $0.project == nil && $0.origin == nil && $0.name == name && $0.hash != nil && $0.hash != hash }) { return .twoVersions(other.id) }
             if words != nil, let used, let limit = Calendar.current.date(byAdding: .day, value: -90, to: now), used < limit { return .unused(used) }
         case .connector: if isGone { return .programGone }
         case .instructions:

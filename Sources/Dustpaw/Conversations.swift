@@ -199,7 +199,7 @@ struct Conversations: Sendable {
 
     // MARK: Grok Build, everything in one database. It was called Cursor, and its folders still are
 
-    private var cursorFile: URL { home.appending(path: "Library/Application Support/Cursor/User/globalStorage/state.vscdb") }
+    var cursorFile: URL { home.appending(path: "Library/Application Support/Cursor/User/globalStorage/state.vscdb") }
 
     private func cursor() throws -> [Conversation] {
         guard exists(cursorFile) else { return [] }

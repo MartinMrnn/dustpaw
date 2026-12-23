@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import Dustpaw
 
@@ -19,6 +20,12 @@ private final class Home {
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url.appending(path: target))
     }
+    func database(_ path: String, _ sql: String) throws {
+        try write(path, "")
+        var handle: OpaquePointer?
+        #expect(sqlite3_open(url.appending(path: path).path, &handle) == SQLITE_OK && sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(handle)
+    }
     var own: Toolbox.Found { Toolbox(home: url).own() }
     func one(_ name: String) throws -> Gear { try #require(own.gear.first { $0.name == name }) }
 }
@@ -29,9 +36,11 @@ private final class Home {
     try home.skill(".codex/skills/.system/theirs"); try home.write(".claude/skills/synced/note.txt", "x")
     try home.write(".claude/agents/reader.md", "---\ndescription: Reads.\n---\n"); try home.write(".gemini/config/agents/checker/agent.md", "x")
     try home.write(".claude/CLAUDE.md", "one two\nthree\n"); try home.write(".codex/AGENTS.md", "x"); try home.write(".claude/rules/tests.md", "x")
-    let tools = Dictionary(uniqueKeysWithValues: home.own.gear.map { ($0.name, $0.tools) })
+    let theirs = try home.one("Built into Codex")
+    #expect(theirs.holds == "1 skill" && theirs.tools == [.codex] && theirs.items.isEmpty && theirs.signal(among: home.own.gear) == nil, "one line for all that a tool brings")
+    let tools = Dictionary(uniqueKeysWithValues: home.own.gear.filter { $0.origin == nil }.map { ($0.name, $0.tools) })
     #expect(tools == ["a": [.claude, .cursor], "b": [.codex, .cursor, .antigravity], "c": [.codex, .cursor], "d": [.cursor], "e": [.antigravity],
-                      "reader": [.claude, .cursor], "checker": [.antigravity], "CLAUDE.md": [.claude], "AGENTS.md": [.codex], "tests.md": [.claude]], "without what a tool brings itself")
+                      "reader": [.claude, .cursor], "checker": [.antigravity], "CLAUDE.md": [.claude], "AGENTS.md": [.codex], "tests.md": [.claude]])
     let claude = try home.one("CLAUDE.md")
     #expect(claude.words == 3 && claude.lines == 2)
     #expect(try home.one("a").words == 3 && home.one("a").about == "How we write.")
@@ -117,6 +126,70 @@ private final class Home {
     var everything = ""
     dump(found, to: &everything)
     #expect(!everything.contains(key), "whatever is shown comes from here")
+}
+
+private let account = "Library/Application Support/Claude/claude-code-sessions/ada/home"
+
+@Test func theAccountHasItsConnectors() throws {
+    let home = try Home(), key = "hunter2"
+    func session(_ path: String, _ day: Double, _ servers: String) throws {
+        try home.write("\(path).json", #"{"title":"\#(key)","lastActivityAt":\#(day * 1000)\#(servers.isEmpty ? "" : #","remoteMcpServersConfig":[\#(servers)]"#)}"#)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: day)], ofItemAtPath: home.url.appending(path: "\(path).json").path)
+    }
+    try session("\(account)/local_1", 1_766_000_000, #"{"name":"Gone","url":"https://gone.example.com"}"#)
+    try session("\(account)/local_2", 1_766_100_000, #"{"name":"Notes","url":"https://mcp.example.com/\#(key)?token=\#(key)","instructions":"\#(key)","tools":[{"name":"\#(key)"}]},{"name":"Maps","url":"https://maps.example.com"}"#)
+    try session("\(account)/local_3", 1_766_200_000, "")
+    try session("Library/Application Support/Claude/local-agent-mode-sessions/bob/work/local_4", 1_765_000_000, #"{"name":"Notes","url":"https://mcp.example.com"},{"name":"Mail","url":"https://mail.example.com"}"#)
+    try home.write(".claude.json", #"{"claudeAiMcpEverConnected":["claude.ai notes","claude.ai Calendar"],"mcpServers":{"Calendar":{"command":"npx"}}}"#)
+    let found = home.own.gear, named = Dictionary(uniqueKeysWithValues: found.filter { $0.origin == .account }.map { ($0.name, $0) })
+    #expect(Set(named.keys) == ["Notes", "Maps", "Mail", "Calendar"], "the last list of each account that has one")
+    let notes = try #require(named["Notes"]), calendar = try #require(named["Calendar"])
+    #expect(notes.start == .online("mcp.example.com") && notes.secrets == 1 && notes.seen == Date(timeIntervalSince1970: 1_766_100_000) && notes.readers.map(\.name) == ["Claude Code", "Claude app"])
+    #expect(calendar.seen == nil && calendar.start == nil && found.filter { $0.name == "Calendar" }.count == 2, "once connected, and maybe gone: not the one of the settings")
+    #expect(Set(found.map(\.id)).count == found.count && notes.manager == "claude.ai")
+    #expect(notes.facts(home: home.url).suffix(2).map(\.value) == ["Your Claude account", date(Date(timeIntervalSince1970: 1_766_100_000))])
+    var everything = ""
+    dump(found, to: &everything)
+    #expect(!everything.contains(key))
+}
+
+@Test func theAccountHasItsSkills() throws {
+    let home = try Home()
+    try home.skill(".claude/skills/synced/ada_home/pdf", "Theirs"); try home.skill(".claude/skills/synced/ada_home/.staging/1/pdf"); try home.skill(".claude/skills/pdf", "Mine")
+    try home.write(".claude.json", #"{"skillUsage":{"anthropic-skills:pdf":{"usageCount":4,"lastUsedAt":1766000000000}}}"#)
+    let all = home.own.gear, theirs = try #require(all.first { $0.origin == .account })
+    #expect(all.count == 2 && theirs.uses == 4 && theirs.items.isEmpty && theirs.manager == "claude.ai", "it would come back")
+    #expect(all.allSatisfy { $0.signal(among: all, now: Date(timeIntervalSince1970: 1_766_000_000)) == nil }, "Claude Code tells them apart")
+}
+
+@Test func theClaudeAppHasItsExtensions() throws {
+    let home = try Home(), app = "Library/Application Support/Claude", key = "hunter2"
+    try home.write("\(app)/Claude Extensions/files/manifest.json", #"{"name":"files","display_name":"My files","description":"Reads files.","server":{"type":"node","mcp_config":{"command":"node","args":["${__dirname}/\#(key)"],"env":{"KEY":"\#(key)"}}}}"#)
+    try home.write("\(app)/Claude Extensions Settings/files.json", #"{"isEnabled":false,"userConfig":{"key":"\#(key)"}}"#)
+    try home.write("\(app)/Claude Extensions/plain/manifest.json", #"{"name":"plain"}"#); try home.write("\(app)/Claude Extensions/broken/manifest.json", "{")
+    let files = try home.one("My files")
+    #expect(files.readers.map(\.name) == ["Claude app"] && files.readers[0].isOff && files.start == .here("node") && files.secrets == 1 && files.about == "Reads files.")
+    #expect(try home.one("plain").readers[0].isOff == false && home.own.gear.count == 2)
+    var everything = ""
+    dump(home.own, to: &everything)
+    #expect(!everything.contains(key))
+}
+
+@Test func everyToolHasItsPlugins() throws {
+    let home = try Home(), grok = ".cursor/plugins/cache/shop", codex = ".codex/plugins/cache/shop", rpm = "Library/Application Support/Claude/local-agent-mode-sessions/ada/home/rpm"
+    try home.skill("\(grok)/maps/v1/skills/route"); try home.write("\(grok)/maps/v1/mcp.json", #"{"maps":{"url":"https://maps.example.com"}}"#); try home.write("\(grok)/maps/v1/.cursor-plugin/plugin.json", #"{"description":"Finds the way."}"#)
+    try home.write("\(grok)/draw/v1/.cursor-plugin/plugin.json", #"{"mcpServers":{"draw":{"command":"npx"}}}"#); try home.write(".cursor/mcp.json", #"{"mcpServers":{"notes":{"command":"npx"},"other":{"command":"npx"}}}"#)
+    try home.database("Library/Application Support/Cursor/User/globalStorage/state.vscdb", #"create table ItemTable (key text unique, value blob); insert into ItemTable values ('cursor/disabledGlobalMcpServers', '["user-notes","plugin-draw-draw"]')"#)
+    try home.skill("\(codex)/pdf/1/skills/pdf"); try home.skill("\(codex)/left/1/skills/left"); try home.write(".codex/config.toml", "[plugins.\"pdf@shop\"]\nenabled = false\n[mcp_servers.docs]\ncommand = \"npx\"\n")
+    try home.write(".codex/.tmp/plugins/plugins/catalogue/plugin.json", "{}"); try home.skill(".gemini/config/plugins/sheets/skills/sheets")
+    try home.write("\(rpm)/manifest.json", #"{"lastUpdated":1766000000000,"plugins":[{"id":"plugin_1"},{"id":"plugin_gone"},{"id":"../../secret"}]}"#)
+    try home.write("\(rpm)/plugin_1/.claude-plugin/plugin.json", #"{"name":"browser"}"#); try home.write("\(rpm)/plugin_1/.mcp.json", #"{"mcpServers":{"browser":{"command":"npx"}}}"#)
+    let found = home.own.gear, plugins = Dictionary(uniqueKeysWithValues: found.filter { $0.kind == .plugin }.map { ($0.name, $0) }), connectors = Dictionary(uniqueKeysWithValues: found.filter { $0.kind == .connector }.map { ($0.name, $0) })
+    #expect(plugins.mapValues { $0.readers.map(\.name) } == ["maps": ["Grok Build"], "draw": ["Grok Build"], "pdf": ["Codex"], "sheets": ["Antigravity"], "browser": ["Claude Code", "Claude app"]], "what a shop offers is not installed")
+    #expect(plugins["maps"]?.holds == "1 skill, 1 connector" && plugins["maps"]?.about == "Finds the way." && plugins["pdf"]?.readers[0].isOff == true && plugins["browser"]?.seen != nil)
+    #expect(connectors.mapValues { $0.readers[0].isOff } == ["maps": false, "draw": true, "notes": true, "other": false, "docs": false, "browser": false])
+    #expect(connectors["maps"]?.origin == .plugin("maps") && connectors["maps"]?.start == .online("maps.example.com") && connectors["maps"]?.manager == "Grok Build" && connectors["browser"]?.manager == "the Claude app")
+    #expect(connectors["maps"]?.facts(home: home.url).last?.value == "The maps plugin" && plugins["pdf"]?.manager == "Codex")
 }
 
 @Test func brokenSettingsDoNotHideTheRest() throws {
