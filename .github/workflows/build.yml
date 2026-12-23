@@ -7,10 +7,10 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     env:
-      # The oldest Swift we support, 6.2: a newer one accepts code that this one refuses.
-      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+      # The oldest Swift we support, 6.0: the last one Apple offers on macOS 14.
+      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - run: swift --version

@@ -23,14 +23,15 @@ struct ToolboxView: View {
         // The lines without a date keep this order.
         let groups = Gear.Kind.allCases.map { kind in (ai.gear ?? []).filter { $0.kind == kind }.sorted { ($0.name, $0.id) < ($1.name, $1.id) } }.filter { !$0.isEmpty }
         let all = groups.flatMap { $0 }
-        let kinds = groups.map { count($0.count, $0[0].kind == .instructions ? "instruction" : $0[0].kind.rawValue.lowercased()) }
+        // What comes with a tool is not one of yours.
+        let kinds = groups.map { ($0[0].kind, $0.filter { $0.origin != .tool }.count) }.filter { $0.1 > 0 }.map { count($0.1, $0.0 == .instructions ? "instruction" : $0.0.rawValue.lowercased()) }
         return Listing(
-            title: Page.toolbox.rawValue, summary: all.isEmpty ? "What your AI tools know how to do" : kinds.joined(separator: ", "),
+            title: Page.toolbox.rawValue, summary: kinds.isEmpty ? "What your AI tools know how to do" : kinds.joined(separator: ", "),
             value: "Last used", sort: .value, filters: ["Skills", "Connectors", "Agents", "Instructions"], things: "", notice: notice,
             empty: .init(icon: .briefcase, title: "Nothing here yet", text: "Works with Claude Code, Codex, Grok Build and Antigravity."),
             progress: ai.gear == nil ? ("Looking for skills and connectors", "") : nil,
             entries: all.map { one in
-                Entry(id: one.id, name: one.name, detail: [one.project, one.kind.rawValue].compactMap { $0 }.joined(separator: " · "), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
+                Entry(id: one.id, name: one.name, detail: [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · "), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
                       size: one.bytes.map(Double.init), filters: [one.kind.filter], tools: one.tools, isFlagged: one.signal(among: all) != nil, canLeave: !one.items.isEmpty)
             })
     }
@@ -50,10 +51,10 @@ private struct GearDetails: View {
         if let about = gear.about, !about.isEmpty { Text(Conversation.excerpt(about)).font(Theme.caption).foregroundStyle(Theme.secondary).textSelection(.enabled) }
         if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) { Caution(title: words.title, text: words.text) }
         Facts(gear.facts(home: ai.home))
-        if gear.kind == .plugin { HowToDelete(where: "/plugin in Claude Code") }
-        if gear.kind == .connector { HowToDelete(where: "the settings of \(gear.readers.map(\.name).formatted(.list(type: .or).locale(english)))") }
-        // Settings hold keys: they are shown in the Finder, never opened from here.
-        FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.reload(.toolbox) }, remove: remove)
+        if gear.kind == .connector, gear.origin == .account { Text("This Mac may miss some: the full list is on claude.ai.").font(Theme.caption).foregroundStyle(Theme.secondary) }
+        if let place = gear.manager { HowToDelete(where: place) }
+        // Settings hold keys: they are shown in the Finder, never opened from here. The connectors of an account have no file.
+        if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.reload(.toolbox) }, remove: remove) }
     }
 }
 
@@ -143,8 +144,27 @@ extension Gear.Kind {
 }
 
 extension Gear {
+    /// Where to delete what does not go to the Trash.
+    var manager: String? {
+        let names = readers.map(\.name).formatted(.list(type: .or).locale(english))
+        switch (kind, origin) {
+        case (_, .tool): return nil
+        case (.plugin, .account): return "the Claude app"
+        case (_, .account): return "claude.ai"
+        case (.plugin, _), (_, .plugin): return readers.contains(where: \.isApp) ? "the Claude app" : tools == [.claude] ? "/plugin in Claude Code" : names
+        case (.connector, _): return "the settings of \(names)"
+        default: return nil
+        }
+    }
+
     func facts(home: URL) -> [(name: String, value: String)] {
         var facts = [("Works in", readers.map { $0.isOff ? "\($0.name), turned off" : $0.name }.joined(separator: "\n"))]
+        let source: String? = switch origin {
+        case .account: "Your Claude account"
+        case .plugin(let name): "The \(name) plugin"
+        case .appExtension: "An extension of the Claude app"
+        case .tool, nil: nil
+        }
         if kind == .connector {
             let runs = switch start {
             case .online(let site): site.map { "Online, at \($0)" } ?? "Online"
@@ -153,15 +173,19 @@ extension Gear {
             }
             facts += [("Kind", "MCP server"), ("Runs", runs)]
             if secrets > 0 { facts.append(("Private", "\(count(secrets, "value")), hidden here")) }
-            return facts + [("Set in", settings.map { trail($0, in: home) }.joined(separator: "\n"))]
+            facts.append(source.map { ("Comes from", $0) } ?? ("Set in", settings.map { trail($0, in: home) }.joined(separator: "\n")))
+            return facts + (origin == .account || seen != nil ? [("Last seen", seen.map(date) ?? "Unknown")] : [])
         }
+        if let source { facts.append(("Comes from", source)) }
+        if let seen { facts.append(("Last seen", date(seen))) }
         if let holds, !holds.isEmpty { facts.append(("Holds", holds)) }
         if kind == .instructions { facts.append(("For", project ?? "Every project")) }
-        if kind == .skill || kind == .plugin {
+        if (kind == .skill || kind == .plugin) && origin != .tool {
             facts.append(("Used", !tools.contains(.claude) ? "Only Claude Code counts it" : uses.map { "\(count($0, "time")) by Claude Code" } ?? "Not counted yet"))
         }
         if let words, words > 0 { facts.append(("Each chat", "\(kind == .instructions ? "All of it" : kind == .plugin ? "Its descriptions" : "Its description"), \(count(words, "word"))")) }
-        return facts + [("Where", place(of: file.path, in: home))]
+        // An account’s folder is named with identifiers.
+        return origin == .account ? facts : facts + [("Where", place(of: file.path, in: home))]
     }
 }
 

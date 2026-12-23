@@ -65,11 +65,11 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ### Shows what your AI tools keep
 
-**Toolbox** puts everything made for your AI tools in one list: skills, plugins, connectors (MCP servers), agents, and instruction files such as `CLAUDE.md`. Logos say which of Claude Code, Codex, Grok Build (once called Cursor) and Antigravity use each one. An orange dot marks what is worth a look: two versions of the same skill, one that Claude Code has not used for 90 days, a link or a program that is gone, or instructions too long to be followed closely.
+**Toolbox** puts everything made for your AI tools in one list: skills, plugins, connectors (MCP servers), agents, and instruction files such as `CLAUDE.md`, along with what comes from your Claude account and from the plugins of each tool. Logos say which of Claude Code, Codex, Grok Build (once called Cursor) and Antigravity use each one. An orange dot marks what is worth a look: two versions of the same skill, one that Claude Code has not used for 90 days, a link or a program that is gone, or instructions too long to be followed closely.
 
 ![Toolbox: the skills, plugins and connectors of four AI tools, and a skill that exists in two versions](docs/toolbox.png)
 
-**Conversations** and **Projects** list what you made with them. Conversations come with their project, date and size. Projects are the Git repos of your home folder, with what is not committed or pushed yet, and what Antigravity and Claude made in hidden folders, where it is easy to forget. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a project holds work that is not committed or pushed, or has no Git history. Nothing leaves your Mac.
+**Conversations** and **Projects** list what you made with them. Conversations come with their project, date and size. Projects are the Git repos of your home folder, with what is not committed or pushed yet, and what Antigravity and Claude made in hidden folders, where it is easy to forget. **With AI** keeps the ones where an AI tool left a trace: commits it signed, conversations, or instruction files. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a project holds work that is not committed or pushed, or has no Git history. Nothing leaves your Mac.
 
 ![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
 
@@ -86,10 +86,25 @@ Past scans and cleanups stay in the history. Click one to read its report again.
 
 ## Install
 
-You need a Mac with macOS 14 or later, [Homebrew](https://brew.sh), and Apple’s Command Line Tools (`xcode-select --install`). Xcode is not needed.
+You need a Mac with Apple silicon (M1 or later), macOS 14.5 or later, and [Homebrew](https://brew.sh). Paste this in the Terminal:
 
 ```bash
-brew install mole
+brew tap MartinMrnn/dustpaw https://github.com/MartinMrnn/dustpaw
+brew install MartinMrnn/dustpaw/dustpaw
+ln -sf "$(brew --prefix dustpaw)/Dustpaw.app" /Applications/
+open /Applications/Dustpaw.app
+```
+
+It installs [Mole](https://github.com/tw93/Mole) too, builds Dustpaw on your Mac in a few minutes, and adds it to your Applications. To update it later: `brew upgrade dustpaw`.
+
+There is no app to download: macOS blocks downloaded apps that Apple has not checked, and that check needs a paid account. An app built on your Mac opens normally.
+
+<details>
+<summary>Building it yourself</summary>
+
+You need Mole (`brew install mole`) and Apple’s Command Line Tools (`xcode-select --install`), with Swift 6.0 or later. Xcode is not needed.
+
+```bash
 git clone https://github.com/MartinMrnn/dustpaw.git
 cd dustpaw
 ./build.sh
@@ -98,9 +113,7 @@ open Dustpaw.app
 
 Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 
-There is no ready-made download yet: macOS blocks downloaded apps that are not notarized by Apple. An app you build yourself opens normally.
-
-Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Macs should work but have not been tested.
+</details>
 
 ## How it stays safe
 
@@ -147,11 +160,14 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <details>
 <summary>What the AI pages read</summary>
 
-- The skills, agents, rules and settings of the four tools, in your home folder and at the root of each project. Skills that come with a tool are left out.
+- Four tools: Claude Code (and the Claude app), Codex, Grok Build and Antigravity. The conversations and settings of others, such as GitHub Copilot, are not read.
+- Their skills, plugins, agents, rules and settings, in your home folder and at the root of each project. The skills that come with a tool share one line.
+- The connectors of your Claude account are kept online. Dustpaw shows the ones your last session had, with its date, and the ones Claude Code connected to before. It can’t see your chats on claude.ai or ChatGPT.
 - Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
 - Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
+- A project is “With AI” when one of its last 1,000 commits is signed by an AI tool, when a conversation took place in it, or when it has a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. The details say which. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.
 - What Antigravity and Claude made in `~/.gemini/antigravity/scratch` and `~/Library/Application Support/Claude/scratch-workspaces`, with or without Git. Without Git, the date is the one of the last file that changed, outside `node_modules`.
 - Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
 - The settings of a repo can make Git run commands. Dustpaw looks at them first, and leaves such a repo as “Unknown”. See `Repos.swift`.

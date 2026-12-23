@@ -83,15 +83,15 @@ struct ReposView: View {
     }
 
     private var listing: Listing {
-        let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }, isMixed = all.contains(where: \.hasGit) && all.contains { $0.maker != nil }
+        let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }, isMixed = all.contains(where: \.hasGit) && all.contains(where: \.hasAI)
         return Listing(
             title: Page.repos.rawValue, summary: all.isEmpty ? "Your Git repos, and what AI tools made" : count(all.count, "project") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
-            value: "Last change", sort: .value, filters: isMixed ? ["With Git", "Made by AI"] : [], notice: .init(refused: ai.refused, home: ai.home),
+            value: "Last change", sort: .value, filters: isMixed ? ["With Git", "With AI"] : [], notice: .init(refused: ai.refused, home: ai.home),
             empty: .init(icon: .folderGit, title: "No projects found", text: "Dustpaw looks in your home folder."),
             progress: ai.repos == nil ? ("Looking for projects", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.last.map { shortDay($0) } ?? "–", order: one.last?.timeIntervalSince1970 ?? -.infinity,
-                      size: ai.sizes[one.id].map(Double.init), filters: Set((one.hasGit ? ["With Git"] : []) + (one.maker == nil ? [] : ["Made by AI"])), tools: one.maker.map { [$0] } ?? [], isFlagged: !one.hasGit, canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
+                      size: ai.sizes[one.id].map(Double.init), filters: Set((one.hasGit ? ["With Git"] : []) + (one.hasAI ? ["With AI"] : [])), tools: one.tools, isFlagged: !one.hasGit, canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
             })
     }
 }
@@ -178,6 +178,11 @@ extension Repo {
     func facts(size: Int?, pending: Repos.Pending?, home: URL) -> [(name: String, value: String)] {
         var facts = maker.map { [("Made by", $0.rawValue)] } ?? []
         facts += hasGit ? [("Branch", branch ?? "No branch"), ("Last commit", commit.map(date) ?? "None")] : [("Last change", changed.map(date) ?? "Unknown")]
+        if let signed {
+            let all = signed.all < 1000 ? "\(signed.all)" : "the last 1,000"
+            facts.append(("AI commits", "\(signed.count) of \(all), with \(signed.names.formatted(.list(type: .and).locale(english)))"))
+        }
+        if !guides.isEmpty { facts.append(("AI files", guides.joined(separator: "\n"))) }
         facts.append(("Size", size.map { bytes(Double($0)) } ?? "…"))
         if let original { facts.append(("Copy of", original)) }
         // The Claude app puts its folders in two others, named with identifiers.
