@@ -7,6 +7,8 @@ enum Theme {
     static let backdrop = Color(hex: 0xF3F5F8)
     static let line = Color(hex: 0xE1E5EA)
     static let track = Color(hex: 0xE9EDF1)
+    /// Around a white button, or a ring that is still empty.
+    static let edge = Color(hex: 0xCDD4DB)
     static let text = Color(hex: 0x1F2328)
     static let secondary = Color(hex: 0x59636E)
     static let accent = Color(hex: 0x0969DA)
@@ -84,7 +86,7 @@ struct ActionButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 34)
             .foregroundStyle(kind == .primary ? .white : kind == .danger ? Mood.Level.critical.ink : Theme.text)
             .background(background, in: .rect(cornerRadius: 8))
-            .overlay { if kind != .primary { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xCDD4DB)) } }
+            .overlay { if kind != .primary { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge) } }
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

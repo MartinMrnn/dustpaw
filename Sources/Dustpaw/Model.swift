@@ -107,6 +107,10 @@ final class Model {
     private(set) var news: [Report] = []
     /// The second half of a checkup.
     var next: Action?
+    /// The pointer is on the checkup button: the menu shows what it goes through.
+    var isPointing = false
+    /// Just scanned: a check in the menu, until the whole checkup is over.
+    private(set) var checked: Set<Action> = []
     /// An older report, opened from the history.
     private var reopened: Report?
     /// The files to clean. Without a word from the user, only what is safe.
@@ -167,6 +171,7 @@ final class Model {
         reopened = nil
         card = nil
         isCelebrating = false
+        isPointing = false
         if page != .overview { isEditing = false }
         self.page = page
         news.removeAll { $0.action == page.action }
@@ -298,9 +303,13 @@ final class Model {
         go(.overview)
         news = []
         next = .optimize
-        launch(scan(.clean))
+        launch(scan(.clean, isCheckup: true))
     }
-    private func scan(_ action: Action) -> Run { Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections) }
+    private func scan(_ action: Action, isCheckup: Bool = false) -> Run {
+        var run = Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections)
+        run.isCheckup = isCheckup
+        return run
+    }
 
     /// Keeps the report, and announces it when its page is closed. Returns what is left of a checkup.
     @discardableResult
@@ -315,6 +324,10 @@ final class Model {
         isCelebrating = !report.isPreview && report.stop == nil && report.block(.left) == nil && report.block(.undone) == nil && report.block(.failed) == nil && page == report.action.page
         if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); isCelebrating = false } }
         if page != report.action.page { news.append(report) }
+        if report.isPreview {
+            checked.insert(report.action)
+            if next == nil { Task { try? await Task.sleep(for: .seconds(1.8)); checked = [] } }
+        }
         defer { next = nil }
         return next
     }
@@ -364,6 +377,7 @@ final class Model {
 
     func cancel() {
         next = nil
+        checked = []
         work?.cancel()
         // What is already deleted has to be told: the report comes once Mole is gone.
         if let run, !run.isPreview, failure == nil { isStopping = true; return }
@@ -400,6 +414,7 @@ final class Model {
     private func launch(_ new: Run, from preview: Report? = nil) {
         guard !isRunning else { return }
         failure = nil
+        if !new.isCheckup || new.action == .clean { checked = [] }
         run = new
         eaten = []; freed = 0
         isCelebrating = false
@@ -433,14 +448,14 @@ final class Model {
             if new.isPreview {
                 if Task.isCancelled { return }
                 // Mole also exits with an error when a single task failed: its summary tells us it went to the end.
-                guard let done = run, done.isComplete else { next = nil; return failure = stop ?? "Mole stopped before the end." }
+                guard let done = run, done.isComplete else { next = nil; checked = []; return failure = stop ?? "Mole stopped before the end." }
                 let path = done.action == .clean ? done.listPath : nil
                 // Mole says there are old build folders, but only this lists them. A dry run: nothing is deleted.
                 let purge = done.steps.contains { $0.status == .review && $0.name == "Build artifacts" } ? try? await Mole.output(["purge", "--dry-run"], executable: mole) : nil
                 let yours = await yourCall.cards(done.steps, purge: purge ?? "")
                 await loadHistory()
                 if Task.isCancelled { return }
-                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours)) { launch(scan(next)) }
+                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours)) { launch(scan(next, isCheckup: true)) }
             } else if hasStarted {
                 let isStopped = Task.isCancelled
                 // On its own: this task may be cancelled, and what was deleted must be told all the same.

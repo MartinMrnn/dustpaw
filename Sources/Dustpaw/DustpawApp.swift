@@ -33,7 +33,7 @@ struct DustpawApp: App {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(model.snapshot == nil)
             }
             CommandMenu("Mole") {
-                Button("Run a checkup") { model.checkup() }
+                Button("Run a full checkup: Clean, then Optimize") { model.checkup() }
                     .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
                 Button("Scan caches") { model.preview(.clean) }
                     .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)

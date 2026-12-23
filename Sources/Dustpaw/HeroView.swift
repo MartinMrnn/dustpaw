@@ -98,7 +98,8 @@ struct HeroView: View {
             } else if model.failure == nil, let report = model.unread {
                 Button("See the report") { model.go(report.action.page) }.buttonStyle(ActionButtonStyle(kind: .primary))
             } else {
-                Button("Run a checkup") { model.checkup() }.buttonStyle(ActionButtonStyle(kind: .primary))
+                Button("Run a full checkup") { model.checkup() }.buttonStyle(ActionButtonStyle(kind: .primary))
+                    .onHover { model.isPointing = $0 }.help("Clean, then Optimize (⌘R)")
             }
         }
     }
