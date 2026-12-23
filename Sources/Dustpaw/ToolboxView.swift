@@ -48,17 +48,23 @@ private struct GearDetails: View {
 
     var body: some View {
         if let about = gear.about, !about.isEmpty { Text(Conversation.excerpt(about)).font(Theme.caption).foregroundStyle(Theme.secondary).textSelection(.enabled) }
-        if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) {
-            VStack(alignment: .leading, spacing: 2) { Text(words.title).font(.system(size: 12, weight: .semibold)); Text(words.text).font(Theme.caption) }
-                .foregroundStyle(Mood.Level.warning.ink).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.caution, in: .rect(cornerRadius: 8))
-                .accessibilityElement(children: .combine)
-        }
+        if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) { Caution(title: words.title, text: words.text) }
         Facts(gear.facts(home: ai.home))
         if gear.kind == .plugin { HowToDelete(where: "/plugin in Claude Code") }
         if gear.kind == .connector { HowToDelete(where: "the settings of \(gear.readers.map(\.name).formatted(.list(type: .or).locale(english)))") }
         // Settings hold keys: they are shown in the Finder, never opened from here.
         FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.reload(.toolbox) }, remove: remove)
+    }
+}
+
+/// Why a line has its orange dot.
+struct Caution: View {
+    let title: String, text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) { Text(title).font(.system(size: 12, weight: .semibold)); Text(text).font(Theme.caption) }
+            .foregroundStyle(Mood.Level.warning.ink).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.caution, in: .rect(cornerRadius: 8))
+            .accessibilityElement(children: .combine)
     }
 }
 

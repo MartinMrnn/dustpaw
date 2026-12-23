@@ -1,6 +1,6 @@
 import Foundation
 
-/// One Git repo on this Mac.
+/// One project on this Mac: a Git repo, or what an AI tool made in a hidden folder.
 struct Repo: Identifiable, Sendable {
     let folder: URL
     /// The repo this one is a second working copy of.
@@ -8,20 +8,28 @@ struct Repo: Identifiable, Sendable {
     var branch: String?
     var commit: Date?
     var talks: [Tool: Int] = [:]
+    /// The AI tool that made it, in a hidden folder of its own.
+    var maker: Tool?
+    var hasGit = true
+    /// Without Git: the last time one of its files changed.
+    var changed: Date?
+    /// The Claude app names these folders with numbers: the conversation says more.
+    var title: String?
 
     var id: String { folder.path }
-    var name: String { folder.lastPathComponent }
+    var name: String { title ?? folder.lastPathComponent }
+    var last: Date? { commit ?? changed }
     /// Some people keep their settings in a repo that is the home folder itself.
     func holds(_ home: URL) -> Bool { (home.path + "/").hasPrefix(folder.path + "/") }
 }
 
-/// Finds the repos and asks Git about them. Nothing is changed, nothing is fetched, and no command hidden in a repo is run.
+/// Finds the projects and asks Git about them. Nothing is changed, nothing is fetched, and no command hidden in a repo is run.
 struct Repos: Sendable {
     /// What waits in a repo. `toPush` is nil without a remote branch.
     enum Pending: Equatable { case unknown, known(changes: Int, toPush: Int?) }
 
     /// What would be lost with a repo.
-    enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]) }
+    enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]), history, inUse }
 
     var home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -29,27 +37,39 @@ struct Repos: Sendable {
     static let git = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"]
         .first { FileManager.default.isExecutableFile(atPath: $0) }
 
-    /// Last commit first, with the folders that could not be read.
+    /// Last change first, with the folders that could not be read.
     func all(_ conversations: [Conversation]) async -> (found: [Repo], refused: [HomeScan.Refusal]) {
         var (folders, refused) = search()
-        var talks: [String: [Tool: Int]] = [:], roots: [String: URL?] = [:]
+        let made = made()
+        folders += made.map(\.folder)
+        let makers = Dictionary(made.map { ($0.folder.path, $0.maker) }) { first, _ in first }
+        var talks: [String: [Tool: Int]] = [:], titles: [String: String] = [:], roots: [String: URL?] = [:]
         for conversation in conversations {
             guard let folder = conversation.folder else { continue }
-            let root = roots[folder] ?? root(of: URL(fileURLWithPath: folder))
+            let root = roots[folder] ?? root(of: URL(fileURLWithPath: folder), or: makers)
             roots[folder] = root
             guard let root else { continue }
             folders.append(root)
             talks[Self.real(root).path, default: [:]][conversation.tool, default: 0] += 1
+            // The last one used comes first.
+            if titles[Self.real(root).path] == nil { titles[Self.real(root).path] = conversation.title }
         }
         var seen = Set<String>(), found: [Repo] = []
         // shortcut: one repo after the other, about 20 ms each; ask Git about several at once if someone has hundreds
         for folder in folders.map(Self.real) where seen.insert(folder.path).inserted {
             var repo = Repo(folder: folder, original: original(of: folder), talks: talks[folder.path] ?? [:])
+            if repo.original == nil, !isCloned(folder) { repo.maker = makers[folder.path] }
+            guard Self.hasGit(folder) else {
+                (repo.hasGit, repo.changed) = (false, lastChange(in: folder))
+                if repo.maker == .claude { repo.title = titles[folder.path] }
+                found.append(repo)
+                continue
+            }
             repo.branch = await git(["symbolic-ref", "--short", "-q", "HEAD"], in: folder)?.first
             repo.commit = await git(["rev-list", "-1", "--timestamp", "HEAD"], in: folder)?.first?.split(separator: " ").first.flatMap { Double($0) }.map(Date.init(timeIntervalSince1970:))
             found.append(repo)
         }
-        return (found.sorted { ($0.commit ?? .distantPast) > ($1.commit ?? .distantPast) }, refused)
+        return (found.sorted { ($0.last ?? .distantPast) > ($1.last ?? .distantPast) }, refused)
     }
 
     /// The projects, without their second working copies.
@@ -74,6 +94,7 @@ struct Repos: Sendable {
 
     /// `toPush` is about one branch: here, all of them and what is stashed.
     func risks(of repo: Repo) async -> [Risk] {
+        guard repo.hasGit else { return repo.maker == .claude && !repo.talks.isEmpty ? [.history, .inUse] : [.history] }
         guard case .known(let changes, _) = await pending(repo) else { return [.unknown] }
         var risks: [Risk] = changes > 0 ? [.changes] : []
         // The commits of a second working copy are in the first one.
@@ -135,10 +156,42 @@ struct Repos: Sendable {
         }
     }
 
-    private func root(of folder: URL) -> URL? {
+    /// What two of the tools made in hidden folders of their own: the repos in there, or else the folder itself.
+    private func made() -> [(folder: URL, maker: Tool)] {
+        func inside(_ folder: URL) -> [URL] {
+            let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+            return all.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+        }
+        let places = inside(home.appending(path: ".gemini/antigravity/scratch")).map { ($0, Tool.antigravity) }
+            + inside(home.appending(path: "Library/Application Support/Claude/scratch-workspaces")).flatMap(inside).flatMap(inside).map { ($0, Tool.claude) }
+        return places.flatMap { folder, maker -> [(folder: URL, maker: Tool)] in
+            let repos = Self.hasGit(folder) ? [folder] : inside(folder).filter(Self.hasGit)
+            let isEmpty = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles))?.isEmpty ?? true
+            return (repos.isEmpty && !isEmpty ? [folder] : repos).map { (Self.real($0), maker) }
+        }
+    }
+
+    /// Without the parts that a tool downloads again.
+    private func lastChange(in folder: URL) -> Date? {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys))
+        var last: Date?
+        while let file = files?.nextObject() as? URL {
+            if file.lastPathComponent == "node_modules" { files?.skipDescendants(); continue }
+            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true, let date = values.contentModificationDate else { continue }
+            last = max(last ?? date, date)
+        }
+        return last
+    }
+
+    private static func hasGit(_ folder: URL) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: ".git").path) }
+    /// It came from somewhere else, or it is kept there too.
+    private func isCloned(_ folder: URL) -> Bool { (try? String(contentsOf: folder.appending(path: ".git/config"), encoding: .utf8))?.contains("[remote ") == true }
+
+    private func root(of folder: URL, or made: [String: Tool] = [:]) -> URL? {
         var folder = folder.standardizedFileURL
         while folder.path != "/" {
-            if FileManager.default.fileExists(atPath: folder.appending(path: ".git").path) { return folder }
+            if Self.hasGit(folder) || made[Self.real(folder).path] != nil { return folder }
             folder.deleteLastPathComponent()
         }
         return nil

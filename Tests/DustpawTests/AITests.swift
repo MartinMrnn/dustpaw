@@ -231,6 +231,31 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(await risks("not a repo") == [.unknown])
 }
 
+@Test func whatAnAIToolMadeInAHiddenFolder() async throws {
+    let home = try Home(), scratch = ".gemini/antigravity/scratch", claude = "Library/Application Support/Claude/scratch-workspaces/a/b"
+    try home.write("\(scratch)/photo-sorter/src/index.html", "x"); try home.write("\(scratch)/photo-sorter/node_modules/new.js", "x")
+    let day = Date(timeIntervalSince1970: 1_766_000_000)
+    try FileManager.default.setAttributes([.modificationDate: day], ofItemAtPath: home.url.appending(path: "\(scratch)/photo-sorter/src/index.html").path)
+    try home.repo("\(scratch)/started-there")
+    try home.repo("origin"); try home.git("clone", "-q", home.url.appending(path: "origin").path, home.url.appending(path: "\(scratch)/cloned").path, in: "")
+    try home.write("\(claude)/scratch-1/budget.html", "x")
+    try home.repo("\(claude)/scratch-2/inside")
+    try home.git("worktree", "add", "-q", "-b", "fix", home.url.appending(path: "\(claude)/scratch-2/origin-fix").path, in: "origin")
+    try FileManager.default.createDirectory(at: home.url.appending(path: "\(claude)/scratch-3"), withIntermediateDirectories: true)
+    // The home folder can be a repo too: what is made in it is still a project of its own.
+    try home.git("init", "-q", "-b", "main", in: "")
+    let talk = Conversation(tool: .claude, key: "k", title: "Budget tracker", folder: home.url.appending(path: "\(claude)/scratch-1").path, started: nil, used: nil, bytes: 0, file: home.url)
+    let repos = Repos(home: home.url), found = await repos.all([talk]).found, named = Dictionary(uniqueKeysWithValues: found.map { ($0.name, $0) })
+    #expect(Set(named.keys) == ["photo-sorter", "started-there", "cloned", "Budget tracker", "inside", "origin", "origin-fix", home.url.lastPathComponent], "an empty folder is not a project")
+    let photos = try #require(named["photo-sorter"]), budget = try #require(named["Budget tracker"])
+    #expect(photos.maker == .antigravity && !photos.hasGit && photos.last == day, "what a tool downloads again says nothing")
+    #expect(budget.maker == .claude && !budget.hasGit && budget.talks == [.claude: 1])
+    #expect(named["started-there"]?.maker == .antigravity && named["started-there"]?.hasGit == true && named["inside"]?.maker == .claude)
+    #expect(named["cloned"]?.maker == nil && named["origin-fix"]?.maker == nil, "a copy of something made elsewhere")
+    #expect(await repos.risks(of: photos) == [.history])
+    #expect(await repos.risks(of: budget) == [.history, .inUse])
+}
+
 /// Git runs what a repo's settings say, and a repo can come from anywhere.
 @Test(arguments: ["filter.x.clean", "core.fsmonitor"]) func aTrappedRepoRunsNothing(setting: String) async throws {
     let home = try Home(), trace = home.url.appending(path: "trace").path
@@ -289,6 +314,10 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(repo.subtitle(home: home) == "main · Developer")
     #expect(repo.facts(size: nil, pending: .known(changes: 0, toPush: 1), home: home).map(\.value) == ["main", "None", "…", "shop", "Developer", "None", "1 commit"])
     #expect(repo.facts(size: 1, pending: .unknown, home: home).suffix(2).map(\.value) == ["Unknown", "Unknown"])
+    let made = Repo(folder: home.appending(path: "Library/Application Support/Claude/scratch-workspaces/\(login)/\(login)/scratch-1"), maker: .claude, hasGit: false, title: "Budget tracker")
+    #expect(made.name == "Budget tracker" && made.subtitle(home: home) == "Made by Claude Code · no Git")
+    #expect(made.facts(size: 1, pending: nil, home: home).map { "\($0.name): \($0.value)" } == ["Made by: Claude Code", "Last change: Unknown", "Size: \(bytes(1))", "Where: Library › Application Support › Claude › scratch-workspaces"])
+    #expect(Repo(folder: home.appending(path: ".gemini/x"), branch: "main", maker: .antigravity).subtitle(home: home) == "Made by Antigravity · main")
     #expect(!repo.holds(home) && !Repo(folder: home.appending(path: "x")).holds(home), "a folder of the home folder")
     #expect(Repo(folder: home).holds(home) && Repo(folder: URL(fileURLWithPath: "/Users")).holds(home) && !Repo(folder: URL(fileURLWithPath: "/Users/ad")).holds(home))
 }
