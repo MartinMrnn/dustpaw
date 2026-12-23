@@ -47,13 +47,13 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to read its details, open it, or show it in the Finder. These pages only read: nothing is deleted from there.
+**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to read its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). **Undo** brings the last one back. The last copy of a duplicate always stays.
 
-![Large files: the biggest files of the home folder, and the details of one of them](docs/files.png)
+![Large files: the biggest files of the home folder, the details of one of them, and the button that moves it to the Trash](docs/files.png)
 
 ### Shows what your AI tools keep
 
-**AI** lists your conversations from Claude Code, Codex, Cursor and Antigravity, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, or show it in the Finder. Nothing leaves your Mac.
+**AI** lists your conversations from Claude Code, Codex, Cursor and Antigravity, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a repo holds work that is not committed or pushed. Nothing leaves your Mac.
 
 ![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
 
@@ -88,12 +88,12 @@ Developed and tested on macOS 27 with Apple silicon. Older versions and Intel Ma
 
 ## How it stays safe
 
-- **Nothing is deleted without a report on screen and your confirmation.** Deletion is permanent: files do not go through the Trash.
+- **Nothing is cleaned without a report on screen and your confirmation.** A cleanup is permanent: files do not go through the Trash.
 - **No admin password.** Tasks that need one are skipped.
 - **Unknown places are never called safe.**
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
-- **The Files and AI pages only read.** To delete something, you do it yourself in the Finder.
+- **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
 - **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Like any cleaner, use it at your own risk and keep a backup.
@@ -136,6 +136,16 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
 - The settings of a repo can make Git run commands. Dustpaw looks at them first, and leaves such a repo as “Unknown”. See `Repos.swift`.
 - The lists stay in memory: nothing is saved.
+
+</details>
+
+<details>
+<summary>What can go to the Trash</summary>
+
+- Dustpaw asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash.
+- An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
+- Claude Code and Codex conversations, but not one that is open in Claude Code. Cursor and Antigravity keep an index of theirs, so you delete them there.
+- If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
 </details>
 
