@@ -218,7 +218,7 @@ struct Programs: Sendable {
     /// macOS dates a program each time it runs, by its name or through a link. Reading, copying or weighing it changes nothing.
     /// shortcut: the very first reading of a file counts too; it only makes someone keep a tool
     static func use(of programs: [URL]) -> Program.Use {
-        let dates = programs.compactMap { dates($0.resolvingSymlinksInPath()) }
+        let dates = programs.compactMap { Self.dates($0.resolvingSymlinksInPath()) }
         // Its installer opens it too, in the first hour.
         if let last = dates.filter({ $0.run.timeIntervalSince($0.added) > 3600 }).map(\.run).max() { return .last(last) }
         // It was moved here with an older date: that one may come from another Mac.
