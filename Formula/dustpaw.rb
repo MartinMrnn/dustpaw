@@ -2,7 +2,7 @@ class Dustpaw < Formula
   desc "See how your Mac is doing and clean it up safely, with a fluffy blue cat"
   homepage "https://github.com/MartinMrnn/dustpaw"
   # No revision: this line changes in the release pull request, before the tag exists.
-  url "https://github.com/MartinMrnn/dustpaw.git", tag: "v1.6.0"
+  url "https://github.com/MartinMrnn/dustpaw.git", tag: "v1.7.0"
   license "GPL-3.0-only"
 
   depends_on arch: :arm64
