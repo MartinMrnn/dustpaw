@@ -47,7 +47,7 @@ struct BoardView: View {
 
     private static let gap = 12.0, menu = 208.0, preview = 87.0
     /// The card's content box, the same as before the board: 20 on the sides and under, 4 on top, in a panel with an 8 pt margin.
-    private var area: CGRect { CGRect(x: Self.menu + 20, y: 8 + heroHeight + 4, width: window.width - Self.menu - 48, height: window.height - heroHeight - 40) }
+    private var area: CGRect { CGRect(x: Self.menu + 20, y: 8 + heroHeight + 4, width: Double(window.width) - Self.menu - 48, height: window.height - heroHeight - 40) }
     private var cell: CGSize {
         CGSize(width: (area.width - Self.gap * Double(Board.columns - 1)) / Double(Board.columns), height: (area.height - Self.gap * Double(Board.rows - 1)) / Double(Board.rows))
     }
