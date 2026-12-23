@@ -49,7 +49,7 @@ struct HeroView: View {
     @ViewBuilder private var buttons: some View {
         if let action = model.page.action {
             if model.isRunning, let run = model.current {
-                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction).disabled(model.isStopping)
+                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction).disabled(model.isStopping || model.isMoving)
             } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
                 Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle())
                     // Escape closes the open card first.
@@ -78,9 +78,9 @@ struct HeroView: View {
     }
 
     private func applyLabel(_ report: Report) -> String {
-        report.action == .clean ? (isEmpty(report) ? "Nothing checked" : "Free \(report.amount(of: model.selection))…") : report.count == 1 ? "Apply…" : "Apply all…"
+        report.action == .clean ? (isEmpty(report) ? "Nothing checked" : report.deletes(model.selection) ? "Free \(report.amount(of: model.selection))…" : "Move to Trash…") : report.count == 1 ? "Apply…" : "Apply all…"
     }
-    private func isEmpty(_ report: Report) -> Bool { report.isPickable && model.selection.isEmpty }
+    private func isEmpty(_ report: Report) -> Bool { report.action == .clean && !report.deletes(model.selection) && report.binned(model.selection).isEmpty }
 }
 
 private struct ScoreRing: View {

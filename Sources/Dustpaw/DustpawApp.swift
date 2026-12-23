@@ -84,7 +84,7 @@ struct RootView: View {
                             GeometryReader { geo in
                                 if let report = model.report, let id = model.card, let frame = frames[id], let block = report.blocks.first(where: { block in block.rows.contains { CardView.id(block.kind, $0) == id } }),
                                    let row = block.rows.first(where: { CardView.id(block.kind, $0) == id }) {
-                                    OpenCard(row: row, kind: block.kind, canPick: report.isPickable && block.kind.goes && report.id == model.pending(report.action)?.id, scale: report.heaviest, origin: geo[frame], room: geo.size).id(id)
+                                    OpenCard(row: row, kind: block.kind, canPick: report.canPick(row, block.kind) && report.id == model.pending(report.action)?.id, scale: report.heaviest, origin: geo[frame], room: geo.size).id(id)
                                 }
                             }
                         }
