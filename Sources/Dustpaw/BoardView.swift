@@ -20,6 +20,15 @@ struct BoardView: View {
         var isOverBoard: Bool
     }
     @State private var held: Held?
+    /// A card pulled by its corner.
+    private struct Pulled: Equatable {
+        let widget: WidgetKind
+        /// The board in each size, nil when it is full.
+        let small: Board?, medium: Board?
+        /// The board if the button is released now.
+        var board: Board
+    }
+    @State private var pulled: Pulled?
     @State private var hand = Hand()
     @GestureState private var isPressed = false
     /// The last one touched stays above the others until it has landed.
@@ -56,7 +65,7 @@ struct BoardView: View {
     }
 
     /// Where a widget is. When this changes, it flies there; when only the window changes, it just follows.
-    private enum Spot: Equatable { case board(Board.Place), out(Board.Place), shelf(Int, of: Int), held }
+    private enum Spot: Equatable { case board(Board.Place), out(Board.Place), shelf(Int, of: Int), held, pulled }
 
     /// Only what is on screen is read, and the folders macOS asks about only for a widget on the board.
     private var isWhole: Bool { model.board.rank(of: .category) != nil }
@@ -66,13 +75,13 @@ struct BoardView: View {
 
     var body: some View {
         // An Escape ends the drag before the button is up.
-        let held = model.isDragging ? held : nil
-        let board = held?.board ?? model.board, places = board.places, before = model.board.places
+        let held = model.isDragging ? held : nil, pulled = model.isDragging ? pulled : nil
+        let board = held?.board ?? pulled?.board ?? model.board, places = board.places, before = model.board.places
         let shelf = model.isEditing ? model.library.filter { $0 != held?.tile.widget } : [], scale = shelfScale(shelf.count)
         ZStack {
             Color.clear.contentShape(.rect).contextMenu { editButton }
                 .frame(width: area.width, height: area.height).position(x: area.midX, y: area.midY)
-            if let held, let place = places[held.tile.widget] {
+            if let widget = held?.tile.widget ?? pulled?.widget, let place = places[widget] {
                 RoundedRectangle(cornerRadius: 12).fill(Theme.selection).frame(width: size(place.size).width, height: cell.height)
                     .position(center(place)).animation(spring, value: place).transition(.opacity)
             }
@@ -83,14 +92,14 @@ struct BoardView: View {
             }
             // In reading order, for the Tab key and VoiceOver.
             ForEach(model.board.tiles.map(\.widget) + (model.isEditing ? model.library : []), id: \.self) { widget in
-                let spot: Spot = widget == held?.tile.widget ? .held : places[widget].map { .board($0) } ?? before[widget].map { .out($0) } ?? .shelf(shelf.firstIndex(of: widget) ?? 0, of: shelf.count)
-                tile(widget, spot, held, scale)
+                let spot: Spot = widget == held?.tile.widget ? .held : widget == pulled?.widget ? .pulled : places[widget].map { .board($0) } ?? before[widget].map { .out($0) } ?? .shelf(shelf.firstIndex(of: widget) ?? 0, of: shelf.count)
+                tile(widget, spot, held, spot == .pulled ? places[widget] : before[widget], scale)
             }
         }
         .frame(width: window.width, height: window.height)
         .coordinateSpace(.named("board"))
         .animation(spring, value: model.isEditing)
-        .animation(spring, value: held == nil)
+        .animation(spring, value: held == nil && pulled == nil)
         .task(id: [isWeighed, isWhole]) {
             while isWeighed, !Task.isCancelled {
                 await files.weigh(isWhole: isWhole)
@@ -102,23 +111,26 @@ struct BoardView: View {
             isOutlined = false
             focused = isEditing ? model.board.tiles.first?.widget ?? model.library.first : nil
         }
-        .onChange(of: isPressed) { _, isPressed in if !isPressed { self.held = nil; model.isDragging = false } }
+        .onChange(of: isPressed) { _, isPressed in if !isPressed { self.held = nil; self.pulled = nil; model.isDragging = false } }
     }
 
-    private func tile(_ widget: WidgetKind, _ spot: Spot, _ held: Held?, _ shelfScale: Double) -> some View {
-        let isHeld = spot == .held, isOut = if case .out = spot { true } else { false }, isShelf = if case .shelf = spot { true } else { false }
-        let places = isHeld ? held!.tile.size : isShelf ? 1 : model.board.places[widget]?.size ?? 1, size = size(places)
+    private func tile(_ widget: WidgetKind, _ spot: Spot, _ held: Held?, _ place: Board.Place?, _ shelfScale: Double) -> some View {
+        let isHeld = spot == .held, isPulled = spot == .pulled, isOut = if case .out = spot { true } else { false }, isShelf = if case .shelf = spot { true } else { false }
+        let places = isHeld ? held!.tile.size : isShelf ? 1 : place?.size ?? 1, size = size(places)
         let scale = isShelf ? shelfScale : isOut ? 0.9 : isHeld ? (held!.isOverBoard ? 1.03 : shelfScale * 1.15) : 1
-        let center = switch spot { case .board(let place), .out(let place): center(place); case .shelf(let index, _): shelfCenter(index, shelfScale); case .held: CGPoint.zero }
-        let isPlaced = model.isEditing && !isHeld && !isShelf && !isOut
+        let center = switch spot { case .board(let place), .out(let place): center(place); case .shelf(let index, _): shelfCenter(index, shelfScale); case .held, .pulled: CGPoint.zero }
+        let isPlaced = model.isEditing && !isHeld && !isPulled && !isShelf && !isOut
+        let corner = isOnTheEdge(widget) ? Alignment.bottomLeading : .bottomTrailing
         return WidgetCard(widget: widget, isWide: places == 2)
+            .animation(spring, value: places)
             .allowsHitTesting(!model.isEditing)
-            .frame(width: size.width, height: size.height)
-            .background { RoundedRectangle(cornerRadius: 12).fill(.white).shadow(color: Theme.text.opacity(0.22), radius: 18, y: 12).opacity(isHeld ? 1 : 0) }
-            .overlay { if focused == widget, isOutlined, model.isEditing, !isHeld { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2 / scale) } }
-            .overlay(alignment: .bottomTrailing) { if widget.sizes.count > 1 { grip(widget).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced) } }
-            .overlay(alignment: .topTrailing) { minus(widget).scaleEffect(isPlaced ? 1 : 0.01).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced).offset(x: 8, y: -8) }
+            .modifier(Stretch(hand: isPulled ? hand : nil, size: size))
+            // Under the two buttons: over them, it would take the clicks past its rounded corner.
             .contentShape(.rect(cornerRadius: 12))
+            .background { RoundedRectangle(cornerRadius: 12).fill(.white).shadow(color: Theme.text.opacity(0.22), radius: 18, y: 12).opacity(isHeld || isPulled ? 1 : 0) }
+            .overlay { if focused == widget, isOutlined, model.isEditing, !isHeld { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2 / scale) } }
+            .overlay(alignment: corner) { if widget.sizes.count > 1 { grip(widget, corner, isPulled).opacity(isPlaced || isPulled ? 1 : 0).allowsHitTesting(isPlaced || isPulled) } }
+            .overlay(alignment: .topTrailing) { minus(widget).scaleEffect(isPlaced ? 1 : 0.01).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced).offset(x: 8, y: -8) }
             .onTapGesture { if model.isEditing { if isShelf { add(widget) } else { focused = widget; isOutlined = true } } }
             .gesture(drag(widget, center, size, scale, isShelf), including: model.isEditing ? .all : .subviews)
             .contextMenu { menu(widget, places, isShelf) }
@@ -135,9 +147,9 @@ struct BoardView: View {
             .scaleEffect(scale, anchor: isHeld ? held!.grip : .center)
             .opacity(isOut ? 0.35 : 1)
             .animation(spring, value: scale)
-            .modifier(Follow(hand: isHeld ? hand : nil, center: center))
-            .animation(isHeld ? nil : spring, value: spot)
-            .zIndex(isHeld ? 2 : front == widget ? 1 : 0)
+            .modifier(Follow(hand: isHeld || isPulled ? hand : nil, center: center))
+            .animation(isHeld || isPulled ? nil : spring, value: spot)
+            .zIndex(isHeld || isPulled ? 2 : front == widget ? 1 : 0)
             .transition(.opacity.combined(with: .offset(x: -16)))
     }
 
@@ -149,17 +161,18 @@ struct BoardView: View {
         .buttonStyle(.plain).focusable(false).help("Remove")
     }
 
-    /// The corner: a click or a pull changes the size.
-    private func grip(_ widget: WidgetKind) -> some View {
+    /// A small card in the last column is pulled by its left corner: on the right, the window ends.
+    private func isOnTheEdge(_ widget: WidgetKind) -> Bool { model.board.places[widget].map { $0.size == 1 && $0.column == Board.columns - 1 } ?? false }
+
+    /// The corner: a click changes the size, a pull shapes the card.
+    private func grip(_ widget: WidgetKind, _ corner: Alignment, _ isPulled: Bool) -> some View {
         Path { $0.move(to: CGPoint(x: 18, y: 7)); $0.addQuadCurve(to: CGPoint(x: 7, y: 18), control: CGPoint(x: 18, y: 18)) }
-            .stroke(Color(hex: 0x8A94A0), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            .frame(width: 24, height: 24).contentShape(.rect)
+            .stroke(isPulled ? Theme.accent : Color(hex: 0x8A94A0), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .frame(width: 24, height: 24).scaleEffect(x: corner == .bottomLeading ? -1 : 1).contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("board"))
-                .onChanged { value in
-                    let pull = value.translation.width / cell.width
-                    if abs(pull) > 0.4 { resize(widget, to: pull > 0 ? 2 : 1, isPull: true) }
-                }
-                .onEnded { value in if hypot(value.translation.width, value.translation.height) < 4, let tile = model.board.tiles.first(where: { $0.widget == widget }) { resize(widget, to: 3 - tile.size) } })
+                .updating($isPressed) { _, isPressed, _ in isPressed = true }
+                .onChanged { pull(widget, $0.translation) }
+                .onEnded { _ in release(widget) })
             .help("Change size")
     }
 
@@ -210,6 +223,34 @@ struct BoardView: View {
             }
     }
 
+    private func pull(_ widget: WidgetKind, _ translation: CGSize) {
+        guard let place = model.board.places[widget] else { return }
+        if pulled == nil {
+            guard hypot(translation.width, translation.height) >= 4 else { return }
+            pulled = Pulled(widget: widget, small: place.size == 1 ? model.board : model.board.resizing(widget, to: 1), medium: place.size == 2 ? model.board : model.board.resizing(widget, to: 2), board: model.board)
+            model.isDragging = true
+            front = widget
+        }
+        guard model.isDragging, var now = pulled else { return }
+        let isLeft = isOnTheEdge(widget), start = size(place.size).width, side = center(place).x + (isLeft ? start : -start) / 2
+        let (width, size) = Board.stretch(to: start + (isLeft ? -1 : 1) * translation.width, small: size(1).width, medium: size(2).width, canGrow: now.medium != nil)
+        hand.width = width
+        // The other side stays where it is.
+        hand.center = CGPoint(x: side + (isLeft ? -width : width) / 2, y: center(place).y)
+        now.board = (size == 2 ? now.medium : now.small) ?? model.board
+        if now != pulled { pulled = now }
+    }
+    private func release(_ widget: WidgetKind) {
+        if let now = pulled {
+            if model.isDragging {
+                if now.board != model.board { arrange(now.board, "\(widget.name) \(now.board == now.medium ? "medium" : "small")") }
+                else if now.medium == nil, hand.width > size(1).width { refuse(widget, "The board is full") }
+            }
+        } else if let size = model.board.places[widget]?.size { resize(widget, to: 3 - size) }
+        pulled = nil
+        model.isDragging = false
+    }
+
     private func arrange(_ board: Board, _ message: String) {
         model.arrange(board)
         AccessibilityNotification.Announcement(message).post()
@@ -227,8 +268,8 @@ struct BoardView: View {
         front = widget
         arrange(model.board.removing(widget), "\(widget.name) removed")
     }
-    private func resize(_ widget: WidgetKind, to size: Int, isPull: Bool = false) {
-        guard let new = model.board.resizing(widget, to: size) else { return isPull || model.board.places[widget]?.size == size ? () : refuse(widget, "The board is full") }
+    private func resize(_ widget: WidgetKind, to size: Int) {
+        guard let new = model.board.resizing(widget, to: size) else { return model.board.places[widget]?.size == size ? () : refuse(widget, "The board is full") }
         front = widget
         arrange(new, "\(widget.name) \(size == 2 ? "medium" : "small")")
     }
@@ -269,13 +310,19 @@ struct BoardView: View {
     }
 }
 
-/// Where the held card is. Apart from the rest, so that a move of the pointer draws a single card again.
-@Observable private final class Hand { var center = CGPoint.zero }
+/// Where the held card is, and how wide the pulled one is. Apart from the rest, so that a move of the pointer draws a single card again.
+@Observable private final class Hand { var center = CGPoint.zero; var width = 0.0 }
 
 private struct Follow: ViewModifier {
     let hand: Hand?
     let center: CGPoint
     func body(content: Content) -> some View { content.position(hand?.center ?? center) }
+}
+
+private struct Stretch: ViewModifier {
+    let hand: Hand?
+    let size: CGSize
+    func body(content: Content) -> some View { content.frame(width: hand?.width ?? size.width, height: size.height) }
 }
 
 /// What takes the menu's place while the board is edited. The previews are the widgets themselves, in the layer above.

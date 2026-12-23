@@ -4,7 +4,8 @@ import IOKit
 /// What macOS tells without a password and Mole does not. It only reads.
 enum Sensors {
     struct Heat: Equatable { let chip: Double; let storage: Double?; let battery: Double? }
-    struct App: Equatable { let name: String; let bytes: Double }
+    /// `path`: the app itself, for its icon. nil for a plain program.
+    struct App: Equatable { let name: String; var bytes: Double; let path: String? }
     struct Reading { var heat: Heat?; var graphics: Double?; var apps: [App] = [] }
 
     /// 60 ms for the three: never on the main thread.
@@ -77,12 +78,13 @@ enum Sensors {
 
     /// An app is many processes, up to dozens for a browser: together, they say what it really takes.
     static func apps(_ processes: [(path: String, bytes: Double)]) -> [App] {
-        let named = processes.map { process -> (String, Double) in
-            let parts = process.path.split(separator: "/")
-            return (parts.first { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) } ?? String(parts.last ?? ""), process.bytes)
+        var apps: [String: App] = [:]
+        for process in processes where !process.path.isEmpty {
+            let app = process.path.range(of: ".app/").map { String(process.path[..<$0.lowerBound]) }
+            let name = String((app ?? process.path).split(separator: "/").last ?? "")
+            apps[name, default: App(name: name, bytes: 0, path: app.map { $0 + ".app" })].bytes += process.bytes
         }
-        return Dictionary(named, uniquingKeysWith: +).filter { !$0.key.isEmpty }.map { App(name: $0.key, bytes: $0.value) }
-            .sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
+        return apps.values.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
     }
 
     /// The figure of Activity Monitor. macOS answers for the user's own processes only.
