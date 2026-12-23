@@ -11,7 +11,7 @@ struct HistoryView: View {
                 .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 14)
             ScrollView {
                 // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
-                LazyVStack(spacing: 2) { ForEach(model.history) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
+                LazyVStack(spacing: 2) { ForEach(model.history.prefix(50)) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
             }
         }
         .padding(.top, 24)

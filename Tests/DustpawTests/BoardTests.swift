@@ -141,3 +141,78 @@ private func place(_ board: Board, _ widget: WidgetKind) -> [Int]? { board.place
     for _ in 0..<100 where files.scan == nil { try await Task.sleep(for: .milliseconds(20)) }
     #expect(files.scan?.kinds == [.documents: 8192, .photos: 12288, .music: 8192, .videos: 8192, .developer: 90112] && files.storage?.date == first, "read once")
 }
+
+private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snapshot {
+    try Snapshot.decode(#"{"hardware":{"model":"Mac mini","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3.5,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}]"#
+        + (battery ? #","batteries":[{"percent":78,"status":"discharging","time_left":"6:42","capacity":96}]"# : "") + more + "}")
+}
+@MainActor private func model(_ defaults: UserDefaults, heat: Sensors.Heat? = nil) -> Model {
+    Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), defaults: defaults) { widgets in .init(heat: widgets.contains(.temperature) ? heat : nil) }
+}
+
+@Test func whatMoleAddsIsRead() throws {
+    let s = try snapshot(#","disk_io":{"read_rate":1.5,"write_rate":0},"uptime":"3d 4h","procs":612,"bluetooth":[{"name":"Buds","connected":true,"battery":"Left 100 %, Right 97 %"},{"name":"Mouse","connected":false,"battery":"40%"},{"name":"Pen","connected":true,"battery":""}]"#)
+    #expect(s.diskIo?.readRate == 1.5 && s.uptime == "3d 4h" && s.procs == 612)
+    #expect(s.bluetooth?.map(\.level) == [97, nil, nil])
+    #expect(try snapshot().diskIo == nil, "an older Mole still works")
+}
+
+@Test func aBatteryHasAnAge() {
+    let years = [nil, 0, 12, 97, 1000, 1400].map { Snapshot.Battery(percent: 78, status: "discharging", timeLeft: "", capacity: 96, cycleCount: $0).humanYears }
+    #expect(years == [nil, 0, 1, 8, 80, 112])
+}
+
+@MainActor @Test func theBoardSurvivesARestart() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
+    let first = model(defaults)
+    try await first.take(snapshot())
+    #expect(first.isStandard && first.board == standard)
+    first.arrange(first.board.removing(.network))
+    let second = model(defaults)
+    try await second.take(snapshot())
+    #expect(second.board == standard.removing(.network) && !second.isStandard && second.library.contains(.network))
+    second.restoreBoard()
+    let third = model(defaults)
+    try await third.take(snapshot())
+    #expect(third.board == standard)
+}
+
+@MainActor @Test func aWidgetWithoutDataStepsAside() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
+    defaults.set(["memory 2", "temperature 1", "battery 2", "uptime 1"], forKey: "widgets")
+    let cold = model(defaults)
+    try await cold.take(snapshot(battery: false))
+    #expect(cold.board.tiles.map(\.widget) == [.memory] && !cold.library.contains(.temperature) && !cold.library.contains(.battery))
+    // Hidden, not forgotten: they come back at the same rank.
+    cold.arrange(try #require(cold.board.adding(.processor)))
+    let warm = model(defaults, heat: .init(chip: 46, storage: nil, battery: nil))
+    try await warm.take(snapshot(#","uptime":"1h 2m""#))
+    #expect(warm.board.tiles.map(\.widget) == [.memory, .temperature, .battery, .uptime, .processor] && warm.heat.count == 1)
+    // Their room is taken: they go to the library.
+    try await cold.take(snapshot(battery: false))
+    cold.arrange(Board(tiles: [.processor, .memory, .disk, .network, .processes, .cleanup].map { .init(widget: $0, size: 2) }))
+    let full = model(defaults, heat: .init(chip: 46, storage: nil, battery: nil))
+    try await full.take(snapshot())
+    #expect(full.board.tiles.count == 6 && full.library.contains(.temperature) && full.library.contains(.battery))
+}
+
+@MainActor @Test func theFirstLineIsNotTheWholeMac() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "test-\(UUID())")), mac = model(defaults)
+    let laptop = try Snapshot.decode(#"{"hardware":{"model":"MacBook Air","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3.5,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}]}"#)
+    await mac.take(laptop, isFirst: true)
+    #expect(mac.board == standard && !mac.isComplete, "the battery keeps its place")
+    try await mac.take(snapshot())
+    await mac.take(laptop, isFirst: true)
+    #expect(mac.snapshot?.batteries?.count == 1 && mac.cpu.count == 2, "after a pause, the last figures stay")
+}
+
+@MainActor @Test func escapeDropsThenCloses() async throws {
+    let mac = model(try #require(UserDefaults(suiteName: "test-\(UUID())")))
+    mac.toggleEditing(); #expect(!mac.isEditing, "nothing to edit yet")
+    try await mac.take(snapshot())
+    mac.toggleEditing(); mac.isDragging = true
+    mac.stepBack(); #expect(mac.isEditing && !mac.isDragging)
+    mac.stepBack(); #expect(!mac.isEditing)
+    mac.toggleEditing(); mac.go(.history); #expect(!mac.isEditing)
+    mac.toggleEditing(); #expect(mac.page == .overview && mac.isEditing)
+}

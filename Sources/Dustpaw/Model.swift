@@ -73,9 +73,24 @@ final class Model {
     private(set) var memory: [Double] = []
     private(set) var down: [Double] = []
     private(set) var up: [Double] = []
+    private(set) var read: [Double] = []
+    private(set) var write: [Double] = []
+    private(set) var heat: [Sensors.Heat] = []
+    private(set) var graphics: [Double] = []
+    private(set) var apps: [Sensors.App] = []
     private(set) var history: [History.Session] = []
     private(set) var streamError: String?
     private(set) var isPaused = false
+    /// Mole's first line has no battery, no process and no Bluetooth yet.
+    private(set) var isComplete = false
+    /// The ones macOS had nothing for, last time.
+    private var silent: Set<WidgetKind> = []
+
+    /// The user's own board, or nil for the one everybody starts with.
+    private var ownBoard: Board?
+    var isEditing = false { didSet { if isEditing { Task { await sense() } } } }
+    /// A widget is held. Set to false, it goes back where it was.
+    var isDragging = false
 
     /// The run going on, or the one that failed.
     private(set) var run: Run?
@@ -94,14 +109,19 @@ final class Model {
 
     private var applied: Report.ID?
     private let file: URL
+    private let defaults: UserDefaults
+    private let sensors: @Sendable (Set<WidgetKind>) -> Sensors.Reading
     private var stream: Task<Void, Never>?
     private var work: Task<Void, Never>?
 
     var hasMole: Bool { Mole.executable != nil }
     var isRunning: Bool { run != nil && failure == nil }
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json")) {
+    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
         self.file = file
+        self.defaults = defaults
+        self.sensors = sensors
+        ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
         selection = Self.safest(pending(.clean))
     }
@@ -120,6 +140,7 @@ final class Model {
         // A failure has been read once its page is left.
         if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
         reopened = nil
+        if page != .overview { isEditing = false }
         self.page = page
         news.removeAll { $0.action == page.action }
     }
@@ -135,13 +156,10 @@ final class Model {
         streamError = nil
         stream = Task {
             do {
+                var lines = 0
                 for try await line in Mole.lines(["status", "--watch", "--interval", "2s"]) {
-                    let s = try Snapshot.decode(line)
-                    snapshot = s
-                    cpu = (cpu + [s.cpu.usage]).suffix(60)
-                    memory = (memory + [s.memory.usedPercent]).suffix(60)
-                    down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
-                    up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
+                    lines += 1
+                    await take(try Snapshot.decode(line), isFirst: lines == 1)
                 }
                 if !Task.isCancelled { streamError = "" }
             } catch {
@@ -150,6 +168,21 @@ final class Model {
             if !Task.isCancelled { stream = nil }
         }
         Task { await loadHistory() }
+    }
+
+    /// One line of Mole, and what macOS adds to it.
+    func take(_ s: Snapshot, isFirst: Bool = false) async {
+        // After a pause, what is on screen says more than a first line.
+        if isFirst, isComplete { return }
+        await sense()
+        snapshot = s
+        isComplete = !isFirst
+        cpu = (cpu + [s.cpu.usage]).suffix(60)
+        memory = (memory + [s.memory.usedPercent]).suffix(60)
+        down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
+        up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
+        read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
+        write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
     }
 
     func togglePause() {
@@ -161,9 +194,64 @@ final class Model {
 
     @discardableResult
     private func loadHistory() async -> History? {
-        guard let json = try? await Mole.output(["history", "--json", "--limit", "50"]), let new = try? History.decode(json) else { return nil }
+        guard let json = try? await Mole.output(["history", "--json", "--limit", "200"]), let new = try? History.decode(json) else { return nil }
         history = new.sessions
         return new
+    }
+
+    // MARK: the board
+
+    private var hasBattery: Bool { snapshot?.batteries?.isEmpty == false || (!isComplete && snapshot?.hardware.model.hasPrefix("MacBook") == true) }
+
+    /// A widget this Mac can fill.
+    func canShow(_ widget: WidgetKind) -> Bool {
+        switch widget {
+        case .battery: hasBattery
+        case .age: hasBattery && (!isComplete || snapshot?.batteries?.first?.cycleCount != nil)
+        case .disk, .category: snapshot?.disk != nil
+        case .diskActivity: snapshot?.diskIo != nil
+        case .uptime: snapshot?.uptime?.isEmpty == false
+        default: !silent.contains(widget)
+        }
+    }
+
+    private var wholeBoard: Board { ownBoard ?? .standard(hasBattery: hasBattery) }
+    /// What is on screen.
+    var board: Board { Board(tiles: wholeBoard.tiles.filter { canShow($0.widget) }) }
+    var library: [WidgetKind] { WidgetKind.allCases.filter { canShow($0) && board.rank(of: $0) == nil } }
+    var isStandard: Bool { board == Board(tiles: Board.standard(hasBattery: hasBattery).tiles.filter { canShow($0.widget) }) }
+
+    func arrange(_ new: Board) {
+        var whole = new
+        // The ones this Mac cannot fill today keep their rank, as long as nothing took their room.
+        for (rank, tile) in wholeBoard.tiles.enumerated() where !canShow(tile.widget) { whole.tiles.insert(tile, at: min(rank, whole.tiles.count)) }
+        saveBoard(whole.fits ? whole : new)
+    }
+    func restoreBoard() { saveBoard(nil) }
+    private func saveBoard(_ board: Board?) {
+        ownBoard = board
+        defaults.set(board?.saved, forKey: "widgets")
+    }
+
+    /// Escape: first what is held goes back, then the library closes.
+    func stepBack() { if isDragging { isDragging = false } else { isEditing = false } }
+    func toggleEditing() {
+        guard !isEditing else { return isEditing = false }
+        go(.overview)
+        isEditing = snapshot != nil
+    }
+
+    /// Asks macOS only for what is on the board, or in the open library.
+    private func sense() async {
+        let all: Set<WidgetKind> = [.temperature, .graphics, .appMemory]
+        let wanted = isEditing || snapshot == nil ? all : all.intersection(wholeBoard.tiles.map(\.widget))
+        let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
+        silent.subtract(wanted)
+        if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }
+        if new.graphics == nil { silent.formUnion(wanted.intersection([.graphics])) }
+        heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
+        graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
+        apps = new.apps
     }
 
     // MARK: actions
