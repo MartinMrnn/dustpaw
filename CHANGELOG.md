@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 · 2026-12-23 · clearer words
+
+- **The small texts say less, and say it clearly**: no more "nothing is changed" on every page, no more explanations of how the app works inside. A line is there when it tells you something: how long it takes, how many files, what to do next (#16)
+
 ## 1.3.0 · 2026-12-23 · see what your AI tools keep
 
 - **An AI group in the sidebar**: your conversations from Claude Code, Codex, Cursor and Antigravity, with their project, date and size, and the Git repos of your home folder, with what is not committed or pushed yet. Open one where it belongs, or show it in the Finder. These pages only read: nothing leaves your Mac, and nothing is saved (#8)
