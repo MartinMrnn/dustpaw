@@ -69,6 +69,10 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ![Toolbox: the skills, plugins and connectors of four AI tools, and a skill that exists in two versions](docs/toolbox.png)
 
+**Command line** lists the tools without a window that you or your AI installed with Homebrew, npm, pnpm, Bun, uv, pipx, pip, Rust or Go: what each one does, when it last ran, how much it weighs and what needs it. An orange dot marks the ones that never ran, or not for 90 days. To delete one, copy its command and paste it in Terminal.
+
+![Command line: the tools installed on this Mac, when each one last ran, and the command that deletes one of them](docs/command-line.png)
+
 **Conversations** and **Projects** list what you made with them. Conversations come with their project, date and size. Projects are the Git repos of your home folder, with what is not committed or pushed yet, and what Antigravity and Claude made in hidden folders, where it is easy to forget. **With AI** keeps the ones where an AI tool left a trace: commits it signed, conversations, or instruction files. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a project holds work that is not committed or pushed, or has no Git history. Nothing leaves your Mac.
 
 ![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
@@ -166,6 +170,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The connectors of your Claude account are kept online. Dustpaw shows the ones your last session had, with its date, and the ones Claude Code connected to before. It can’t see your chats on claude.ai or ChatGPT.
 - Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
 - Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
+- Command line reads the folders and the notes that each installer leaves, and never runs one. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
 - A project is “With AI” when one of its last 1,000 commits is signed by an AI tool, when a conversation took place in it, or when it has a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. The details say which. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.
@@ -182,6 +187,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Dustpaw asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
 - Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. Plugins and connectors belong to their tool, so you delete them there.
+- From Command line: a program without an installer, after a question, a link whose program is gone, or a Go program. For the others, the page gives the command to copy.
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 

@@ -58,7 +58,7 @@ struct Issue: Equatable {
 
 /// What the sidebar opens.
 enum Page: String, CaseIterable {
-    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", apps = "Apps", large = "Large files", old = "Old files", duplicates = "Duplicates", toolbox = "Toolbox", conversations = "Conversations", repos = "Projects"
+    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", apps = "Apps", large = "Large files", old = "Old files", duplicates = "Duplicates", toolbox = "Toolbox", programs = "Command line", conversations = "Conversations", repos = "Projects"
     /// A list takes the whole page: no cat on top.
     var isList: Bool { self != .overview && action == nil }
     var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }

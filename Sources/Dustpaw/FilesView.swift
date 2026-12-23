@@ -189,6 +189,11 @@ func shortDay(_ day: Date, now: Date = .now) -> String {
     if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }
     return calendar.isDate(day, equalTo: now, toGranularity: .year) ? day.formatted(.dateTime.day().month().locale(english)) : date(day)
 }
+/// "August", with its year when it is another one.
+func month(_ day: Date) -> String {
+    let isThisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
+    return day.formatted(isThisYear ? .dateTime.month(.wide).locale(english) : .dateTime.month(.wide).year().locale(english))
+}
 private func values(_ path: String, _ keys: Set<URLResourceKey>) -> URLResourceValues? { try? URL(fileURLWithPath: path).resourceValues(forKeys: keys) }
 private func kind(_ path: String) -> String { values(path, [.localizedTypeDescriptionKey])?.localizedTypeDescription ?? "Unknown" }
 private func added(_ path: String) -> String { values(path, [.addedToDirectoryDateKey])?.addedToDirectoryDate.map(date) ?? "Unknown" }

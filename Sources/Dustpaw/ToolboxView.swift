@@ -198,9 +198,7 @@ extension Gear.Signal {
             let only = other.tools.filter { !gear.tools.contains($0) }, who = only.isEmpty ? other.tools : only
             return ("Two versions", "\(names(who)) \(who.count == 1 ? "reads" : "read") another “\(gear.name)”, in \(place(of: other.file.path, in: home)). The two are not the same.")
         case .unused(let day):
-            let isThisYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
-            let month = day.formatted(isThisYear ? .dateTime.month(.wide).locale(english) : .dateTime.month(.wide).year().locale(english))
-            return ("Not used since \(month)", "Claude Code still reads its \(gear.kind == .plugin ? "descriptions" : "description") at the start of every conversation.")
+            return ("Not used since \(month(day))", "Claude Code still reads its \(gear.kind == .plugin ? "descriptions" : "description") at the start of every conversation.")
         case .folderGone:
             let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: gear.file.path)).map { URL(fileURLWithPath: $0, relativeTo: gear.file.deletingLastPathComponent()).resolvingSymlinksInPath() }
             let what = gear.kind == .skill ? "folder" : "file"

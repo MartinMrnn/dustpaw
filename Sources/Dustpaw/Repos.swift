@@ -44,6 +44,9 @@ struct Repos: Sendable {
     /// What would be lost with a repo.
     enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]), history, inUse }
 
+    /// What a project downloads again. `back` is nil when nothing there says how.
+    struct Libraries: Equatable { let bytes: Int; let back: [String]? }
+
     var home = FileManager.default.homeDirectoryForCurrentUser
 
     /// Not /usr/bin/git: without the developer tools, calling it makes macOS offer to install them.
@@ -126,6 +129,24 @@ struct Repos: Sendable {
         // "# branch.ab +2 -0": commits the remote branch lacks, then the ones it has more.
         let ahead = status.first { $0.hasPrefix("# branch.ab ") }?.split(separator: " ")[2].dropFirst()
         return .known(changes: status.filter { !$0.hasPrefix("#") }.count, toPush: ahead.flatMap { Int($0) })
+    }
+
+    /// Its `node_modules` and its Python environments. Nil when it has none.
+    func libraries(of repo: Repo) -> Libraries? {
+        let policy = HomeScan.stopDownloads()
+        defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
+        var node: [URL] = [], python: [URL] = []
+        func look(in folder: URL, levels: Int) {
+            let inside = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            for child in inside where (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                if child.lastPathComponent == "node_modules" { node.append(child) } else if child.appending(path: "pyvenv.cfg").isThere { python.append(child) } else if levels > 0, !child.lastPathComponent.hasPrefix(".") { look(in: child, levels: levels - 1) }
+            }
+        }
+        look(in: repo.folder, levels: 3)
+        guard !node.isEmpty || !python.isEmpty else { return nil }
+        func way(_ ways: [(file: String, command: String)]) -> String? { ways.first { repo.folder.appending(path: $0.file).isThere }?.command }
+        let ways = [node.isEmpty ? [] : [way([("package-lock.json", "npm install"), ("pnpm-lock.yaml", "pnpm install"), ("yarn.lock", "yarn install"), ("bun.lock", "bun install")])], python.isEmpty ? [] : [way([("uv.lock", "uv sync")])]].flatMap { $0 }
+        return Libraries(bytes: (node + python).reduce(0) { $0 + HomeScan.weight(of: $1) }, back: ways.contains(nil) ? nil : ways.compactMap { $0 })
     }
 
     /// `toPush` is about one branch: here, all of them and what is stashed.

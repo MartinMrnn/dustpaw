@@ -18,6 +18,7 @@ struct SidebarView: View {
             SidebarItem(page: .duplicates, icon: .copy)
             group("AI")
             SidebarItem(page: .toolbox, icon: .briefcase, selected: .briefcaseSolid)
+            SidebarItem(page: .programs, icon: .terminalMenu, selected: .terminalMenuSolid)
             SidebarItem(page: .conversations, icon: .messages, selected: .messagesSolid)
             SidebarItem(page: .repos, icon: .folderGit, selected: .folderGitSolid)
             Spacer(minLength: 0)
