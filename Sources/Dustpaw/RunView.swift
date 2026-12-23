@@ -34,9 +34,6 @@ struct RunView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: run.sections.count)
-            if run.action == .clean, run.isPreview, model.isRunning {
-                Text("This takes 1 to 4 minutes. The report then sorts everything by risk.").font(Theme.caption).foregroundStyle(Theme.secondary)
-            }
         }
         .padding(.horizontal, 24).padding(.vertical, 16)
         .frame(maxHeight: .infinity, alignment: .top)

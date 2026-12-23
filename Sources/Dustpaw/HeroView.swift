@@ -27,7 +27,7 @@ struct HeroView: View {
                 Text(mood.title)
                     .font(.system(size: isNarrow ? 26 : 30, weight: .semibold)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
-                Text(mood.detail).font(.system(size: 14)).foregroundStyle(Theme.secondary).lineLimit(2)
+                if !mood.detail.isEmpty { Text(mood.detail).font(.system(size: 14)).foregroundStyle(Theme.secondary).lineLimit(2) }
             }
             // Not the detail: it follows Mole's steps and would blur into the next one.
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: mood.title)
@@ -42,8 +42,8 @@ struct HeroView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.page == .optimize
-                 ? "Mole applies the improvements in the report. Anything that needs an admin password is skipped."
-                 : "\(effects)Deleted for good, without going through the Trash. The total may shift a little if apps changed since the scan.")
+                 ? "Fixes that need an admin password are skipped."
+                 : "\(effects)These files are deleted for good. They don’t go to the Trash.")
         }
     }
 
@@ -107,7 +107,7 @@ private struct ScoreRing: View {
             }
         }
         .frame(width: 88, height: 88)
-        .help("Health score, worked out by Mole")
+        .help("Health score")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Mole health score").accessibilityValue("\(score) out of 100")
     }

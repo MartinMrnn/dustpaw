@@ -21,7 +21,7 @@ struct Entry: Identifiable, Equatable {
 struct Listing {
     enum Column { case name, value, size }
     struct Notice { let text: String; var link: String?; var url: URL? }
-    struct Empty { let icon: Icon; let title: String; let text: String }
+    struct Empty { let icon: Icon; let title: String; var text = "" }
 
     let title: String
     let summary: String
@@ -92,8 +92,7 @@ struct BrowseView<Details: View>: View {
                 } else if listing.entries.isEmpty {
                     Message(title: listing.empty.title, text: listing.empty.text) { IconView(listing.empty.icon) }
                 } else if shown.isEmpty {
-                    Message(title: search.isEmpty ? "Nothing in \((filter ?? "").lowercased()) folders" : "Nothing matches “\(search)”",
-                            text: search.isEmpty ? "Choose All to see everything." : "Try part of a name or a folder.") { IconView(.search) }
+                    Message(title: search.isEmpty ? "No \((filter ?? "").lowercased()) files" : "Nothing matches “\(search)”", text: "") { IconView(.search) }
                 } else {
                     header.padding(.top, 10)
                     list(shown, selected: selected)
@@ -239,8 +238,8 @@ private struct Message<Mark: View>: View {
     var body: some View {
         VStack(spacing: 4) {
             mark.foregroundStyle(Theme.secondary).frame(width: 48, height: 48).background(Theme.backdrop, in: .circle).padding(.bottom, 8)
-            Text(title).font(Theme.title).monospacedDigit()
-            Text(text).font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: 340)
+            Text(title).font(Theme.title)
+            if !text.isEmpty { Text(text).font(Theme.body).foregroundStyle(Theme.secondary).monospacedDigit().frame(maxWidth: 340) }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 60)

@@ -23,9 +23,9 @@ A scan changes nothing. It ends with a report sorted by risk, in plain words:
 
 - **Safe to delete**: caches and logs your Mac rebuilds on its own.
 - **Has a side effect**: fine to delete, but you should know what happens next.
-- **Your call**: things only you can judge, like Docker data. These are never deleted.
+- **Check these yourself**: things only you can judge, like Docker data. These are never deleted.
 
-![The report: what is safe to delete, what has a side effect, and what is your call](docs/report.png)
+![The report: what is safe to delete, what has a side effect, and what to check yourself](docs/report.png)
 
 ### Cleans only what you check
 

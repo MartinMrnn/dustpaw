@@ -15,10 +15,10 @@ struct ConversationsView: View {
     private var listing: Listing {
         let all = ai.conversations ?? [], tools = Tool.allCases.filter { tool in all.contains { $0.tool == tool } }
         return Listing(
-            title: Page.conversations.rawValue, summary: all.isEmpty ? "What your AI tools kept on this Mac" : "\(count(all.count, "conversation")) in \(count(tools.count, "tool")), \(total(all.map(\.bytes)))",
+            title: Page.conversations.rawValue, summary: all.isEmpty ? "Your conversations with AI tools" : "\(count(all.count, "conversation")) in \(count(tools.count, "tool")), \(total(all.map(\.bytes)))",
             value: "Last used", sort: .value, filters: tools.count > 1 ? tools.map(\.rawValue) : [], notice: notice,
-            empty: .init(icon: .messages, title: "No conversations yet", text: "The ones you have in Claude Code, Codex, Cursor or Antigravity show up here."),
-            progress: ai.conversations == nil ? ("Reading your AI tools", "Nothing is changed, and nothing leaves your Mac.") : nil,
+            empty: .init(icon: .messages, title: "No conversations found", text: "Works with Claude Code, Codex, Cursor and Antigravity."),
+            progress: ai.conversations == nil ? ("Looking for your conversations", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.title, detail: one.subtitle(home: ai.home), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
                       size: Double(one.bytes), filters: [one.tool.rawValue])
@@ -27,7 +27,7 @@ struct ConversationsView: View {
     private var notice: Listing.Notice? {
         guard !ai.unreadable.isEmpty else { return nil }
         let tools = ai.unreadable.map(\.rawValue).formatted(.list(type: .and).locale(english))
-        return .init(text: "Dustpaw can’t read the conversations of \(tools). An update may have changed their format.")
+        return .init(text: "Dustpaw can’t read your conversations from \(tools).")
     }
 }
 
@@ -50,7 +50,7 @@ private struct ConversationDetails: View {
                 Text(Conversation.excerpt(first)).font(Theme.caption).textSelection(.enabled)
             }
         }
-        if opener == nil { Text("\(conversation.tool.app.name) is not on this Mac, so it can’t open this.").font(Theme.caption).foregroundStyle(Theme.secondary) }
+        if opener == nil { Text("\(conversation.tool.app.name) isn’t installed.").font(Theme.caption).foregroundStyle(Theme.secondary) }
         FileButtons(url: conversation.file, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.conversations) })
     }
 }
@@ -70,10 +70,10 @@ struct ReposView: View {
     private var listing: Listing {
         let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }
         return Listing(
-            title: Page.repos.rawValue, summary: all.isEmpty ? "The folders you track with Git" : count(all.count, "repo") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
+            title: Page.repos.rawValue, summary: all.isEmpty ? "Your Git projects" : count(all.count, "repo") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
             value: "Last commit", sort: .value, notice: .init(refused: ai.refused, home: ai.home),
-            empty: .init(icon: .folderGit, title: "No repos yet", text: "The folders you track with Git show up here."),
-            progress: ai.repos == nil ? ("Looking for repos", "This takes a few seconds. Nothing is changed.") : nil,
+            empty: .init(icon: .folderGit, title: "No repos found", text: "Dustpaw looks in your home folder."),
+            progress: ai.repos == nil ? ("Looking for repos", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.commit.map { shortDay($0) } ?? "–", order: one.commit?.timeIntervalSince1970 ?? -.infinity,
                       size: ai.sizes[one.id].map(Double.init))

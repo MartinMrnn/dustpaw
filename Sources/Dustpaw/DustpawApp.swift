@@ -97,8 +97,8 @@ struct RootView: View {
                 ReportView(report: report, isPending: report.id == model.pending(report.action)?.id).id(report.id).transition(.opacity)
             } else {
                 Text(model.page == .clean
-                     ? "A scan takes 1 to 4 minutes and changes nothing. You get a report sorted by risk, then you decide what goes."
-                     : "A check changes nothing. You get the list of possible fixes, then you decide.")
+                     ? "The scan takes 1 to 4 minutes. You then choose what to delete."
+                     : "You get a list of fixes, then choose to apply them.")
                     .font(Theme.body).foregroundStyle(Theme.secondary)
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).transition(.opacity)
             }
@@ -111,7 +111,7 @@ struct MissingMoleView: View {
         VStack(spacing: 16) {
             CatView(act: .asleep).frame(width: 248, height: 208).accessibilityHidden(true)
             Text("Mole is missing.").font(Theme.display).tracking(-0.6)
-            Text("Dustpaw needs the free Mole command line tool. Install it with “brew install mole”, then open Dustpaw again.")
+            Text("Dustpaw needs Mole, a free command line tool. Run “brew install mole”, then open Dustpaw again.")
                 .font(Theme.body).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

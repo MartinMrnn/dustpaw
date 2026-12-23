@@ -22,7 +22,7 @@ struct MetricsView: View {
             } else if model.streamError != nil {
                 Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 200).padding(40)
             } else {
-                ProgressView().controlSize(.small).padding(48).accessibilityLabel("First reading in progress")
+                ProgressView().controlSize(.small).padding(48).accessibilityLabel("Loading")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
