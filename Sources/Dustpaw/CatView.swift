@@ -5,8 +5,6 @@ import WebKit
 struct CatView: NSViewRepresentable {
     let act: Mood.Act
     var framesPerSecond = 30
-    /// Its size once it has stopped moving.
-    let size: CGSize
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> CatBox {
@@ -16,8 +14,6 @@ struct CatView: NSViewRepresentable {
         return box
     }
     func updateNSView(_ box: CatBox, context: Context) {
-        let turn = context.transaction
-        box.settle(at: size, after: turn.disablesAnimations && turn.animation != nil ? PageTurn.out : nil)
         context.coordinator.play("show('\(act.rawValue)')", framesPerSecond, in: box.web)
     }
 
@@ -41,37 +37,25 @@ struct CatView: NSViewRepresentable {
     }
 }
 
-/// Holds the page at one size and stretches it while the cat walks: laying the page out again at every step would stutter.
+/// Holds the page at one size, whatever the place, and scales it. WebKit draws a page in its own time: at a new size, its old picture would show for a few frames.
 final class CatBox: NSView {
     let web = CatWebView()
-    private var goal = CGSize.zero, drawn = CGSize.zero
+    /// The cat on the largest stage.
+    static let drawn = CGSize(width: 330 * 1.3 * 1.1, height: 330 * 1.3)
+    var scale: CGFloat { bounds.width / Self.drawn.width }
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
+        web.frame.size = Self.drawn
         addSubview(web)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func settle(at size: CGSize, after unseen: Double?) {
-        guard size != goal, size.width > 0 else { return }
-        goal = size
-        // Between two pages, while it is out of sight. Else larger at once, smaller once it is there: never blurred on the way.
-        let wait = unseen ?? (size.width >= drawn.width ? 0 : 0.8)
-        if wait == 0 { drawn = size; needsLayout = true } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                guard let self, self.goal == size else { return }
-                self.drawn = size; self.needsLayout = true
-            }
-        }
-    }
-    var scale: CGFloat { drawn.width > 0 ? bounds.width / drawn.width : 1 }
-
     override func layout() {
         super.layout()
-        guard drawn.width > 0, let layer else { return }
+        guard bounds.width > 0, let layer else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        if web.frame.size != drawn { web.frame = CGRect(origin: .zero, size: drawn) }
         // From the bottom left corner, wherever the layer turns around.
         let x = layer.anchorPoint.x * bounds.width, y = layer.anchorPoint.y * bounds.height
         layer.sublayerTransform = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(-x, -y, 0), scale, scale, 1), x / scale, y / scale, 0)

@@ -10,12 +10,13 @@ struct HeroView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.controlActiveState) private var activeState
     @State private var isConfirming = false
+    @State private var isConfirmed = false
 
     var body: some View {
         let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
-        // The same views either way, so the cat walks there and its page never loads again.
+        // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive ? 12 : 30, size: CGSize(width: cat * 1.1, height: cat))
+            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
@@ -26,7 +27,7 @@ struct HeroView: View {
                 }
                 .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
-            words.id(stage == nil).transition(.opacity)
+            words
             if stage == nil { Spacer(minLength: 0) }
             (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if stage != nil, model.isRunning, let run = model.current { Clock(run: run, last: run.isPreview ? model.lastTime(run.action) : nil) }
@@ -39,10 +40,12 @@ struct HeroView: View {
         .frame(maxWidth: .infinity)
         .frame(height: stage?.size.height ?? height, alignment: stage == nil ? .center : .top)
         .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
-            Button("Apply") { model.apply() }
+            Button("Apply") { isConfirmed = true }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Fixes that need an admin password are skipped.") }
-        .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) } }
+        .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) { isConfirmed = true } } }
+        // The window is gone. `onDismiss` comes as soon as it starts to close.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in if isConfirmed { isConfirmed = false; model.apply() } }
     }
 
     @ViewBuilder private var words: some View {

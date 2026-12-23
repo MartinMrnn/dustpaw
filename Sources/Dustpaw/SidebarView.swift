@@ -53,7 +53,7 @@ private struct SidebarItem: View {
     @Environment(Model.self) private var model
     @State private var isHovered = false
 
-    private var isOpen: Bool { model.page == page }
+    private var isOpen: Bool { model.heading == page }
     private var isWorking: Bool { model.isRunning && model.run?.action == page.action }
     /// What waits for a decision, short for the eye and in full for VoiceOver.
     private var waiting: (short: String, full: String)? {
