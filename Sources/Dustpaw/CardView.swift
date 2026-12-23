@@ -213,7 +213,7 @@ struct FileSheet: View {
 }
 
 /// The icon of the app a file belongs to, when it is on this Mac.
-@MainActor private enum Logo {
+@MainActor enum Logo {
     private static let ids = [
         "Arc": "company.thebrowser.Browser", "Dia": "company.thebrowser.dia", "Chrome": "com.google.Chrome", "Firefox": "org.mozilla.firefox", "Safari": "com.apple.Safari", "Brave": "com.brave.Browser",
         "Edge": "com.microsoft.edgemac", "Vivaldi": "com.vivaldi.Vivaldi", "Opera": "com.operasoftware.Opera", "Chromium": "org.chromium.Chromium", "VS Code": "com.microsoft.VSCode", "Cursor": "com.todesktop.230313mzl4w4u92", "Grok Build": "com.todesktop.230313mzl4w4u92",

@@ -146,3 +146,18 @@ private final class Home {
     #expect(text(.claude, lines: 200) == nil && text(.claude, lines: 201) == .tooLong(201) && text(.claude, lines: 201, words: nil) == nil && text(.codex, lines: 201) == nil)
     #expect(text(.codex, length: 32768) == nil && text(.codex, length: 32769) == .tooBig(32769) && text(.claude, length: 32769) == nil)
 }
+
+@Test func theDetailOfATool() {
+    let home = URL(fileURLWithPath: "/Users/ada"), at = { (path: String) in home.appending(path: path) }
+    func values(_ gear: Gear) -> [String] { gear.facts(home: home).map { "\($0.name): \($0.value)" } }
+    #expect(values(Gear(kind: .skill, name: "voice", file: at(".claude/skills/voice"), readers: [.init(tool: .claude), .init(tool: .cursor)], words: 35, uses: 14))
+        == ["Works in: Claude Code\nGrok Build", "Used: 14 times by Claude Code", "Each chat: Its description, 35 words", "Where: .claude › skills"])
+    #expect(values(Gear(kind: .skill, name: "voice", file: at(".agents/skills/voice"), readers: [.init(tool: .codex)]))[1] == "Used: Only Claude Code counts it")
+    #expect(values(Gear(kind: .connector, name: "calendar", file: at(".codex/config.toml"), readers: [.init(tool: .codex, isOff: true)], start: .here("npx"), secrets: 1, settings: [at(".codex/config.toml"), at(".claude.json")]))
+        == ["Works in: Codex, turned off", "Kind: MCP server", "Runs: On this Mac, with npx", "Private: 1 value, hidden here", "Set in: .codex › config.toml\n.claude.json"])
+    #expect(values(Gear(kind: .instructions, name: "CLAUDE.md", file: at("Developer/shop-app/CLAUDE.md"), readers: [.init(tool: .claude)], project: "shop-app", words: 4900))
+        == ["Works in: Claude Code", "For: shop-app", "Each chat: All of it, 4,900 words", "Where: Developer › shop-app"])
+    let mine = Gear(kind: .skill, name: "voice", file: at(".claude/skills/voice"), readers: [.init(tool: .claude), .init(tool: .cursor)])
+    let other = Gear(kind: .skill, name: "voice", file: at(".agents/skills/voice"), readers: [.init(tool: .codex), .init(tool: .cursor), .init(tool: .antigravity)])
+    #expect(Gear.Signal.twoVersions(other.id).words(for: mine, among: [mine, other], home: home).text == "Codex and Antigravity read another “voice”, in .agents › skills. The two are not the same.")
+}

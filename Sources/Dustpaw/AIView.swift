@@ -28,7 +28,7 @@ struct ConversationsView: View {
             progress: ai.conversations == nil ? ("Looking for your conversations", "") : nil,
             entries: all.map { one in
                 Entry(id: one.id, name: one.title, detail: one.subtitle(home: ai.home), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                      size: Double(one.bytes), filters: [one.tool.rawValue], canLeave: one.tool.ownsItsFiles)
+                      size: Double(one.bytes), filters: [one.tool.rawValue], tools: [one.tool], canLeave: one.tool.ownsItsFiles)
             })
     }
     private var notice: Listing.Notice? {
@@ -131,7 +131,7 @@ struct Opener {
 }
 
 extension Conversation {
-    func subtitle(home: URL) -> String { [project(home: home), tool.rawValue].compactMap { $0 }.joined(separator: " · ") }
+    func subtitle(home: URL) -> String { project(home: home) ?? "No project" }
 
     /// `exchange` is nil while the conversation is being read.
     func facts(_ exchange: Exchange?, home: URL) -> [(name: String, value: String)] {

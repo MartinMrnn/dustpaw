@@ -111,9 +111,9 @@ private final class Home {
 
 @Test func theListSearchesFiltersAndSorts() {
     let listing = Listing(title: "", summary: "", value: "", empty: .init(icon: .copy, title: "", text: ""), entries: [
-        Entry(id: "a", name: "b10.mov", detail: "Movies", value: "x", order: 2, size: 5, filters: ["Visible"]),
+        Entry(id: "a", name: "b10.mov", detail: "Movies", value: "x", order: 2, size: 5, filters: ["Visible"], tools: [.codex]),
         Entry(id: "b", name: "B2.mov", detail: ".cache", order: 3, size: nil, filters: ["Hidden"]),
-        Entry(id: "c", name: "été.pdf", detail: "Documents", size: 9, filters: ["Visible"]),
+        Entry(id: "c", name: "été.pdf", detail: "Documents", size: 9, filters: ["Visible"], isFlagged: true),
     ])
     func ids(_ search: String = "", _ filter: String? = nil, _ column: Listing.Column = .size, _ ascending: Bool = false) -> String {
         listing.shown(search: search, filter: filter, by: column, ascending: ascending).map(\.id).joined()
@@ -122,6 +122,8 @@ private final class Home {
     #expect(ids("", nil, .value) == "bac" && ids("", nil, .name, true) == "bac")
     #expect(ids("ete") == "c" && ids(" movies ") == "a" && ids("zzz").isEmpty)
     #expect(ids("", "Hidden") == "b" && ids("mov", "Visible") == "a")
+    #expect(ids("codex") == "a", "a tool is only a logo on the line, and still a word to look for")
+    #expect(listing.shown(search: "", filter: nil, flaggedOnly: true, by: .size, ascending: false).map(\.id) == ["c"])
 }
 
 @Test func datesFitInAColumn() throws {

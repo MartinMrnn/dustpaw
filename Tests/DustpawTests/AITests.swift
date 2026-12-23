@@ -282,7 +282,7 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
 @Test func theDetailSaysOnlyWhatIsKnown() {
     let home = URL(fileURLWithPath: "/Users/ada")
     let talk = Conversation(tool: .cursor, key: "", title: "", folder: nil, started: nil, used: nil, bytes: 2_400_000, file: home)
-    #expect(talk.subtitle(home: home) == "Grok Build" && talk.facts(nil, home: home).map(\.value) == ["None", "Grok Build", "Unknown", "Unknown", "…", bytes(2_400_000)])
+    #expect(talk.subtitle(home: home) == "No project" && talk.facts(nil, home: home).map(\.value) == ["None", "Grok Build", "Unknown", "Unknown", "…", bytes(2_400_000)])
     #expect(!talk.facts(Exchange(), home: home).map(\.name).contains("Messages"), "a format that is not understood shows no number")
     #expect(Conversation.excerpt(String(repeating: "word ", count: 100)).count == 300)
     let repo = Repo(folder: home.appending(path: "Developer/shop-app"), original: "shop", branch: "main")
