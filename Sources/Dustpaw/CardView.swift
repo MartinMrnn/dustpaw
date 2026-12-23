@@ -216,7 +216,7 @@ struct FileSheet: View {
 @MainActor private enum Logo {
     private static let ids = [
         "Arc": "company.thebrowser.Browser", "Dia": "company.thebrowser.dia", "Chrome": "com.google.Chrome", "Firefox": "org.mozilla.firefox", "Safari": "com.apple.Safari", "Brave": "com.brave.Browser",
-        "Edge": "com.microsoft.edgemac", "Vivaldi": "com.vivaldi.Vivaldi", "Opera": "com.operasoftware.Opera", "Chromium": "org.chromium.Chromium", "VS Code": "com.microsoft.VSCode", "Cursor": "com.todesktop.230313mzl4w4u92",
+        "Edge": "com.microsoft.edgemac", "Vivaldi": "com.vivaldi.Vivaldi", "Opera": "com.operasoftware.Opera", "Chromium": "org.chromium.Chromium", "VS Code": "com.microsoft.VSCode", "Cursor": "com.todesktop.230313mzl4w4u92", "Grok Build": "com.todesktop.230313mzl4w4u92",
         "Xcode": "com.apple.dt.Xcode", "Docker": "com.docker.docker", "Maps": "com.apple.Maps", "macOS Help": "com.apple.helpviewer", "Terminal": "com.apple.Terminal", "Crash reports": "com.apple.Console",
     ]
     private static var known: [[String]: NSImage?] = [:]
