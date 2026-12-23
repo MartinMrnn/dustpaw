@@ -103,6 +103,10 @@ final class Model {
     /// The user stopped a cleanup, and Mole is not gone yet.
     private(set) var isStopping = false
     private(set) var page = Page.overview
+    /// Where the menu points: at once, when `page` waits for the old one to be out of sight.
+    private(set) var heading = Page.overview
+    /// Hides the page, makes the change, shows it again. The window sets it: without one, there is nothing to hide.
+    @ObservationIgnored var turn: (@escaping () -> Void) -> Void = { $0() }
     /// Finished while their page was closed: the cat tells about them on Overview.
     private(set) var news: [Report] = []
     /// The second half of a checkup.
@@ -165,18 +169,29 @@ final class Model {
     /// The one to read first.
     var unread: Report? { news.first(where: \.canApply) ?? news.last }
 
-    func go(_ page: Page) {
-        // A failure has been read once its page is left.
-        if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
-        reopened = nil
-        card = nil
-        isCelebrating = false
-        isPointing = false
-        if page != .overview { isEditing = false }
-        self.page = page
-        news.removeAll { $0.action == page.action }
+    /// `then` is for what starts on that page: seen from the old one, it would change it on its way out.
+    func go(_ page: Page, then: @escaping () -> Void = {}) {
+        // A page still on its way in goes first, or it would come after this one.
+        let isTurning = heading != self.page
+        heading = page
+        // The lists share one place: they only cross-fade.
+        change(unseen: isTurning || (page == self.page ? isCelebrating || reopened != nil : !(page.isList && self.page.isList))) { [self] in
+            // A failure has been read once its page is left.
+            if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
+            reopened = nil
+            card = nil
+            isCelebrating = false
+            isPointing = false
+            if page != .overview { isEditing = false }
+            self.page = page
+            news.removeAll { $0.action == page.action }
+            then()
+        }
     }
-    func open(_ report: Report) { go(report.action.page); reopened = report }
+    func open(_ report: Report) { go(report.action.page) { self.reopened = report } }
+    /// Every change that moves the cat goes through here.
+    private func change(unseen: Bool, _ change: @escaping () -> Void) { if unseen { turn(change) } else { change() } }
+    private var hasCards: Bool { report.map { !$0.isEmpty } ?? false }
 
     // MARK: live metrics
 
@@ -294,16 +309,16 @@ final class Model {
     func preview(_ action: Action) {
         guard !isRunning else { return }
         next = nil
-        go(action.page)
-        launch(scan(action))
+        go(action.page) { [self] in launch(scan(action)) }
     }
     /// Both scans in a row. Neither changes anything.
     func checkup() {
         guard !isRunning else { return }
-        go(.overview)
-        news = []
-        next = .optimize
-        launch(scan(.clean, isCheckup: true))
+        go(.overview) { [self] in
+            news = []
+            next = .optimize
+            launch(scan(.clean, isCheckup: true))
+        }
     }
     private func scan(_ action: Action, isCheckup: Bool = false) -> Run {
         var run = Run(action: action, isPreview: true, expectedSections: reports.last { $0.action == action }?.sections)
@@ -321,8 +336,8 @@ final class Model {
         run = nil
         isStopping = false
         card = nil
-        isCelebrating = !report.isPreview && report.stop == nil && report.block(.left) == nil && report.block(.undone) == nil && report.block(.failed) == nil && page == report.action.page
-        if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); isCelebrating = false } }
+        isCelebrating = report.wentWell && page == report.action.page
+        if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); change(unseen: isCelebrating && hasCards) { self.isCelebrating = false } } }
         if page != report.action.page { news.append(report) }
         if report.isPreview {
             checked.insert(report.action)
@@ -330,6 +345,13 @@ final class Model {
         }
         defer { next = nil }
         return next
+    }
+
+    /// The end of a run: its cards take the place of the cat, unless there is none, or something to celebrate first.
+    func end(_ report: Report) {
+        let bringsCards = page == report.action.page && !report.isEmpty && !report.wentWell
+        // In one go when the next scan has to hide something: apart, nothing would run in between.
+        change(unseen: bringsCards || (next?.page == page && !isOnStage)) { [self] in if let next = finish(report) { launch(scan(next, isCheckup: true)) } }
     }
 
     /// The last preview, as long as it can be trusted: under an hour old, and nothing was applied since.
@@ -342,7 +364,6 @@ final class Model {
     func apply() {
         guard let report, report.id == pending(report.action)?.id else { return }
         guard report.action == .optimize || report.deletes(selection) || !report.binned(selection).isEmpty else { return }
-        applied = report.id
         launch(Run(action: report.action, isPreview: false, expectedSections: report.sections), from: report)
     }
 
@@ -382,8 +403,7 @@ final class Model {
         // What is already deleted has to be told: the report comes once Mole is gone.
         if let run, !run.isPreview, failure == nil { isStopping = true; return }
         work = nil
-        run = nil
-        failure = nil
+        change(unseen: current != nil && hasCards) { [self] in run = nil; failure = nil }
         Task { await loadHistory() }
     }
 
@@ -412,7 +432,16 @@ final class Model {
     }
 
     private func launch(_ new: Run, from preview: Report? = nil) {
+        // What was confirmed, and nothing ticked while the page fades out.
+        let confirmed = selection
+        change(unseen: page == new.action.page && !isOnStage) { [self] in
+            if preview != nil { selection = confirmed }
+            begin(new, from: preview)
+        }
+    }
+    private func begin(_ new: Run, from preview: Report?) {
         guard !isRunning else { return }
+        if let preview { applied = preview.id }
         failure = nil
         if !new.isCheckup || new.action == .clean { checked = [] }
         run = new
@@ -426,7 +455,7 @@ final class Model {
         if let preview, preview.action == .clean, !preview.deletes(selection) {
             work = Task {
                 let (moved, refused) = await move(bin)
-                finish(Report(new, kept: kept, planned: preview, binned: moved, refused: refused))
+                end(Report(new, kept: kept, planned: preview, binned: moved, refused: refused))
             }
             return
         }
@@ -455,7 +484,7 @@ final class Model {
                 let yours = await yourCall.cards(done.steps, purge: purge ?? "")
                 await loadHistory()
                 if Task.isCancelled { return }
-                if let next = finish(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours)) { launch(scan(next, isCheckup: true)) }
+                end(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours))
             } else if hasStarted {
                 let isStopped = Task.isCancelled
                 // On its own: this task may be cancelled, and what was deleted must be told all the same.
@@ -465,7 +494,7 @@ final class Model {
                 }
             } else if Task.isCancelled {
                 // Stopped before Mole started: the report can still be used.
-                run = nil; isStopping = false; applied = nil
+                change(unseen: current != nil) { [self] in run = nil; isStopping = false; applied = nil }
             } else { failure = stop }
         }
     }
@@ -510,7 +539,7 @@ final class Model {
         let undone = stop == nil ? [] : Item.undone(log, since: done.started, of: promised).filter { !failed.contains($0.path) }
         // After Mole, which may have emptied the Trash. And only if it went to the end.
         let (moved, refused) = stop == nil ? await move(bin) : ([], bin)
-        finish(Report(done, items: Item.removed(log, since: done.started, of: promised), left: left, undone: undone, kept: kept, planned: planned, stop: stop, binned: moved, refused: refused))
+        end(Report(done, items: Item.removed(log, since: done.started, of: promised), left: left, undone: undone, kept: kept, planned: planned, stop: stop, binned: moved, refused: refused))
     }
 
     private func move(_ bin: [Report.Row]) async -> (moved: [Report.Row], refused: [Report.Row]) {

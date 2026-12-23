@@ -59,9 +59,9 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to read its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). **Undo** brings the last one back. The last copy of a duplicate always stays.
+**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
-![Large files: the biggest files of the home folder, the details of one of them, and the button that moves it to the Trash](docs/files.png)
+![Large files: the biggest files of the home folder, a preview of one of them with its details, and the button that moves it to the Trash](docs/files.png)
 
 ### Shows what your AI tools keep
 
@@ -158,6 +158,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Only files over 1 MB are listed.
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded, and nothing is saved. See `Files.swift`.
+- Previews are drawn by macOS, which keeps small copies for itself, as it does for the Finder. A file that stayed in iCloud shows its icon: a preview would download it. See `Preview.swift`.
 
 </details>
 

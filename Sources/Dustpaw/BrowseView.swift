@@ -15,6 +15,8 @@ struct Entry: Identifiable, Equatable {
     var filters: Set<String> = []
     /// The app whose icon it wears.
     var app: String?
+    /// The file whose picture to show.
+    var file: String?
     /// Who uses it: their logos, at the end of the name.
     var tools: [Tool] = []
     /// Something here is worth a look.
@@ -126,6 +128,7 @@ struct BrowseView<Details: View>: View {
                 SideScroll {
                     VStack(alignment: .leading, spacing: 14) {
                         if let app = selected.app { AppIcon(path: app, size: 52) }
+                        if let file = selected.file { FilePicture(url: URL(fileURLWithPath: file)) }
                         Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                         details(selected).environment(\.isTyping, isTyping)
                     }
@@ -228,6 +231,7 @@ struct BrowseView<Details: View>: View {
                 .padding(.bottom, 8)
             }
             .focusable().focused($isListFocused).focusEffectDisabled()
+            .onKeyPress(.space, phases: .down) { _ in QuickLook.shared.toggle() ? .handled : .ignored }
             .onMoveCommand { direction in
                 guard let index = shown.firstIndex(where: { $0.id == selected?.id }), direction == .up || direction == .down else { return }
                 let next = shown[min(max(index + (direction == .down ? 1 : -1), 0), shown.count - 1)]

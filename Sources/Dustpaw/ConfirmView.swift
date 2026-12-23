@@ -3,6 +3,7 @@ import SwiftUI
 /// The last word before a cleanup: everything that goes, line by line.
 struct ConfirmView: View {
     let report: Report
+    let confirm: () -> Void
     @Environment(Model.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -18,7 +19,7 @@ struct ConfirmView: View {
             HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)
                 // No key for this one: Return must never delete.
-                Button(deleted.isEmpty ? "Move to Trash" : "Delete") { dismiss(); model.apply() }.buttonStyle(ActionButtonStyle(kind: .danger))
+                Button(deleted.isEmpty ? "Move to Trash" : "Delete") { confirm(); dismiss() }.buttonStyle(ActionButtonStyle(kind: .danger))
             }
         }
         .padding(18).frame(width: 344)

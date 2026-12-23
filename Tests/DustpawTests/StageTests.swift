@@ -2,8 +2,8 @@ import SwiftUI
 import Testing
 @testable import Dustpaw
 
-private func run(_ text: String, isPreview: Bool = true) -> Run {
-    var run = Run(action: .clean, isPreview: isPreview)
+private func run(_ text: String, isPreview: Bool = true, of action: Dustpaw.Action = .clean) -> Run {
+    var run = Run(action: action, isPreview: isPreview)
     text.split(separator: "\n").forEach { run.ingest(String($0)) }
     return run
 }
@@ -129,6 +129,54 @@ private extension Orbit {
     #expect(model.isCelebrating && model.isOnStage && model.headline.title == "8.56\u{00A0}GB freed.")
     try await wait { !model.isCelebrating }
     #expect(!model.isOnStage, "the cards take their place")
+}
+
+/// A resize of its page is drawn by WebKit a few frames later: that was the huge cat.
+@MainActor @Test func theCatKeepsOneSizeAndIsOnlyScaled() {
+    let box = CatBox()
+    for width in [176.0, 408, 176, 468] {
+        box.setFrameSize(CGSize(width: width, height: width / 1.1)); box.layoutSubtreeIfNeeded()
+        #expect(box.web.frame.size == CatBox.drawn && abs(box.scale - width / CatBox.drawn.width) < 1e-9)
+    }
+}
+
+/// What is on screen stays as it is until nobody sees it.
+@MainActor @Test func aPageChangesOnlyOnceItIsOutOfSight() {
+    let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: "/usr/bin/true")
+    var hidden: [() -> Void] = []
+    model.turn = { hidden.append($0) }
+    func hide() -> Int { defer { hidden = [] }; hidden.forEach { $0() }; return hidden.count }
+
+    model.go(.clean)
+    #expect(model.heading == .clean && model.page == .overview && !model.isOnStage, "the menu answers at once, the page waits")
+    #expect(hide() == 1 && model.page == .clean && model.isOnStage)
+    model.go(.large); #expect(model.page == .clean && hide() == 1 && model.page == .large)
+    model.go(.old); #expect(model.page == .old && hidden.isEmpty, "the lists share one place")
+    model.go(.overview); model.go(.old); #expect(model.page == .old && hide() == 2 && model.page == .old && model.heading == .old, "the last click wins")
+
+    model.preview(.optimize)
+    #expect(model.page == .old && !model.isRunning && hide() == 1 && model.page == .optimize && model.isRunning)
+    model.cancel(); #expect(!model.isRunning && hidden.isEmpty, "the cat was on stage and stays there")
+
+    // Cards take the place of the cat, and the other way round.
+    model.finish(Report(run("➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
+    #expect(!model.isOnStage)
+    model.preview(.optimize); #expect(!model.isRunning && !model.isOnStage && hide() == 1 && model.isRunning && model.isOnStage)
+    model.cancel(); #expect(model.isRunning && hide() == 1 && !model.isRunning && !model.isOnStage)
+    model.apply(); #expect(!model.isRunning && !model.isOnStage && hide() == 1 && model.isRunning && model.isOnStage)
+}
+
+@MainActor @Test func aCheckupNeverStopsBetweenItsScans() {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: "/usr/bin/true")
+    defer { model.cancel(); try? FileManager.default.removeItem(at: file) }
+    model.go(.optimize)
+    model.finish(Report(run("➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
+    // Clean ends while the cards of Optimize are open: they have to leave first.
+    var hidden: [() -> Void] = []; model.turn = { hidden.append($0) }
+    model.next = .optimize; model.end(Report(run("Potential space: 0B")))
+    #expect(hidden.count == 1 && model.next == .optimize && !model.checked.contains(.clean), "the menu waits with the page")
+    model.turn = { $0() }; hidden.forEach { $0() }
+    #expect(model.isRunning && model.run?.isCheckup == true && model.checked.contains(.clean) && model.isOnStage)
 }
 
 @Test func onlyTheEndOfTheLogIsRead() throws {

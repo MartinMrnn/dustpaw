@@ -57,6 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct RootView: View {
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var veil = Veil()
+    /// Waiting for the page to be out of sight.
+    @State private var changes: [() -> Void] = []
 
     var body: some View {
         Group {
@@ -65,7 +68,8 @@ struct RootView: View {
                     let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
                     let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), stage = model.isOnStage ? Stage(size: panel) : nil
                     HStack(spacing: 0) {
-                        ZStack { if !model.isEditing { SidebarView().transition(aside) } }
+                        // The menu stays in sight while the page changes: its rings keep their moves.
+                        ZStack { if !model.isEditing { SidebarView().transaction { $0.disablesAnimations = false }.transition(aside) } }
                             .frame(width: 208)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isEditing)
                         VStack(spacing: 0) {
@@ -75,12 +79,9 @@ struct RootView: View {
                             ZStack { content }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
-                                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.current == nil)
-                                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.report?.id)
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
-                        .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.1), value: stage == nil)
                         .modifier(StageSet(stage: Stage(size: panel)))
                         // Over the cat too: the dimmed page has no edge.
                         .overlayPreferenceValue(CardFrames.self) { frames in
@@ -91,7 +92,7 @@ struct RootView: View {
                                 }
                             }
                         }
-                        .modifier(PageTurn(page: model.page))
+                        .modifier(veil)
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)
@@ -99,7 +100,7 @@ struct RootView: View {
                     // Over the menu and the page: a widget goes from one to the other.
                     .overlay {
                         ZStack { if model.page == .overview, model.snapshot != nil { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
-                            .modifier(PageTurn(page: model.page))
+                            .modifier(veil)
                     }
                 }
                 .background(Theme.backdrop)
@@ -114,8 +115,24 @@ struct RootView: View {
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let point) = phase { CatWebView.current?.pointer = point } else { CatWebView.current?.pointer = nil }
         }
+        .onChange(of: reduceMotion, initial: true) { model.turn = reduceMotion ? { $0() } : turn }
+        .onChange(of: veil.isComing) { if veil.isComing { withAnimation(.easeOut(duration: 0.25)) { veil.isComing = false } } }
         .onChange(of: model.mood.title) { _, title in
             AccessibilityNotification.Announcement("\(title) \(model.mood.detail)").post()
+        }
+    }
+
+    /// From one page to another: the old one fades out, then the new one fades in.
+    private func turn(_ change: @escaping () -> Void) {
+        changes.append(change)
+        guard changes.count == 1 else { return }
+        withAnimation(.easeIn(duration: 0.15)) { veil.isLeaving = true } completion: {
+            var cut = Transaction(); cut.disablesAnimations = true
+            withTransaction(cut) {
+                // One change may start another.
+                while !changes.isEmpty { changes[0](); changes.removeFirst() }
+                veil = Veil(isComing: true)
+            }
         }
     }
 
@@ -138,31 +155,16 @@ struct RootView: View {
     }
 }
 
-/// From one page to another, everything fades out, changes place unseen, and fades in. The lists share one place: they only cross-fade.
-struct PageTurn: ViewModifier {
-    let page: Page
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let out = 0.15
-
-    func body(content: Content) -> some View {
-        let place = page.isList ? nil : page
-        content
-            .transaction(value: place) {
-                $0.animation = reduceMotion ? nil : .linear(duration: 0.01).delay(Self.out)
-                // Or the views inside would move while they are still seen.
-                $0.disablesAnimations = true
-            }
-            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? nil : place) { $0.opacity($1) } keyframes: { _ in
-                LinearKeyframe(0, duration: Self.out, timingCurve: .easeIn)
-                LinearKeyframe(1, duration: 0.25, timingCurve: .easeOut)
-            }
-    }
+/// Two steps, so that the page is out of sight in the very frame where it changes. On a busy Mac, a fade can end without having been drawn.
+struct Veil: ViewModifier {
+    var isLeaving = false, isComing = false
+    func body(content: Content) -> some View { content.opacity(isLeaving ? 0 : 1).opacity(isComing ? 0 : 1) }
 }
 
 struct MissingMoleView: View {
     var body: some View {
         VStack(spacing: 16) {
-            CatView(act: .asleep, size: CGSize(width: 248, height: 208)).frame(width: 248, height: 208).accessibilityHidden(true)
+            CatView(act: .asleep).frame(width: 248, height: 225).accessibilityHidden(true)
             Text("Mole is missing.").font(Theme.display).tracking(-0.6)
             Text("Dustpaw needs Mole, a free command line tool. Run “brew install mole”, then open Dustpaw again.")
                 .font(Theme.body).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
