@@ -170,7 +170,8 @@ extension Repo {
 
     func subtitle(home: URL) -> String {
         let state = hasGit ? branch ?? "No branch" : "no Git"
-        return (maker.map { ["Made by \($0.rawValue)", state] } ?? [state, place(of: folder.path, in: home.resolvingSymlinksInPath())]).joined(separator: " · ")
+        // Its logo says which one.
+        return (maker != nil ? ["Made by AI", state] : [state, place(of: folder.path, in: home.resolvingSymlinksInPath())]).joined(separator: " · ")
     }
 
     /// `pending` is nil while Git is asked, and without Git.

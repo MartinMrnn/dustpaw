@@ -315,9 +315,9 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(repo.facts(size: nil, pending: .known(changes: 0, toPush: 1), home: home).map(\.value) == ["main", "None", "…", "shop", "Developer", "None", "1 commit"])
     #expect(repo.facts(size: 1, pending: .unknown, home: home).suffix(2).map(\.value) == ["Unknown", "Unknown"])
     let made = Repo(folder: home.appending(path: "Library/Application Support/Claude/scratch-workspaces/\(login)/\(login)/scratch-1"), maker: .claude, hasGit: false, title: "Budget tracker")
-    #expect(made.name == "Budget tracker" && made.subtitle(home: home) == "Made by Claude Code · no Git")
+    #expect(made.name == "Budget tracker" && made.subtitle(home: home) == "Made by AI · no Git")
     #expect(made.facts(size: 1, pending: nil, home: home).map { "\($0.name): \($0.value)" } == ["Made by: Claude Code", "Last change: Unknown", "Size: \(bytes(1))", "Where: Library › Application Support › Claude › scratch-workspaces"])
-    #expect(Repo(folder: home.appending(path: ".gemini/x"), branch: "main", maker: .antigravity).subtitle(home: home) == "Made by Antigravity · main")
+    #expect(Repo(folder: home.appending(path: ".gemini/x"), branch: "main", maker: .antigravity).subtitle(home: home) == "Made by AI · main")
     #expect(!repo.holds(home) && !Repo(folder: home.appending(path: "x")).holds(home), "a folder of the home folder")
     #expect(Repo(folder: home).holds(home) && Repo(folder: URL(fileURLWithPath: "/Users")).holds(home) && !Repo(folder: URL(fileURLWithPath: "/Users/ad")).holds(home))
 }
