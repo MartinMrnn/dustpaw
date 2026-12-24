@@ -125,17 +125,20 @@ struct BrowseView<Details: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if !isEmpty, let selected {
-                SideScroll {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let app = selected.app { AppIcon(path: app, size: 52) }
-                        if let file = selected.file { FilePicture(url: URL(fileURLWithPath: file)) }
-                        Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                        details(selected).environment(\.isTyping, isTyping)
+                // One panel for all the lines: building it again for each one took most of the time of a click. What remembers something has its own `id`.
+                ScrollViewReader { reader in
+                    SideScroll {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let app = selected.app { AppIcon(path: app, size: 52) }
+                            if let file = selected.file { FilePicture(url: URL(fileURLWithPath: file)).id(file) }
+                            Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                            details(selected).environment(\.isTyping, isTyping)
+                        }
+                        .padding(16).frame(maxWidth: .infinity, alignment: .leading).id("top")
                     }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: selected.id) { reader.scrollTo("top", anchor: .top) }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .id(selected.id)
                 .frame(width: 232)
                 .background(Theme.backdrop, in: .rect(cornerRadius: 10))
             }
@@ -226,6 +229,7 @@ struct BrowseView<Details: View>: View {
                 LazyVStack(spacing: 2) {
                     ForEach(shown) { entry in
                         EntryRow(entry: entry, value: listing.value, isSelected: entry.id == selected?.id, isOutlined: usesKeys && isListFocused) { selection = entry.id; isListFocused = true; usesKeys = false } remove: { remove(entry) }
+                            .equatable()
                     }
                 }
                 .padding(.bottom, 8)
@@ -254,7 +258,7 @@ private struct SideScroll<Content: View>: View {
     }
 }
 
-private struct EntryRow: View {
+private struct EntryRow: View, Equatable {
     let entry: Entry
     let value: String
     let isSelected: Bool
@@ -262,6 +266,9 @@ private struct EntryRow: View {
     let choose: () -> Void
     let remove: () -> Void
     @State private var isHovered = false
+
+    /// What it does never changes: a new choice only draws the two lines it concerns, not all of them.
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.entry == b.entry && a.value == b.value && a.isSelected == b.isSelected && a.isOutlined == b.isOutlined }
 
     /// Chosen first: the details then show what leaves.
     private func leave() { choose(); remove() }

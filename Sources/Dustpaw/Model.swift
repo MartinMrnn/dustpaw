@@ -140,7 +140,6 @@ final class Model {
     private var told: [Report.Pick: [Repos.Risk]] = [:]
     /// Clicked, and the question is on its way. One at a time.
     private(set) var asking: [Report.Pick] = []
-    private var isAsking = false
     /// Mole is done, the Trash is next: too late to stop.
     private(set) var isMoving = false
     private var stream: Task<Void, Never>?
@@ -391,24 +390,21 @@ final class Model {
     }
 
     /// What is the user's own comes with a question first. Unticking never does.
-    func tick(_ pick: Report.Pick, _ isOn: Bool) {
-        guard isOn else { selection.remove(pick); return }
-        guard !selection.contains(pick) else { return }
-        guard report?.block(.yours)?.rows.contains(where: { $0.canGo && $0.picks.contains(pick) }) == true else { selection.insert(pick); return }
-        guard !isAsking else { return }
-        asking.append(pick)
-        // One question for all the files of a card.
-        if asking.count == 1 { Task { await ask() } }
+    func tick(_ picks: [Report.Pick], _ isOn: Bool) {
+        // One change for all of them: each one redraws the page.
+        guard isOn else { selection.subtract(picks); return }
+        let own = Set((report?.block(.yours)?.rows ?? []).filter(\.canGo).flatMap(\.picks)), new = picks.filter { !selection.contains($0) }, asked = new.filter(own.contains)
+        selection.formUnion(new.filter { !own.contains($0) })
+        // One question for all the files of a card, and one at a time.
+        guard !asked.isEmpty, asking.isEmpty else { return }
+        asking = asked
+        Task { await ask() }
     }
     /// Everything, unless everything is ticked already.
-    func toggle(_ picks: [Report.Pick]) {
-        let isOn = !selection.isSuperset(of: picks)
-        for pick in picks { tick(pick, isOn) }
-    }
+    func toggle(_ picks: [Report.Pick]) { tick(picks, !selection.isSuperset(of: picks)) }
     private func ask() async {
         let picks = asking
-        isAsking = true
-        defer { isAsking = false; asking = [] }
+        defer { asking = [] }
         guard let report, let row = report.block(.yours)?.rows.first(where: { $0.name == picks[0].card }) else { return }
         if let app = yourCall.openApp(row.name) { refusal = "Quit \(app) first."; return }
         let question = await yourCall.question(row, picks)
@@ -680,8 +676,9 @@ func dayName(_ date: Date) -> String {
 
 /// Disks count in powers of 1000, memory in powers of 1024 (a 16 GB Mac must read 16 GB).
 func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> String {
-    // Never broken over two lines, and the same space as in Mole's own figures.
-    Int64(value).formatted(.byteCount(style: style).locale(Locale(identifier: "en_US"))).replacing(/\s/, with: "\u{00A0}")
+    // Never broken over two lines, and the same space as in Mole's own figures. No regular expression: a list writes dozens of these for one image.
+    let text = Int64(value).formatted(.byteCount(style: style).locale(english))
+    return String(text.map { $0.isWhitespace ? "\u{00A0}" : $0 })
 }
 
 extension Run {

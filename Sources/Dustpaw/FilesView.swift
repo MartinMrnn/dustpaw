@@ -13,7 +13,7 @@ struct FilesView: View {
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
                 FileButtons(url: URL(fileURLWithPath: app.path), missing: files.forgetMissing, remove: app.needsPassword ? nil : { remove(entry) })
             } else if let group = files.copies?.first(where: { $0[0].group == entry.id }), page == .duplicates {
-                CopiesView(group: group)
+                CopiesView(group: group).id(entry.id)
             } else if let item = (page == .large ? files.scan?.large : files.scan?.old)?.first(where: { $0.path == entry.id }) {
                 Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size))), ("Last change", date(item.changed)), ("Last opened", HomeScan.lastOpened(item.path).map(date) ?? unknown), ("Added", added(item.path)), ("Where", files.folder(of: item.path))])
                 if item.isHidden { HiddenNote() }
