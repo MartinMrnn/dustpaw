@@ -53,9 +53,9 @@ During a cleanup, the cat eats a file once Mole’s log says it is gone, not bef
 
 ### Tunes macOS
 
-It looks for small fixes, such as blank file previews or a site that won’t open, and explains each one before you apply them.
+It looks for small fixes, such as hidden files left on your USB drives or settings left by old tools, and explains each one before you apply them. If the Finder shows blank or wrong icons, **Refresh** repairs its previews.
 
-![The optimize report: what can be improved, what is already fine, and what was skipped](docs/optimize.png)
+![The optimize report: what can be improved, what is already fine, what to run only if you need it, and what was skipped](docs/optimize.png)
 
 ### Shows what is on your Mac
 

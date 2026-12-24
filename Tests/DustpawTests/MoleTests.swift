@@ -249,10 +249,10 @@ private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains 
 }
 
 @Test func optimizeCutShort() {
-    let text = "➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n"
+    let text = "➤ Legacy Overrides\n  ○ Would remove override: App Nap\n➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n"
     let planned = Report(run(.optimize, text + "=====\nWould apply 2 optimizations\n====="))
     // The second one has started, and says nothing yet.
-    let r = Report(run(.optimize, "➤ Finder Cache Refresh\n  ✓ QuickLook thumbnails refreshed\n➤ Prevent Finder .DS_Store", isPreview: false), planned: planned, stop: "")
+    let r = Report(run(.optimize, "➤ Legacy Overrides\n  ✓ Removed override: App Nap\n➤ Prevent Finder .DS_Store", isPreview: false), planned: planned, stop: "")
     #expect(r.blocks.map(\.kind) == [.improved, .undone] && r.count == 1)
     #expect(r.block(.undone)?.rows.map(\.name) == ["USB and network drives"])
 }
@@ -300,14 +300,55 @@ private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains 
     =====
     """
     let r = Report(run(.optimize, text.replacing("N opt", with: "2 opt")))
-    #expect(r.count == 2 && r.canApply)
-    #expect(r.block(.improvement)?.rows.map(\.name) == ["File previews", "USB and network drives"])
+    // Mole counts the file previews, and Dustpaw does not.
+    #expect(r.count == 1 && r.canApply)
+    #expect(r.block(.improvement)?.rows.map(\.name) == ["USB and network drives"])
+    #expect(r.block(.onDemand)?.rows.map(\.name) == ["File previews"])
     #expect(r.block(.fine)?.rows.map(\.name) == ["Saved windows", "Background programs"])
     #expect(r.block(.aside)?.rows.map(\.text) == ["Quit Messages, then check again.", "No longer exists on your macOS."])
     #expect(r.block(.yours)?.rows.map(\.name) == ["Login items"])
     #expect(r.block(.failed)?.rows.map(\.name) == ["Network connection"])
     // Mole counts one more than its sentences show: the old windows are what it does not say.
-    #expect(Report(run(.optimize, text.replacing("N opt", with: "3 opt"))).block(.improvement)?.rows.count == 3)
+    #expect(Report(run(.optimize, text.replacing("N opt", with: "3 opt"))).block(.improvement)?.rows.map(\.name) == ["Saved windows", "USB and network drives"])
+}
+
+/// Mole's preview announces what it then skips without a password, and the file previews without looking at them.
+@Test func optimizeOffersOnlyWhatItCanDo() {
+    let locked = """
+    ➤ Finder Cache Refresh
+      ○ QuickLook thumbnails refreshed
+    ➤ Network Cache Refresh
+      ○ DNS cache refreshed
+    ➤ Network Stack Refresh
+      ○ Network routing table refreshed
+      ○ ARP cache cleared
+    ➤ Permission Repair
+      ○ User directory permissions repaired
+    ➤ Spotlight Optimization
+      ○ Spotlight index rebuild started
+    ➤ Periodic Maintenance
+      ○ Periodic maintenance triggered
+
+    """
+    let again = Report(run(.optimize, locked + "=====\nWould apply 6 optimizations\n====="))
+    #expect(again.count == 0 && !again.canApply && again.blocks.map(\.kind) == [.onDemand, .aside])
+    #expect(again.block(.aside)?.rows.map(\.name) == ["Website addresses", "Network connection", "Folder access", "Spotlight search", "macOS upkeep"])
+    #expect(again.block(.aside)?.rows.allSatisfy { $0.text == "Needs an admin password." } == true)
+
+    // A real run refreshes the previews every time: said, not counted.
+    let done = Report(run(.optimize, """
+    ➤ Finder Cache Refresh
+      ✓ QuickLook thumbnails refreshed
+    ➤ Network Cache Refresh
+      ✓ Network cache refresh skipped (admin access required)
+    ➤ Prevent Finder .DS_Store
+      ✓ .DS_Store prevention enabled on network & USB volumes
+    =====
+    Applied 2 optimizations
+    =====
+    """, isPreview: false))
+    #expect(done.count == 1 && done.blocks.map(\.kind) == [.improved, .onDemand, .aside])
+    #expect(done.block(.onDemand)?.rows.map(\.text) == ["Refreshed with the rest."])
 }
 
 @Test func historyKeepsFinishedPreviewsToo() throws {
@@ -362,7 +403,7 @@ private func sleeping(_ marker: String) -> Bool {
 }
 
 private func cleanScan(_ size: String) -> Report { Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · \(size) dry\n=====\nPotential space: \(size)\n=====")) }
-private func systemCheck(_ count: Int) -> Report { Report(run(.optimize, "➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply \(count) optimizations\n=====")) }
+private func systemCheck(_ count: Int) -> Report { Report(run(.optimize, ["➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n", "➤ Legacy Overrides\n  ○ Would remove override: App Nap\n"].prefix(count).joined() + "=====\nWould apply \(count) optimizations\n=====")) }
 private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json") }
 
 @MainActor @Test func theMenuOpensTheLastReportAndHistoryAnOlderOne() throws {

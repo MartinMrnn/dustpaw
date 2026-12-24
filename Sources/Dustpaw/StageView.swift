@@ -62,7 +62,7 @@ extension Model {
         let toDo = run?.isPreview == false ? report?.block(.improvement)?.rows.map(\.name) : nil
         return Report.order.filter { toDo?.contains($0.value.name) ?? true }.map { title, task in
             let n = run?.sections.firstIndex { $0.title == title }, isLast = n == (run?.sections.count ?? 0) - 1
-            let mark: Thing.Mark = switch n.map({ Report.outcome(run!.sections[$0]) }) {
+            let mark: Thing.Mark = switch n.map({ Report.outcome(run!.sections[$0], isPreview: run!.isPreview) }) {
             case nil: .waiting
             case _ where isLast && isRunning: .now
             case .improvement: run!.isPreview ? .fix : .fine

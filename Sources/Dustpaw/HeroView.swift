@@ -42,7 +42,7 @@ struct HeroView: View {
         .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
             Button("Apply") { isConfirmed = true }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Fixes that need an admin password are skipped.") }
+        } message: { Text("This also refreshes your file previews.") }
         .sheet(isPresented: Binding { isConfirming && model.page == .clean } set: { isConfirming = $0 }) { if let report = model.report { ConfirmView(report: report) { isConfirmed = true } } }
         // The window is gone. `onDismiss` comes as soon as it starts to close.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in if isConfirmed { isConfirmed = false; model.apply() } }
