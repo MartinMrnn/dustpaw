@@ -5,13 +5,20 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # The oldest Swift we support, 6.0: the last one Apple offers on macOS 14.
+  DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
 jobs:
   build:
     runs-on: macos-15-intel
-    env:
-      # The oldest Swift we support, 6.0: the last one Apple offers on macOS 14.
-      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - run: swift --version
       - run: ./build.sh
+  test:
+    runs-on: macos-15-intel
+    # A test that waits for something that never comes would hold the machine for 6 hours.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
