@@ -66,7 +66,7 @@ struct CardView: View {
         return row.text.isEmpty ? row.contents : row.text
     }
     private var place: URL? {
-        guard kind == .yours || kind == .kept, let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
+        guard !model.isOld, kind == .yours || kind == .kept, let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(fileURLWithPath: path)
     }
 }

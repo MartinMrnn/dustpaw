@@ -28,7 +28,7 @@ struct ReportView: View {
                 // No checkbox for all of "Your call": each one is its own question.
                 let canPick = isPending && report.isPickable && block.kind.goes, isAsked = isPending && block.kind == .yours && block.rows.contains(where: \.canGo)
                 VStack(alignment: .leading, spacing: 8) {
-                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
+                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : model.isOld && block.kind == .kept ? "Kept that day" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
                     if block.kind == .fine {
                         grid(block.rows, spacing: 6) { Chip(name: $0.name) }
                     } else if block.kind == .onDemand {
@@ -38,9 +38,11 @@ struct ReportView: View {
                     }
                 }
             }
-            if report.skippedApps != nil || (isPending && report.listPath != nil) {
+            // Advice for today: not on an older report.
+            let apps = model.isOld ? nil : report.skippedApps
+            if apps != nil || (isPending && report.listPath != nil) {
                 HStack(alignment: .firstTextBaseline) {
-                    if let apps = report.skippedApps { Text("Quit \(apps) and scan again to free more.").foregroundStyle(Theme.secondary) }
+                    if let apps { Text("Quit \(apps) and scan again to free more.").foregroundStyle(Theme.secondary) }
                     Spacer(minLength: 16)
                     if isPending, let path = report.listPath {
                         Button("See the full list") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }

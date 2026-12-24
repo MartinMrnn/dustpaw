@@ -115,8 +115,11 @@ final class Model {
     var isPointing = false
     /// Just scanned: a check in the menu, until the whole checkup is over.
     private(set) var checked: Set<Action> = []
-    /// An older report, opened from the history.
+    /// An older report, opened from the history: it stays as it was, whatever Mole does meanwhile.
     private var reopened: Report?
+    var isOld: Bool { reopened != nil }
+    /// The pages that show their last report. It leaves with the page or with Done, and stays in the history.
+    private var shown: Set<Action> = []
     /// The files to clean. Without a word from the user, only what is safe.
     var selection: Set<Report.Pick> = []
     /// The card opened to see its files.
@@ -164,31 +167,51 @@ final class Model {
     // MARK: pages
 
     /// The run and the report of the open page.
-    var current: Run? { run?.action == page.action ? run : nil }
-    var report: Report? { page.action.flatMap { action in reopened ?? reports.last { $0.action == action } } }
+    var current: Run? { run?.action == page.action && !isOld ? run : nil }
+    var report: Report? { page.action.flatMap { action in reopened ?? (shown.contains(action) ? reports.last { $0.action == action } : nil) } }
+    /// The last cleanup or tune-up of the open page.
+    var last: Report? { page.action.flatMap { action in reports.last { $0.action == action && !$0.isPreview } } }
     /// The one to read first.
     var unread: Report? { news.first(where: \.canApply) ?? news.last }
 
+    /// Its page is open, and not under an older report.
+    private func isOpen(_ action: Action) -> Bool { page == action.page && !isOld }
+
     /// `then` is for what starts on that page: seen from the old one, it would change it on its way out.
-    func go(_ page: Page, then: @escaping () -> Void = {}) {
+    func go(_ page: Page, old report: Report? = nil, then: @escaping () -> Void = {}) {
         // A page still on its way in goes first, or it would come after this one.
         let isTurning = heading != self.page
-        heading = page
+        // An older report is still the history.
+        heading = report == nil ? page : .history
         // The lists share one place: they only cross-fade.
-        change(unseen: isTurning || (page == self.page ? isCelebrating || reopened != nil : !(page.isList && self.page.isList))) { [self] in
+        change(unseen: isTurning || report != nil || (page == self.page ? isCelebrating || isOld : !(page.isList && self.page.isList))) { [self] in
             // A failure has been read once its page is left.
-            if failure != nil, page != self.page, run?.action == self.page.action { run = nil; failure = nil }
-            reopened = nil
+            if failure != nil, page != self.page, current != nil { run = nil; failure = nil }
+            // A run going on still needs the report it comes from.
+            if let action = self.page.action, page != self.page, !isOld, current == nil { shown.remove(action) }
+            reopened = report
             card = nil
             isCelebrating = false
             isPointing = false
             if page != .overview { isEditing = false }
             self.page = page
-            news.removeAll { $0.action == page.action }
+            if let action = page.action, !isOld {
+                news.removeAll { $0.action == action }
+                if pending(action) != nil { shown.insert(action) }
+            }
             then()
         }
     }
-    func open(_ report: Report) { go(report.action.page) { self.reopened = report } }
+    /// The report is read: back to the big cat.
+    func close() {
+        change(unseen: hasCards) { [self] in
+            if let action = page.action { shown.remove(action) }
+            card = nil
+            isCelebrating = false
+        }
+    }
+    /// A scan that can still be used opens on its own page.
+    func open(_ report: Report) { go(report.action.page, old: report.id == pending(report.action)?.id ? nil : report) }
     /// Every change that moves the cat goes through here.
     private func change(unseen: Bool, _ change: @escaping () -> Void) { if unseen { turn(change) } else { change() } }
     private var hasCards: Bool { report.map { !$0.isEmpty } ?? false }
@@ -330,15 +353,15 @@ final class Model {
     @discardableResult
     func finish(_ report: Report) -> Action? {
         reports = (reports + [report]).suffix(20)
+        shown.insert(report.action)
         save()
         if report.action == .clean, report.isPreview { selection = Self.safest(report); told = [:]; question = nil }
-        if reopened?.action == report.action { reopened = nil }
         run = nil
         isStopping = false
-        card = nil
-        isCelebrating = report.wentWell && page == report.action.page
+        if !isOld { card = nil }
+        isCelebrating = report.wentWell && isOpen(report.action)
         if isCelebrating { Task { try? await Task.sleep(for: .seconds(2.8)); change(unseen: isCelebrating && hasCards) { self.isCelebrating = false } } }
-        if page != report.action.page { news.append(report) }
+        if !isOpen(report.action) { news.append(report) }
         if report.isPreview {
             checked.insert(report.action)
             if next == nil { Task { try? await Task.sleep(for: .seconds(1.8)); checked = [] } }
@@ -349,9 +372,9 @@ final class Model {
 
     /// The end of a run: its cards take the place of the cat, unless there is none, or something to celebrate first.
     func end(_ report: Report) {
-        let bringsCards = page == report.action.page && !report.isEmpty && !report.wentWell
+        let bringsCards = isOpen(report.action) && !report.isEmpty && !report.wentWell
         // In one go when the next scan has to hide something: apart, nothing would run in between.
-        change(unseen: bringsCards || (next?.page == page && !isOnStage)) { [self] in if let next = finish(report) { launch(scan(next, isCheckup: true)) } }
+        change(unseen: bringsCards || (next.map(isOpen) == true && !isOnStage)) { [self] in if let next = finish(report) { launch(scan(next, isCheckup: true)) } }
     }
 
     /// The last preview, as long as it can be trusted: under an hour old, and nothing was applied since.
@@ -413,13 +436,14 @@ final class Model {
         return own.isEmpty ? history : (history + own).sorted { ($0.ended ?? $0.started ?? .distantPast) > ($1.ended ?? $1.started ?? .distantPast) }
     }
 
+    /// Mole's end falls within the run of the report, or its start when it was stopped: two short runs may follow each other closely.
     func report(for session: History.Session) -> Report? {
-        guard let ended = session.ended else {
-            // Mole writes no end for a run that was stopped.
-            guard let started = session.started else { return nil }
-            return reports.last { $0.stop != nil && $0.action == session.action && !session.isPreview && abs($0.date.addingTimeInterval(-($0.seconds ?? 0)).timeIntervalSince(started)) < 15 }
+        guard let date = session.ended ?? session.started else { return nil }
+        return reports.first {
+            $0.action == session.action && $0.isPreview == session.isPreview && (session.ended != nil || $0.stop != nil && !session.isPreview)
+                // Mole leaves out the fractions of a second.
+                && (0...($0.seconds ?? 15) + 1).contains($0.date.timeIntervalSince(date))
         }
-        return reports.last { $0.action == session.action && $0.isPreview == session.isPreview && abs($0.date.timeIntervalSince(ended)) < 15 }
     }
 
     /// Sets up Mole's protection list so that it cleans `selection` only. Throws rather than clean too much.
@@ -434,7 +458,7 @@ final class Model {
     private func launch(_ new: Run, from preview: Report? = nil) {
         // What was confirmed, and nothing ticked while the page fades out.
         let confirmed = selection
-        change(unseen: page == new.action.page && !isOnStage) { [self] in
+        change(unseen: isOpen(new.action) && !isOnStage) { [self] in
             if preview != nil { selection = confirmed }
             begin(new, from: preview)
         }
@@ -559,6 +583,7 @@ final class Model {
     var issues: [Issue] { snapshot.map(Issue.all) ?? [] }
 
     var mood: Mood {
+        if let reopened { return mood(of: reopened) }
         if let run, isRunning || page == .overview || run.action == page.action {
             if let failure { return Mood(level: .critical, act: .failed, title: "Something went wrong.", detail: failure) }
             // On its own page, the cat is at work too. Anywhere else, three dots.
@@ -601,50 +626,57 @@ final class Model {
     private func mood(of report: Report) -> Mood {
         let isPending = report.id == pending(report.action)?.id
         // The party is for the run that just ended, not for one reopened from the history.
-        let isNew = report.date > .now - 60
+        let isNew = !isOld && report.date > .now - 60
         let old = "Report from \(day(report.date))."
         if let stop = report.stop {
             let freed = report.total.map { "\($0) already freed." }, still = report.block(.undone)?.bytes ?? 0
-            guard stop.isEmpty else { return Mood(level: .critical, act: isNew ? .failed : .clean, title: "Something went wrong.", detail: "\(stop) \(freed ?? "")".trimmingCharacters(in: .whitespaces) + (isNew ? "" : " \(old)")) }
+            guard stop.isEmpty else { return Mood(level: .critical, act: isNew ? .failed : .clean, title: "Something went wrong.", detail: "\(stop) \(freed ?? "")".trimmingCharacters(in: .whitespaces) + (isOld ? " \(old)" : "")) }
             guard report.action == .clean else {
                 let planned = report.count + (report.block(.undone)?.rows.count ?? 0)
-                return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped after \(report.count) of \(planned == 1 ? "1 fix" : "\(planned) fixes").", detail: isNew ? "" : old)
+                return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped after \(report.count) of \(planned == 1 ? "1 fix" : "\(planned) fixes").", detail: isOld ? old : "")
             }
-            return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped. \(freed ?? "Nothing was deleted.")", detail: !isNew ? old : still > 0 ? "\(bytes(still)) you chose is still there." : "")
+            return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped. \(freed ?? "Nothing was deleted.")", detail: isOld ? old : still > 0 ? "\(bytes(still)) you chose is still there." : "")
         }
         switch (report.action, report.isPreview) {
         case (.clean, true):
             let bin = report.binned(selection).reduce(0) { $0 + $1.bytes }
             guard let total = report.total else {
                 if isPending { return Mood(level: .good, act: .clean, title: "No cache to delete.", detail: bin > 0 ? "\(bytes(bin)) to the Trash." : "The rest is your call.") }
-                return Mood(level: .good, act: .clean, title: "All clean.", detail: "There’s nothing to delete.")
+                return Mood(level: .good, act: .clean, title: "All clean.", detail: isOld ? old : "There’s nothing to delete.")
             }
+            if isOld { return Mood(level: .asleep, act: .clean, title: "\(total) found.", detail: old) }
             guard isPending else { return Mood(level: .asleep, act: .clean, title: "\(total) to free up.", detail: "\(old) Scan again to clean.") }
             let effect = report.block(.notice)?.bytes ?? 0
             if bin > 0 { return Mood(level: .busy, act: .asking, title: "\(total) to free up.", detail: "\(report.deletes(selection) ? "\(report.amount(of: selection)) to delete, " : "")\(bytes(bin)) to the Trash.") }
             return Mood(level: .busy, act: .asking, title: "\(total) to free up.",
                         detail: effect < 1e6 ? "All of it is safe to delete." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe to delete, \(bytes(effect)) with a side effect.")
         case (.optimize, true):
-            guard report.count > 0 else { return Mood(level: .good, act: .clean, title: "Everything’s in order.", detail: "Nothing to fix.") }
+            guard report.count > 0 else { return Mood(level: .good, act: .clean, title: "Everything’s in order.", detail: isOld ? old : "Nothing to fix.") }
+            if isOld { return Mood(level: .asleep, act: .clean, title: report.count == 1 ? "1 thing found." : "\(report.count) things found.", detail: old) }
             let title = report.count == 1 ? "1 thing to improve." : "\(report.count) things to improve."
             return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "")
                 : Mood(level: .asleep, act: .clean, title: title, detail: "\(old) Check again to apply them.")
         case (.clean, false) where report.block(.left) != nil || report.block(.undone) != nil:
-            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? (report.block(.binned) == nil ? "Nothing was moved." : "Not everything was moved."), detail: isNew ? "See why below." : old)
+            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? (report.block(.binned) == nil ? "Nothing was moved." : "Not everything was moved."), detail: isOld ? old : "See why below.")
         case (.clean, false):
             if let bin = report.block(.binned)?.bytes {
                 return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "\(bytes(bin)) in the Trash.",
-                            detail: !isNew ? old : report.total == nil ? "Empty it to free that space." : "\(bytes(bin)) more once you empty the Trash.")
+                            detail: isOld ? old : report.total == nil ? "Empty it to free that space." : "\(bytes(bin)) more once you empty the Trash.")
             }
             let free = snapshot?.disk.map { "You now have \(bytes($0.total - $0.used)) free." } ?? ""
-            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? free : old)
+            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isOld ? old : free)
         case (.optimize, false):
-            return Mood(level: .good, act: isNew ? .cheering : .clean, title: "All tuned up.", detail: (report.count == 1 ? "1 improvement made." : "\(report.count) improvements made.") + (isNew ? "" : " \(old)"))
+            return Mood(level: .good, act: isNew ? .cheering : .clean, title: "All tuned up.", detail: (report.count == 1 ? "1 improvement made." : "\(report.count) improvements made.") + (isOld ? " \(old)" : ""))
         }
     }
 }
 
 func day(_ date: Date) -> String { date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "en_US"))) }
+
+/// "today", "yesterday", then "Dec 14".
+func dayName(_ date: Date) -> String {
+    Calendar.current.isDateInToday(date) ? "today" : Calendar.current.isDateInYesterday(date) ? "yesterday" : date.formatted(.dateTime.day().month().locale(Locale(identifier: "en_US")))
+}
 
 /// Disks count in powers of 1000, memory in powers of 1024 (a 16 GB Mac must read 16 GB).
 func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> String {
