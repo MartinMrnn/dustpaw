@@ -85,13 +85,12 @@ struct WidgetCard: View {
         case .diskActivity:
             rates(.arrowDownUp, ("Read", model.read), ("Write", model.write))
         case .category:
-            header(.pieChart)
-            if let storage = files.storage, let disk = s.disk {
-                rows(storage.categories(used: Int(disk.used), scan: files.scan, home: files.home).map { part in
-                    .init(name: part.name, value: bytes(Double(part.bytes)), share: Double(part.bytes) / disk.used,
-                          help: part.name == "Other" && files.scan?.hidesPhotos == true ? "Your photo library is in here: macOS blocks access to it." : part.name)
-                }, height: 19)
-            } else { waiting }
+            if let disk = s.disk {
+                let free = disk.total - disk.used
+                // Too thin to say it itself.
+                header(.pieChart) { figures(free / disk.total < 0.15 ? "\(bytes(free)) free of \(bytes(disk.total))" : "\(bytes(disk.total)) in all") }
+                DiskTiles(parts: files.storage?.categories(used: Int(disk.used), scan: files.scan, home: files.home), used: disk.used, free: free, isWide: isWide, isReading: files.scan == nil)
+            }
         case .sources:
             sources
         case .age:
@@ -269,14 +268,14 @@ struct WidgetCard: View {
     private func nothing(_ text: String) -> some View { Text(text).font(Theme.caption).foregroundStyle(Theme.secondary) }
 
     private struct Row { let name: String; let value: String; let share: Double; let help: String }
-    private func rows(_ rows: [Row], height: CGFloat = 21) -> some View {
+    private func rows(_ rows: [Row]) -> some View {
         ForEach(rows.indices, id: \.self) { i in
             HStack(spacing: isWide ? 10 : 6) {
                 Text(rows[i].name).font(Theme.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 if isWide { PartsBar(parts: [(rows[i].share, Theme.accent)], total: 1, height: 8).frame(width: 96).accessibilityHidden(true) }
                 Text(rows[i].value).font(Theme.figure).fixedSize().frame(width: isWide ? 58 : nil, alignment: .trailing)
             }
-            .frame(height: height)
+            .frame(height: 21)
             .help(rows[i].help)
             .accessibilityElement(children: .combine)
         }
