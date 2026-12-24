@@ -6,7 +6,7 @@ struct MetricsView: View {
 
     var body: some View {
         Group {
-            if model.snapshot != nil {
+            if model.hasFigures {
                 Color.clear
             } else if model.streamError != nil {
                 Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 200).padding(40)

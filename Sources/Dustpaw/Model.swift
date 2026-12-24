@@ -68,7 +68,9 @@ extension Action { var page: Page { self == .clean ? .clean : .optimize } }
 @MainActor @Observable
 final class Model {
 
-    private(set) var snapshot: Snapshot?
+    private(set) var snapshot: Snapshot? { didSet { if hasFigures != (snapshot != nil) { hasFigures = snapshot != nil } } }
+    /// For what only waits for the first figures: `snapshot` changes every 2 seconds, and draws again whatever reads it.
+    private(set) var hasFigures = false
     private(set) var cpu: [Double] = []
     private(set) var memory: [Double] = []
     private(set) var down: [Double] = []
@@ -83,8 +85,12 @@ final class Model {
     private(set) var isPaused = false
     /// Mole's first line has no battery, no process and no Bluetooth yet.
     private(set) var isComplete = false
-    /// The ones macOS had nothing for, last time.
-    private var silent: Set<WidgetKind> = []
+    /// The ones this Mac had nothing for, last time. It hardly ever changes: the board is not laid out again with every figure.
+    private var silent: Set<WidgetKind> = [.battery, .age, .disk, .category, .diskActivity, .uptime]
+    private func hear(_ widgets: Set<WidgetKind>, isSilent: (WidgetKind) -> Bool) {
+        let new = silent.subtracting(widgets).union(widgets.filter(isSilent))
+        if new != silent { silent = new }
+    }
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
@@ -254,6 +260,16 @@ final class Model {
             up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
             read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
             write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
+            let hasBattery = s.batteries?.isEmpty == false || (isFirst && s.hardware.model.hasPrefix("MacBook"))
+            hear([.battery, .age, .disk, .category, .diskActivity, .uptime]) {
+                switch $0 {
+                case .battery: !hasBattery
+                case .age: !hasBattery || (!isFirst && s.batteries?.first?.cycleCount == nil)
+                case .diskActivity: s.diskIo == nil
+                case .uptime: s.uptime?.isEmpty != false
+                default: s.disk == nil
+                }
+            }
         }
         if isOutOfSight { late = (late + [show]).suffix(60) } else { show() }
     }
@@ -278,19 +294,8 @@ final class Model {
 
     // MARK: the board
 
-    private var hasBattery: Bool { snapshot?.batteries?.isEmpty == false || (!isComplete && snapshot?.hardware.model.hasPrefix("MacBook") == true) }
-
     /// A widget this Mac can fill.
-    func canShow(_ widget: WidgetKind) -> Bool {
-        switch widget {
-        case .battery: hasBattery
-        case .age: hasBattery && (!isComplete || snapshot?.batteries?.first?.cycleCount != nil)
-        case .disk, .category: snapshot?.disk != nil
-        case .diskActivity: snapshot?.diskIo != nil
-        case .uptime: snapshot?.uptime?.isEmpty == false
-        default: !silent.contains(widget)
-        }
-    }
+    func canShow(_ widget: WidgetKind) -> Bool { !silent.contains(widget) }
 
     private var wholeBoard: Board { ownBoard ?? .standard(canShow: canShow) }
     /// What is on screen.
@@ -326,9 +331,7 @@ final class Model {
         let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).places.keys)
         let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
         return { [self] in
-            silent.subtract(wanted)
-            if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }
-            if new.graphics == nil { silent.formUnion(wanted.intersection([.graphics])) }
+            hear(wanted) { $0 == .temperature && new.heat == nil || $0 == .graphics && new.graphics == nil }
             heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
             graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
             apps = new.apps

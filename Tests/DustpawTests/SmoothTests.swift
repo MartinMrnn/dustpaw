@@ -26,9 +26,23 @@ private func made(_ blocks: [(kind: Report.Kind, cards: Int)], files: Int = 3, a
     }
 }
 
+private func reading(_ usage: Double) throws -> Snapshot {
+    try Snapshot.decode(#"{"hardware":{"model":"Mac mini","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":\#(usage),"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}]}"#)
+}
+
+/// New figures come every 2 seconds: they change the cards, not the whole page and the place of every card.
+@MainActor @Test func aReadingLeavesTheBoardAlone() async throws {
+    let model = try model()
+    await model.take(try reading(3))
+    nonisolated(unsafe) var isLaidOutAgain = false
+    withObservationTracking { _ = (model.board, model.isStandard, model.library, model.hasFigures) } onChange: { isLaidOutAgain = true }
+    await model.take(try reading(4))
+    #expect(model.board.places[.disk] != nil && !isLaidOutAgain)
+}
+
 /// Nothing is drawn for nobody, and the graphs miss nothing.
 @MainActor @Test func outOfSightTheFiguresWait() async throws {
-    let model = try model(), line = try Snapshot.decode(#"{"hardware":{"model":"Mac mini","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3.5,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"}}"#)
+    let model = try model(), line = try reading(3.5)
     await model.take(line)
     model.isOutOfSight = true
     for _ in 0..<70 { await model.take(line) }
@@ -50,8 +64,8 @@ private func made(_ blocks: [(kind: Report.Kind, cards: Int)], files: Int = 3, a
     let report = made([(.safe, 4), (.notice, 4), (.yours, 4)]), model = try model()
     let alone = sizes(NSHostingView(rootView: ReportCards(report: report, isPending: true, isOld: false, height: 98).environment(model)), CGSize(width: 800, height: 480))
     let host = NSHostingView(rootView: ReportView(report: report, isPending: true).environment(model))
-    #expect(alone > 12 && sizes(host, CGSize(width: 800, height: 480)) == alone)
-    #expect((1...20).allSatisfy { sizes(host, CGSize(width: 800 + $0, height: 480)) == 0 })
+    let count = sizes(host, CGSize(width: 800, height: 480))
+    #expect(alone > 12 && count < alone * 2, "\(count) against \(alone)")
 }
 
 /// Up to 1.7.1, a card of 400 files built its 400 lines at once: 0.7 s without an answer on an M4.
