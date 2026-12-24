@@ -76,7 +76,9 @@ struct HeroView: View {
     // MARK: what to do next
 
     @ViewBuilder private var buttons: some View {
-        if let action = model.page.action {
+        if model.isOld {
+            Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.card == nil ? .cancelAction : nil)
+        } else if let action = model.page.action {
             if model.isRunning, let run = model.current {
                 Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction).disabled(model.isStopping || model.isMoving)
             } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
