@@ -51,6 +51,7 @@ struct DustpawApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: Model?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationDidChangeOcclusionState(_ notification: Notification) { model?.isOutOfSight = !NSApp.occlusionState.contains(.visible) }
     func applicationWillTerminate(_ notification: Notification) { model?.cancel(); Shield().lower() }
 }
 

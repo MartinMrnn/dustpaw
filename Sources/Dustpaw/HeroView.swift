@@ -64,6 +64,8 @@ private struct Words: View {
             VStack(spacing: 8) {
                 Text(line.title).font(.system(size: 42.6 * scale, weight: .semibold)).tracking(-1.3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
+                    // The figure of a scan rolls all the time: drawn by the graphics processor, with room for its blur, it takes half as much.
+                    .padding(24).drawingGroup().padding(-24)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.5), value: line.title)
                 // Always there, or the button would jump.
                 Text(line.detail.isEmpty ? " " : line.detail).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.center)

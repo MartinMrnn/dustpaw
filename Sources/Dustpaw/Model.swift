@@ -88,7 +88,7 @@ final class Model {
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
-    var isEditing = false { didSet { if isEditing { Task { await sense() } } } }
+    var isEditing = false { didSet { if isEditing { Task { await sense()() } } } }
     /// A widget is held. Set to false, it goes back where it was.
     var isDragging = false
 
@@ -243,16 +243,23 @@ final class Model {
     func take(_ s: Snapshot, isFirst: Bool = false) async {
         // After a pause, what is on screen says more than a first line.
         if isFirst, isComplete { return }
-        await sense()
-        snapshot = s
-        isComplete = !isFirst
-        cpu = (cpu + [s.cpu.usage]).suffix(60)
-        memory = (memory + [s.memory.usedPercent]).suffix(60)
-        down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
-        up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
-        read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
-        write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
+        let sensed = await sense()
+        let show = { [self] in
+            sensed()
+            snapshot = s
+            isComplete = !isFirst
+            cpu = (cpu + [s.cpu.usage]).suffix(60)
+            memory = (memory + [s.memory.usedPercent]).suffix(60)
+            down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
+            up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
+            read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
+            write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
+        }
+        if isOutOfSight { late = (late + [show]).suffix(60) } else { show() }
     }
+    /// Covered, minimised, or the screen is off: SwiftUI would draw every figure all the same. They wait, and none is missing from the graphs.
+    @ObservationIgnored var isOutOfSight = false { didSet { if !isOutOfSight { late.forEach { $0() }; late = [] } } }
+    @ObservationIgnored private var late: [() -> Void] = []
 
     func togglePause() {
         guard !isPaused else { return start() }
@@ -313,17 +320,19 @@ final class Model {
         isEditing = snapshot != nil
     }
 
-    /// Asks macOS only for what is on the board, or in the open library.
-    private func sense() async {
+    /// Asks macOS only for what is on the board, or in the open library. Returns what puts the answer on screen.
+    private func sense() async -> () -> Void {
         let all: Set<WidgetKind> = [.temperature, .graphics, .appMemory]
         let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).places.keys)
         let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
-        silent.subtract(wanted)
-        if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }
-        if new.graphics == nil { silent.formUnion(wanted.intersection([.graphics])) }
-        heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
-        graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
-        apps = new.apps
+        return { [self] in
+            silent.subtract(wanted)
+            if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }
+            if new.graphics == nil { silent.formUnion(wanted.intersection([.graphics])) }
+            heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
+            graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
+            apps = new.apps
+        }
     }
 
     // MARK: actions
@@ -674,8 +683,16 @@ func dayName(_ date: Date) -> String {
     Calendar.current.isDateInToday(date) ? "today" : Calendar.current.isDateInYesterday(date) ? "yesterday" : date.formatted(.dateTime.day().month().locale(Locale(identifier: "en_US")))
 }
 
+#if DEBUG
+/// Every line and every card writes one: SmoothTests counts them to know how much of a page was drawn.
+@MainActor var sizesWritten = 0
+#endif
+
 /// Disks count in powers of 1000, memory in powers of 1024 (a 16 GB Mac must read 16 GB).
 func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> String {
+    #if DEBUG
+    if Thread.isMainThread { MainActor.assumeIsolated { sizesWritten += 1 } }
+    #endif
     // Never broken over two lines, and the same space as in Mole's own figures. No regular expression: a list writes dozens of these for one image.
     let text = Int64(value).formatted(.byteCount(style: style).locale(english))
     return String(text.map { $0.isWhitespace ? "\u{00A0}" : $0 })
