@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2 · 2026-12-24 · lighter on your Mac
+
+- **Dustpaw is faster and lighter**: in the Clean report, a card with hundreds of files opens almost at once, where it could freeze the window, and resizing the window stutters much less. The lists follow the arrow keys better. The Overview uses about half as much of the processor when nothing happens, and Dustpaw rests while its window is hidden. Nothing changes in how it looks (#77)
+
 ## 1.7.1 · 2026-12-24 · see your whole disk
 
 - **Disk by category shows the whole disk**: each part is a tile as big as the room it takes, next to what is free. Point at a tile for its size, its share of the disk and what it holds (#72)
