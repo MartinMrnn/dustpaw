@@ -101,12 +101,10 @@ open /Applications/Dustpaw.app
 
 It installs [Mole](https://github.com/tw93/Mole) too, builds Dustpaw on your Mac in a few minutes, and adds it to your Applications. To update it later: `brew upgrade dustpaw`.
 
-There is no app to download: macOS blocks downloaded apps that Apple has not checked, and that check needs a paid account. An app built on your Mac opens normally.
-
 <details>
 <summary>Building it yourself</summary>
 
-You need Mole (`brew install mole`) and Apple’s Command Line Tools (`xcode-select --install`), with Swift 6.0 or later. Xcode is not needed.
+You need Mole (`brew install mole`) and Apple’s Command Line Tools (`xcode-select --install`), with Swift 6.0 or later.
 
 ```bash
 git clone https://github.com/MartinMrnn/dustpaw.git
@@ -127,7 +125,7 @@ Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
 - **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
-- **No account, no tracking.** Dustpaw itself never goes online. The cat is drawn offline.
+- **No account, no tracking.** Dustpaw itself never goes online.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash. Like any cleaner, use it at your own risk and keep a backup.
 
