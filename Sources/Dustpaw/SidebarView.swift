@@ -64,6 +64,8 @@ private struct SidebarItem: View {
         return model.isRunning ? (model.next == action ? .next : nil) : model.isPointing ? .next : nil
     }
     private var isLinked: Bool { page == .optimize && (step == .next || isWorking && model.run?.isCheckup == true) }
+    /// During a full checkup, the background stops 8 pt before the rings: the line between them would cut its edge.
+    private var isNarrow: Bool { page.action != nil && model.isRunning && model.run?.isCheckup == true }
     /// What waits for a decision, short for the eye and in full for VoiceOver.
     private var waiting: (short: String, full: String)? {
         guard !isWorking, let report = page.action.flatMap(model.pending) else { return nil }
@@ -84,7 +86,11 @@ private struct SidebarItem: View {
                 .animation(.smooth(duration: 0.35).delay(page == .optimize && step == .next ? 0.12 : 0), value: step == nil)
             }
             .padding(.horizontal, 8).frame(height: 32)
-            .background { if isOpen { RoundedRectangle(cornerRadius: 8).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1) } else if isHovered { RoundedRectangle(cornerRadius: 8).fill(Theme.track) } }
+            .background {
+                Group { if isOpen { RoundedRectangle(cornerRadius: 8).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1) } else if isHovered { RoundedRectangle(cornerRadius: 8).fill(Theme.track) } }
+                    // Wide again once the line has faded.
+                    .padding(.trailing, isNarrow ? 30 : 0).animation(reduceMotion ? nil : .smooth(duration: 0.35).delay(isNarrow ? 0 : 0.2), value: isNarrow)
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
