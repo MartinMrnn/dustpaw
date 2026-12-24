@@ -51,6 +51,8 @@ During a cleanup, the cat eats a file once Mole’s log says it is gone, not bef
 
 ![After a cleanup: what was cleaned, what is in the Trash and what was kept](docs/cleaned.png)
 
+Click **Done** when you have read it: the cat is ready for the next scan, and one line leads back to the last cleanup.
+
 ### Tunes macOS
 
 It looks for small fixes, such as blank file previews or a site that won’t open, and explains each one before you apply them.
@@ -79,7 +81,7 @@ It looks for small fixes, such as blank file previews or a site that won’t ope
 
 ### Remembers
 
-Past scans and cleanups stay in the history. Click one to read its report again.
+Past scans and cleanups stay in the history. Click one to read its report again, just as it was that day.
 
 ### Has a cat
 

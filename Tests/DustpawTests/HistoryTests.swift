@@ -43,7 +43,9 @@ private final class Mac {
     let mac = try Mac(), model = mac.model()
     try mac.holds("/Users/me/Library/Caches/Arc  # 7.14GB", total: "7.14GB")
     model.preview(.clean); try await wait { !model.isRunning }
-    model.apply(); try await wait { !model.isRunning }
+    mac.isSlow = true; model.apply()
+    model.go(.overview); model.go(.clean); #expect(model.cast.things.map(\.name) == ["Arc cache"], "left and back during the cleanup")
+    mac.isSlow = false; try await wait { !model.isRunning }
     // The next day, other files.
     try mac.holds("/Users/me/Library/Caches/Google/Chrome/Default  # 1.42GB", total: "1.42GB")
     model.preview(.clean); try await wait { !model.isRunning }
@@ -64,4 +66,49 @@ private final class Mac {
     #expect(again.mood.title == "7.14\u{00A0}GB freed." && !again.isOnStage, "\(again.mood.title)")
     mac.isSlow = false; try await wait { !again.isRunning }
     #expect(files(again) == ["Arc cache 7.14\u{00A0}GB"], "the new scan does not take its place")
+}
+
+private func done(_ text: String, _ action: Dustpaw.Action = .clean, isPreview: Bool = false) -> Report {
+    var run = Run(action: action, isPreview: isPreview)
+    text.split(separator: "\n").forEach { run.ingest(String($0)) }
+    return Report(run)
+}
+private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemoved: 9.06GB\n=====", found = "➤ Browsers\n  ○ Chrome cache · 9.06GB dry\n=====\nPotential space: 9.06GB\n====="
+
+/// The report stays as long as its page is open, then the page is ready for the next scan.
+@MainActor @Test(arguments: [true, false]) func aReadReportLeavesThePage(withDone: Bool) throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: nil)
+    defer { try? FileManager.default.removeItem(at: file) }
+    var hidden = 0; model.turn = { hidden += 1; $0() }
+    // It ended while another page was open: it waits there.
+    model.go(.large); model.finish(done(cleaned)); hidden = 0
+    model.go(.clean); #expect(model.report?.total == "9.06\u{00A0}GB" && !model.isOnStage && hidden == 1)
+    model.go(.clean); #expect(model.report != nil && hidden == 1, "a click on the open page changes nothing")
+    if withDone { model.close() } else { model.go(.overview); model.go(.clean) }
+    #expect(model.report == nil && model.isOnStage && model.mood.title == "Free up some space." && hidden == (withDone ? 2 : 3), "the cat never moves in sight")
+
+    let last = try #require(model.last), n = hidden
+    #expect(last.gain == "9.06\u{00A0}GB" && dayName(last.date) == "today" && dayName(last.date - 86400) == "yesterday")
+    model.open(last); #expect(model.isOld && model.heading == .history && !model.isOnStage && hidden == n + 1 && model.mood.detail.hasPrefix("Report from"))
+    model.go(.clean); #expect(model.report == nil && !model.isOld && hidden == n + 2)
+
+    // After a restart too, and in Optimize.
+    let again = Model(file: file, mole: nil)
+    again.go(.clean); #expect(again.report == nil && again.last?.id == last.id)
+    again.go(.optimize); again.finish(done("➤ Prevent Finder .DS_Store\n  ✓ .DS_Store prevention enabled\n=====\nApplied 1 optimizations\n=====", .optimize))
+    #expect(again.report != nil); again.close(); #expect(again.report == nil && again.last?.gain == "1 fix")
+}
+
+@MainActor @Test func aScanToDecideOnStays() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), scan = done(found, isPreview: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    var old = done(found, isPreview: true); old.date = .now - 3700
+    for (report, stays) in [(scan, true), (old, false)] {
+        try JSONEncoder().encode([report]).write(to: file)
+        let model = Model(file: file, mole: nil)
+        for page in [Page.clean, .history, .clean] { model.go(page) }
+        #expect((model.report != nil) == stays && model.isOnStage != stays)
+        // From the history, the same scan is ready to go on.
+        model.go(.history); model.open(report); #expect(model.isOld != stays && model.heading == (stays ? .clean : .history))
+    }
 }

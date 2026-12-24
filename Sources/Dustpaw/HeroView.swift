@@ -34,6 +34,7 @@ struct HeroView: View {
                 buttons
             }
             .fixedSize().padding(.top, stage == nil ? 0 : 16)
+            if stage != nil, model.current == nil, model.report == nil, let last = model.last { LastRun(report: last).padding(.top, 14) }
             if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
         }
         .padding(.leading, stage == nil ? 12 : 24).padding(.trailing, 24).padding(.top, stage.map { $0.cat.y - cat / 2 } ?? 8)
@@ -87,8 +88,10 @@ struct HeroView: View {
                     .keyboardShortcut(model.card == nil ? .cancelAction : nil)
                 Button(applyLabel(report)) { isConfirming = true }.buttonStyle(ActionButtonStyle(kind: .primary))
                     .disabled(model.isRunning || isEmpty(report))
+            } else if model.current == nil, model.report != nil {
+                Button("Done") { model.close() }.buttonStyle(ActionButtonStyle(kind: .primary)).keyboardShortcut(model.card == nil ? .cancelAction : nil)
             } else {
-                let isFirst = model.report == nil && model.current == nil
+                let isFirst = model.current == nil
                 Button(action == .clean ? (isFirst ? "Scan caches" : "Scan again") : (isFirst ? "Check system" : "Check again")) { model.preview(action) }
                     .buttonStyle(ActionButtonStyle(kind: .primary)).disabled(model.isRunning)
             }
@@ -129,6 +132,23 @@ private struct Clock: View {
             // The ring says it to the eye.
             Color.clear.accessibilityElement().accessibilityLabel("Progress").accessibilityValue("Step \(run.sections.count) of \(max(run.expectedSections, run.sections.count))")
         }
+    }
+}
+
+/// "Last cleanup: 9.06 GB, today". A click opens its report.
+private struct LastRun: View {
+    let report: Report
+    @Environment(Model.self) private var model
+    @State private var isHovered = false
+    var body: some View {
+        Button { model.open(report) } label: {
+            HStack(spacing: 5) {
+                Text("Last \(report.action == .clean ? "cleanup" : "tune-up"): \([report.gain, dayName(report.date)].compactMap { $0 }.joined(separator: ", "))")
+                IconView(.chevronRight)
+            }
+            .font(Theme.caption).foregroundStyle(isHovered ? Theme.accent : Theme.secondary).contentShape(.rect)
+        }
+        .buttonStyle(.plain).onHover { isHovered = $0 }.help("See the report")
     }
 }
 

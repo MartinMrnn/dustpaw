@@ -72,3 +72,8 @@ private struct HistoryRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+extension Report {
+    /// What a cleanup freed, or a tune-up fixed.
+    var gain: String? { action == .optimize ? (count == 0 ? nil : count == 1 ? "1 fix" : "\(count) fixes") : total ?? block(.binned).map { Dustpaw.bytes($0.bytes) } }
+}

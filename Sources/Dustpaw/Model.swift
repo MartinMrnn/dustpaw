@@ -118,6 +118,8 @@ final class Model {
     /// An older report, opened from the history: it stays as it was, whatever Mole does meanwhile.
     private var reopened: Report?
     var isOld: Bool { reopened != nil }
+    /// The pages that show their last report. It leaves with the page or with Done, and stays in the history.
+    private var shown: Set<Action> = []
     /// The files to clean. Without a word from the user, only what is safe.
     var selection: Set<Report.Pick> = []
     /// The card opened to see its files.
@@ -166,7 +168,9 @@ final class Model {
 
     /// The run and the report of the open page.
     var current: Run? { run?.action == page.action && !isOld ? run : nil }
-    var report: Report? { page.action.flatMap { action in reopened ?? reports.last { $0.action == action } } }
+    var report: Report? { page.action.flatMap { action in reopened ?? (shown.contains(action) ? reports.last { $0.action == action } : nil) } }
+    /// The last cleanup or tune-up of the open page.
+    var last: Report? { page.action.flatMap { action in reports.last { $0.action == action && !$0.isPreview } } }
     /// The one to read first.
     var unread: Report? { news.first(where: \.canApply) ?? news.last }
 
@@ -180,17 +184,30 @@ final class Model {
         // An older report is still the history.
         heading = report == nil ? page : .history
         // The lists share one place: they only cross-fade.
-        change(unseen: isTurning || (page == self.page ? isCelebrating || isOld : !(page.isList && self.page.isList))) { [self] in
+        change(unseen: isTurning || report != nil || (page == self.page ? isCelebrating || isOld : !(page.isList && self.page.isList))) { [self] in
             // A failure has been read once its page is left.
             if failure != nil, page != self.page, current != nil { run = nil; failure = nil }
+            // A run going on still needs the report it comes from.
+            if let action = self.page.action, page != self.page, !isOld, current == nil { shown.remove(action) }
             reopened = report
             card = nil
             isCelebrating = false
             isPointing = false
             if page != .overview { isEditing = false }
             self.page = page
-            if !isOld { news.removeAll { $0.action == page.action } }
+            if let action = page.action, !isOld {
+                news.removeAll { $0.action == action }
+                if pending(action) != nil { shown.insert(action) }
+            }
             then()
+        }
+    }
+    /// The report is read: back to the big cat.
+    func close() {
+        change(unseen: hasCards) { [self] in
+            if let action = page.action { shown.remove(action) }
+            card = nil
+            isCelebrating = false
         }
     }
     /// A scan that can still be used opens on its own page.
@@ -336,6 +353,7 @@ final class Model {
     @discardableResult
     func finish(_ report: Report) -> Action? {
         reports = (reports + [report]).suffix(20)
+        shown.insert(report.action)
         save()
         if report.action == .clean, report.isPreview { selection = Self.safest(report); told = [:]; question = nil }
         run = nil
@@ -612,12 +630,12 @@ final class Model {
         let old = "Report from \(day(report.date))."
         if let stop = report.stop {
             let freed = report.total.map { "\($0) already freed." }, still = report.block(.undone)?.bytes ?? 0
-            guard stop.isEmpty else { return Mood(level: .critical, act: isNew ? .failed : .clean, title: "Something went wrong.", detail: "\(stop) \(freed ?? "")".trimmingCharacters(in: .whitespaces) + (isNew ? "" : " \(old)")) }
+            guard stop.isEmpty else { return Mood(level: .critical, act: isNew ? .failed : .clean, title: "Something went wrong.", detail: "\(stop) \(freed ?? "")".trimmingCharacters(in: .whitespaces) + (isOld ? " \(old)" : "")) }
             guard report.action == .clean else {
                 let planned = report.count + (report.block(.undone)?.rows.count ?? 0)
-                return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped after \(report.count) of \(planned == 1 ? "1 fix" : "\(planned) fixes").", detail: isNew ? "" : old)
+                return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped after \(report.count) of \(planned == 1 ? "1 fix" : "\(planned) fixes").", detail: isOld ? old : "")
             }
-            return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped. \(freed ?? "Nothing was deleted.")", detail: !isNew ? old : still > 0 ? "\(bytes(still)) you chose is still there." : "")
+            return Mood(level: .warning, act: isNew ? .worried : .clean, title: "Stopped. \(freed ?? "Nothing was deleted.")", detail: isOld ? old : still > 0 ? "\(bytes(still)) you chose is still there." : "")
         }
         switch (report.action, report.isPreview) {
         case (.clean, true):
@@ -639,21 +657,26 @@ final class Model {
             return isPending ? Mood(level: .busy, act: .asking, title: title, detail: "")
                 : Mood(level: .asleep, act: .clean, title: title, detail: "\(old) Check again to apply them.")
         case (.clean, false) where report.block(.left) != nil || report.block(.undone) != nil:
-            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? (report.block(.binned) == nil ? "Nothing was moved." : "Not everything was moved."), detail: isNew ? "See why below." : old)
+            return Mood(level: .warning, act: .worried, title: report.total.map { "\($0) freed, but some files are left." } ?? (report.block(.binned) == nil ? "Nothing was moved." : "Not everything was moved."), detail: isOld ? old : "See why below.")
         case (.clean, false):
             if let bin = report.block(.binned)?.bytes {
                 return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "\(bytes(bin)) in the Trash.",
-                            detail: !isNew ? old : report.total == nil ? "Empty it to free that space." : "\(bytes(bin)) more once you empty the Trash.")
+                            detail: isOld ? old : report.total == nil ? "Empty it to free that space." : "\(bytes(bin)) more once you empty the Trash.")
             }
             let free = snapshot?.disk.map { "You now have \(bytes($0.total - $0.used)) free." } ?? ""
-            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isNew ? free : old)
+            return Mood(level: .good, act: isNew ? .cheering : .clean, title: report.total.map { "\($0) freed." } ?? "There was nothing to delete.", detail: isOld ? old : free)
         case (.optimize, false):
-            return Mood(level: .good, act: isNew ? .cheering : .clean, title: "All tuned up.", detail: (report.count == 1 ? "1 improvement made." : "\(report.count) improvements made.") + (isNew ? "" : " \(old)"))
+            return Mood(level: .good, act: isNew ? .cheering : .clean, title: "All tuned up.", detail: (report.count == 1 ? "1 improvement made." : "\(report.count) improvements made.") + (isOld ? " \(old)" : ""))
         }
     }
 }
 
 func day(_ date: Date) -> String { date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "en_US"))) }
+
+/// "today", "yesterday", then "Dec 14".
+func dayName(_ date: Date) -> String {
+    Calendar.current.isDateInToday(date) ? "today" : Calendar.current.isDateInYesterday(date) ? "yesterday" : date.formatted(.dateTime.day().month().locale(Locale(identifier: "en_US")))
+}
 
 /// Disks count in powers of 1000, memory in powers of 1024 (a 16 GB Mac must read 16 GB).
 func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> String {
