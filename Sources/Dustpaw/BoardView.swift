@@ -85,9 +85,9 @@ struct BoardView: View {
     /// Where a widget is. When this changes, it flies there; when only the window changes, it just follows.
     private enum Spot: Equatable { case board(Board.Place), out(Board.Place), shelf(Slot, end: Slot), held, pulled }
 
-    /// Only what is on screen is read, and the folders macOS asks about only for a widget on the board.
-    private var isWhole: Bool { model.board.places[.category] != nil }
-    private var isWeighed: Bool { isWhole || model.isEditing || model.board.places[.sources] != nil }
+    /// Only what is on screen is read, and the home folder only for a widget on the board, once allowed.
+    private var isWhole: Bool { model.board.places[.category] != nil && files.isAllowed }
+    private var isWeighed: Bool { model.isEditing || model.board.places[.category] != nil || model.board.places[.sources] != nil }
 
     // MARK: view
 
@@ -291,6 +291,8 @@ struct BoardView: View {
     }
 
     private func arrange(_ board: Board, _ message: String) {
+        // Putting it there is asking for it.
+        if model.board.places[.category] == nil, board.places[.category] != nil { files.open(.large) }
         model.arrange(board)
         AccessibilityNotification.Announcement(message).post()
     }

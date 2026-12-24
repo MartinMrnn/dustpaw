@@ -14,16 +14,25 @@ final class FilesModel {
     private(set) var compared = 0
     /// For the widgets of the Overview.
     private(set) var storage: Storage?
-    private var isWeighing = false
+    private var weighing: Task<Void, Never>?
+    /// The user asked once for something that reads the home folder. Before that, macOS would ask for access out of nowhere.
+    private(set) var isAllowed: Bool { didSet { defaults.set(isAllowed, forKey: "readsFiles") } }
 
     let home: URL
+    private let defaults: UserDefaults
     private var copiesDate: Date?
     private var work: Task<Void, Never>?
 
-    private let weigher: @Sendable (URL) async -> Storage
+    private let weigher: @Sendable (URL, Bool) async -> Storage
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, weigher: @escaping @Sendable (URL) async -> Storage = Storage.read) {
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, defaults: UserDefaults = .standard, weigher: @escaping @Sendable (URL, Bool) async -> Storage = Storage.read) {
         self.home = home
+        self.defaults = defaults
+        // Up to 1.7, putting "Disk by category" on the board was the only way to have it. Written once: that widget is now on the first board.
+        if defaults.object(forKey: "readsFiles") == nil {
+            defaults.set(defaults.stringArray(forKey: "widgets")?.contains { $0.hasPrefix("category ") } ?? false, forKey: "readsFiles")
+        }
+        isAllowed = defaults.bool(forKey: "readsFiles")
         self.weigher = weigher
     }
 
@@ -34,6 +43,7 @@ final class FilesModel {
             Task { apps = await Task.detached { HomeScan.apps(in: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")]) }.value }
             return
         }
+        isAllowed = true
         work = Task {
             await before?.value
             if scan.map({ $0.date < .now - 300 }) ?? true {
@@ -46,13 +56,14 @@ final class FilesModel {
         }
     }
 
-    /// Reading the Desktop, Documents and Downloads makes macOS ask: `isWhole` only once the user has put that widget on the board.
+    /// `isWhole` reads the home folder too: only once it is allowed.
     func weigh(isWhole: Bool) async {
         if isWhole { open(.large) }
-        guard !isWeighing, storage.map({ $0.date < .now - 300 }) ?? true else { return }
-        isWeighing = true
-        storage = await Task.detached(priority: .utility) { [home, weigher] in await weigher(home) }.value
-        isWeighing = false
+        await weighing?.value
+        guard storage.map({ $0.date < .now - 300 || isWhole && !$0.isWhole }) ?? true else { return }
+        let task = Task { storage = await Task.detached(priority: .utility) { [home, weigher] in await weigher(home, isWhole) }.value }
+        weighing = task
+        await task.value
     }
 
     /// The folders macOS asks about.

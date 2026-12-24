@@ -25,9 +25,11 @@ struct Storage: Sendable {
     /// What is not in the home folder's own files: macOS, App data, Caches, Developer.
     let shares: [String: Int]
     var date = Date.now
+    /// With what is in the home folder.
+    var isWhole = true
 
-    static func read(_ home: URL) async -> Storage {
-        @Sendable func weight(_ folder: String) -> Int { HomeScan.weight(of: home.appending(path: folder)) }
+    static func read(_ home: URL, isWhole: Bool) async -> Storage {
+        @Sendable func weight(_ folder: String) -> Int { isWhole ? HomeScan.weight(of: home.appending(path: folder)) : 0 }
         // All at once, or it takes twice as long. The containers of other apps are left out: macOS would ask about each reading.
         async let data = weight("Library/Application Support"), caches = weight("Library/Caches")
         async let tools = weight("Library/Developer") + HomeScan.weight(of: URL(fileURLWithPath: "/Library/Developer"))
@@ -36,7 +38,7 @@ struct Storage: Sendable {
         return await Storage(sources: apps.reduce(into: [:]) { $0[Source(of: $1.path), default: 0] += $1.size }, shares: [
             "macOS": max(0, used(on: "/") + used(on: "/System/Volumes/Preboot") - own.reduce(0) { $0 + $1.size }),
             "App data": data, "Caches": caches, "Developer": tools,
-        ])
+        ], isWhole: isWhole)
     }
 
     /// The five biggest, then the rest of the disk. What could not be read whole is in the rest: better missing than too small.

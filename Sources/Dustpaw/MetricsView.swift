@@ -24,6 +24,8 @@ struct WidgetCard: View {
     let isWide: Bool
     @Environment(Model.self) private var model
     @Environment(FilesModel.self) private var files
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pointedApp: String?
 
     var body: some View {
         Card {
@@ -68,20 +70,7 @@ struct WidgetCard: View {
             header(.circuitBoard, model.graphics.last.map { "\(Int($0.rounded()))%" })
             percentTrend(model.graphics)
         case .appMemory:
-            let apps = Array(model.apps.prefix(5)), first = apps.first
-            if isWide {
-                HStack(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        header(.layers, first.map { bytes($0.bytes, .memory) })
-                        Text(first?.name ?? "").font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.top, -6)
-                    }
-                    .frame(width: 134, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
-                    AppColumns(apps: apps, isWide: true)
-                }
-            } else {
-                header(.layers, first.map { bytes($0.bytes, .memory) }, first?.name)
-                AppColumns(apps: apps, isWide: false)
-            }
+            appMemory(s.memory)
         case .diskActivity:
             rates(.arrowDownUp, ("Read", model.read), ("Write", model.write))
         case .category:
@@ -89,7 +78,8 @@ struct WidgetCard: View {
                 let free = disk.total - disk.used
                 // Too thin to say it itself.
                 header(.pieChart) { figures(free / disk.total < 0.15 ? "\(bytes(free)) free of \(bytes(disk.total))" : "\(bytes(disk.total)) in all") }
-                DiskTiles(parts: files.storage?.categories(used: Int(disk.used), scan: files.scan, home: files.home), used: disk.used, free: free, isWide: isWide, isReading: files.scan == nil)
+                DiskTiles(parts: files.storage?.categories(used: Int(disk.used), scan: files.scan, home: files.home), used: disk.used, free: free, isWide: isWide,
+                          unread: !files.isAllowed ? "not read yet" : files.scan == nil ? "being read" : "blocked by macOS", read: files.isAllowed ? nil : { files.open(.large) })
             }
         case .sources:
             sources
@@ -130,6 +120,36 @@ struct WidgetCard: View {
             if gain > 0 { Legend(color: Theme.accent, name: "Can be freed", value: bytes(gain)) }
             if isWide { Legend(color: Color(hex: 0xCDD4DB), name: "Free", value: bytes(free)) }
         }
+    }
+
+    private func appMemory(_ memory: Snapshot.Memory) -> some View {
+        let apps = Array(model.apps.prefix(5)), first = apps.first, used = "\(bytes(memory.used, .memory)) of \(bytes(memory.total, .memory))"
+        return VStack(alignment: .leading, spacing: 0) {
+            if isWide {
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header(.layers, first.map { bytes($0.bytes, .memory) })
+                        Text(first?.name ?? "").font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(2).padding(.top, -6)
+                        Spacer(minLength: 4)
+                        fact("Used in all", used)
+                    }
+                    .frame(width: 134, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
+                    AppColumns(apps: apps, total: memory.total, isWide: true, pointed: $pointedApp)
+                }
+            } else {
+                header(.layers, first.map { bytes($0.bytes, .memory) }, first?.name)
+                AppColumns(apps: apps, total: memory.total, isWide: false, pointed: $pointedApp)
+                Text("\(used) used").font(.system(size: 11)).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).padding(.top, 4)
+            }
+        }
+        // Over the figure of the first app, never over a column.
+        .overlay(alignment: .topLeading) {
+            if let app = apps.first(where: { $0.name == pointedApp }) {
+                AppDetail(app: app, total: memory.total).transition(.opacity).offset(x: -4, y: isWide ? 20 : 14).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        // It fades in and out, but from one app to the next only the words change.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pointedApp == nil)
     }
 
     @ViewBuilder private func battery(_ battery: Snapshot.Battery, watts: Double?) -> some View {

@@ -63,7 +63,7 @@ struct Board: Equatable {
 
     /// The first board. The last two only fill the places of what this Mac cannot show, such as a battery.
     static func standard(canShow: (WidgetKind) -> Bool) -> Board {
-        let wanted: KeyValuePairs<WidgetKind, Int> = [.age: 1, .disk: 2, .battery: 1, .appMemory: 2, .memory: 2, .temperature: 1, .processor: 2, .uptime: 1, .processes: 2, .cleanup: 1]
+        let wanted: KeyValuePairs<WidgetKind, Int> = [.age: 1, .disk: 2, .battery: 1, .appMemory: 2, .category: 2, .temperature: 1, .processor: 2, .uptime: 1, .processes: 2, .cleanup: 1]
         return wanted.reduce(into: Board(places: [:])) { if canShow($1.key), let more = $0.adding($1.key, size: $1.value) { $0 = more } }
     }
 
