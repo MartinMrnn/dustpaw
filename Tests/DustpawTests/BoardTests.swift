@@ -201,6 +201,36 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
     #expect(storage.categories(used: 10, scan: nil, home: home).last?.name == "Caches", "copies can share their place on the disk")
 }
 
+@Test func otherSaysWhatItHolds() {
+    let home = URL(fileURLWithPath: "/home"), storage = Storage(sources: [.apple: 25], shares: ["macOS": 30, "Caches": 4, "App data": 8])
+    func other(_ scan: HomeScan?, used: Int = 200) -> [String] { storage.categories(used: used, scan: scan, home: home).last!.holds.map { "\($0.name) \($0.bytes)" } }
+    var scan = HomeScan(); scan.kinds = [.photos: 60, .documents: 12, .music: 1, .developer: 9]
+    #expect(other(scan) == ["App data 8", "Caches 4", "Music 1", "Everything else 51"])
+    #expect(other(scan, used: 140) == ["App data 8", "Caches 4", "Music 1"], "copies can share their place on the disk")
+    #expect(other(nil) == ["Your files 0"], "not read yet")
+    scan.refused = [.init(path: "/home/Pictures/Photos Library.photoslibrary", isProtected: true)]
+    #expect(other(scan) == ["Your photos 0", "Caches 4", "Music 1"])
+}
+
+@Test(arguments: [(CGSize(width: 168, height: 136), false), (CGSize(width: 377, height: 136), true)]) func eachTileTakesItsShareOfTheDisk(size: CGSize, isWide: Bool) {
+    func tiles(_ parts: [Int], free: Int) -> [DiskTiles.Tile] {
+        let parts = parts.enumerated().map { Storage.Part(name: $0 == parts.count - 1 ? "Other" : "\($0)", bytes: $1) }
+        return DiskTiles.layout(parts, used: Double(parts.reduce(0) { $0 + $1.bytes }), free: Double(free), in: size, isWide: isWide)
+    }
+    let whole = CGRect(x: 0, y: 0, width: size.width + 2, height: size.height + 2)
+    // A usual disk, a nearly full one with a tiny category, a full one, an empty one.
+    for (parts, free) in [([65, 38, 33, 22, 20, 104], 213), ([1710, 1180, 620, 410, 12, 920], 92), ([500, 1, 1, 1, 1, 1], 0), ([1], 99)] {
+        let all = tiles(parts, free: free), total = Double(parts.reduce(free, +))
+        #expect(all.map(\.part.bytes) == parts + [free] && all.last?.id == "Free")
+        for (i, tile) in all.enumerated() {
+            #expect(abs(tile.frame.width * tile.frame.height / (whole.width * whole.height) - Double(tile.part.bytes) / total) < 0.0001)
+            #expect(whole.insetBy(dx: -0.01, dy: -0.01).contains(tile.frame))
+            for other in all.dropFirst(i + 1) { let both = tile.frame.intersection(other.frame); #expect(both.isNull || both.width * both.height < 0.01) }
+        }
+    }
+    #expect(DiskTiles.layout([.init(name: "macOS", bytes: 5)], used: 5, free: 5, in: .zero, isWide: isWide).count == 2, "before the window has a size")
+}
+
 @MainActor @Test func theFoldersAreReadOnlyForAWidgetOnTheBoard() async throws {
     let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())")
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)

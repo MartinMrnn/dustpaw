@@ -14,7 +14,12 @@ struct Storage: Sendable {
             else { self = .downloaded }
         }
     }
-    struct Part: Equatable, Sendable { let name: String; let bytes: Int }
+    struct Part: Equatable, Sendable {
+        let name: String
+        let bytes: Int
+        /// What is in Other, the biggest first. No size: macOS blocks it, or it is still being read.
+        var holds: [Part] = []
+    }
 
     let sources: [Source: Int]
     /// What is not in the home folder's own files: macOS, App data, Caches, Developer.
@@ -36,17 +41,22 @@ struct Storage: Sendable {
 
     /// The five biggest, then the rest of the disk. What could not be read whole is in the rest: better missing than too small.
     func categories(used: Int, scan: HomeScan?, home: URL) -> [Part] {
-        var all = shares
+        var all = shares, unread: String?
         all["Apps"] = sources.values.reduce(0, +)
         if let scan, !scan.refused.map(\.path).contains(where: FilesModel.asked(in: home).contains) {
             for (kind, size) in scan.kinds { all[kind.rawValue, default: 0] += size }
-            if scan.hidesPhotos { all["Photos"] = nil }
+            if scan.hidesPhotos { all["Photos"] = nil; unread = "Your photos" }
         } else {
-            all["Developer"] = nil
+            all["Developer"] = nil; unread = "Your files"
         }
-        let top = all.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(5).map { Part(name: $0.key, bytes: $0.value) }
-        let rest = used - top.reduce(0) { $0 + $1.bytes }
-        return top + (rest > 0 ? [Part(name: "Other", bytes: rest)] : [])
+        let known = all.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { Part(name: $0.key, bytes: $0.value) }
+        let top = Array(known.prefix(5)), rest = used - top.reduce(0) { $0 + $1.bytes }
+        guard rest > 0 else { return top }
+        var holds = (unread.map { [Part(name: $0, bytes: 0)] } ?? []) + known.dropFirst(5)
+        let unknown = rest - holds.reduce(0) { $0 + $1.bytes }
+        // With something unread, the size of the rest would be read as if it was not in there.
+        if unread == nil, !holds.isEmpty, unknown > 0 { holds.append(Part(name: "Everything else", bytes: unknown)) }
+        return top + [Part(name: "Other", bytes: rest, holds: holds)]
     }
 
     /// The volumes of a Mac share their free space, so FileManager gives the same answer for all of them.
