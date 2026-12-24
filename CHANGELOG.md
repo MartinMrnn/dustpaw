@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.1 · 2026-12-24 · see your whole disk
+
+- **Disk by category shows the whole disk**: each part is a tile as big as the room it takes, next to what is free. Point at a tile for its size, its share of the disk and what it holds (#72)
+- **A new first Overview**: Disk by category takes the place of Memory, which stays in the library. It reads your files only once you click **See your files**. Memory by app now says how much memory your Mac has, and what share an app takes when you point at it. If you arranged your Overview, it stays (#74)
+- **Optimize no longer offers the same fixes after every run**: the ones that need an admin password go straight to Skipped, and the file previews have their own **Refresh** button, only if you need it (#62)
+- **Reports belong in History**: an old report opens as it was that day, and can no longer be mixed up with a new one. Once you have read a report, Clean and Optimize start fresh, with one line about the last time (#64)
+- **The rings of a full checkup no longer cut the selected line** in the menu (#63)
+- **A shorter README**: the paragraph about downloading the app is gone (#65)
+
 ## 1.7.0 · 2026-12-23 · look before you delete
 
 - **A preview of your files**: in Large files, Old files and Duplicates, the details now start with a small picture of the file. Click it or press the space bar to see it bigger, as in the Finder. A file that stayed in iCloud is not downloaded: it shows its icon (#52)

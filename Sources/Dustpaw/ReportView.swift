@@ -32,7 +32,7 @@ struct ReportView: View {
                     if block.kind == .fine {
                         grid(block.rows, spacing: 6) { Chip(name: $0.name) }
                     } else if block.kind == .onDemand {
-                        grid(block.rows, spacing: 12, columns: 2) { OnDemand(row: $0, canRun: report.isPreview) }
+                        grid(block.rows, spacing: 12, columns: 2) { OnDemand(row: $0, canRun: report.isPreview && !model.isOld) }
                     } else {
                         grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: isPending && report.canPick($0, block.kind)) }
                     }
