@@ -11,13 +11,11 @@ private let airy = board("disk 2 0", "temperature 1 3", "appMemory 2 5", "uptime
 private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: size).center }
 
 @Test func theFirstBoardIsFullOnEveryMac() {
-    #expect(Board.standard { _ in true }.saved == ["age 1 0", "disk 2 1", "battery 1 3", "appMemory 2 4", "memory 2 6", "temperature 1 8", "processor 2 9", "uptime 1 11"])
+    #expect(Board.standard { _ in true }.saved == ["age 1 0", "disk 2 1", "battery 1 3", "appMemory 2 4", "category 2 6", "temperature 1 8", "processor 2 9", "uptime 1 11"])
     // What a Mac has nothing for never leaves a hole.
     for missing: Set<WidgetKind> in [[], [.temperature], [.battery, .age], [.battery, .age, .temperature]] {
         let board = Board.standard { !missing.contains($0) }
         #expect(board.places.values.reduce(0) { $0 + $1.size } == 12 && missing.isDisjoint(with: board.places.keys), "\(missing)")
-        // These two read folders, and macOS would ask for access on the first launch.
-        #expect(board.places[.category] == nil && board.places[.sources] == nil)
     }
 }
 
@@ -164,7 +162,7 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
     if let heat = reading.heat { #expect((1...129).contains(heat.chip)) }
     if let graphics = reading.graphics { #expect((0...100).contains(graphics)) }
     #expect(Sensors.read([]).apps.isEmpty)
-    let storage = await Storage.read(FileManager.default.temporaryDirectory.appending(path: "nobody"))
+    let storage = await Storage.read(FileManager.default.temporaryDirectory.appending(path: "nobody"), isWhole: true)
     #expect(storage.shares["macOS"] ?? 0 > 1_000_000_000 && storage.sources[.apple] ?? 0 > 0 && storage.shares["Caches"] == 0)
 }
 
@@ -201,6 +199,33 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
     #expect(storage.categories(used: 10, scan: nil, home: home).last?.name == "Caches", "copies can share their place on the disk")
 }
 
+@MainActor @Test func whoeverHadTheWidgetIsNotAskedAgain() throws {
+    let name = "files-\(UUID())", defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(["disk 2 0", "category 2 2"], forKey: "widgets")
+    #expect(FilesModel(defaults: defaults).isAllowed)
+    // From a first launch with this version, having it there says nothing.
+    defaults.set(false, forKey: "readsFiles")
+    #expect(!FilesModel(defaults: defaults).isAllowed)
+}
+
+@Test func withoutTheHomeFolderOnlyTheSystemAndTheAppsHaveASize() async throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())"), folder = home.appending(path: "Library/Application Support")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    try Data(repeating: 1, count: 9000).write(to: folder.appending(path: "a"))
+    #expect(await Storage.read(home, isWhole: true).shares["App data"] ?? 0 >= 12288)
+    let storage = await Storage.read(home, isWhole: false)
+    #expect(storage.shares["App data"] == 0 && storage.shares["Caches"] == 0)
+    #expect(storage.categories(used: 1 << 50, scan: nil, home: home).map(\.name).sorted() == ["Apps", "Other", "macOS"])
+}
+
+@MainActor @Test func anAppSaysItsShareOfTheMemory() {
+    func amount(_ gigabytes: Double) -> String { AppDetail.amount(.init(name: "Web", bytes: gigabytes * 1_073_741_824, path: nil), 16 * 1_073_741_824) }
+    #expect(amount(4) == "4\u{A0}GB, 25% of 16\u{A0}GB")
+    #expect(amount(0.05).hasSuffix(", less than 1% of 16\u{A0}GB"))
+}
+
 @Test func otherSaysWhatItHolds() {
     let home = URL(fileURLWithPath: "/home"), storage = Storage(sources: [.apple: 25], shares: ["macOS": 30, "Caches": 4, "App data": 8])
     func other(_ scan: HomeScan?, used: Int = 200) -> [String] { storage.categories(used: used, scan: scan, home: home).last!.holds.map { "\($0.name) \($0.bytes)" } }
@@ -231,15 +256,23 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
     #expect(DiskTiles.layout([.init(name: "macOS", bytes: 5)], used: 5, free: 5, in: .zero, isWide: isWide).count == 2, "before the window has a size")
 }
 
-@MainActor @Test func theFoldersAreReadOnlyForAWidgetOnTheBoard() async throws {
+@MainActor @Test func theHomeFolderIsReadOnlyOnceAllowed() async throws {
     let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())")
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: home) }
     for (name, size) in ["a.txt": 5000, "b.JPG": 9000, "c.mp3": 5000, "d.mov": 5000, ".secret": 90_000] { try Data(repeating: 1, count: size).write(to: home.appending(path: name)) }
-    let files = FilesModel(home: home) { _ in Storage(sources: [:], shares: [:]) }
+    let name = "files-\(UUID())", defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let files = FilesModel(home: home, defaults: defaults) { Storage(sources: [:], shares: ["home": $1 ? 1 : 0], isWhole: $1) }
     await files.weigh(isWhole: false)
+    files.open(.apps)
+    #expect(files.scan == nil && files.storage?.shares == ["home": 0] && !files.isAllowed, "macOS has nothing to ask")
+    // The button in the widget. What was read without the home folder is read again at once.
+    files.open(.large)
+    #expect(files.isAllowed && FilesModel(home: home, defaults: defaults).isAllowed, "remembered")
+    await files.weigh(isWhole: true)
     let first = try #require(files.storage?.date)
-    #expect(files.scan == nil)
+    #expect(files.storage?.shares == ["home": 1])
     await files.weigh(isWhole: true)
     for _ in 0..<100 where files.scan == nil { try await Task.sleep(for: .milliseconds(20)) }
     #expect(files.scan?.kinds == [.documents: 8192, .photos: 12288, .music: 8192, .videos: 8192, .developer: 90112] && files.storage?.date == first, "read once")
@@ -271,10 +304,10 @@ private func snapshot(_ more: String = "", battery: Bool = true) throws -> Snaps
     try await first.take(snapshot())
     let standard = first.board
     #expect(first.isStandard && standard.places[.disk]?.spot == 0 && standard.places[.network] == nil && standard.places.count == 7)
-    first.arrange(first.board.removing(.memory))
+    first.arrange(first.board.removing(.category))
     let second = model(defaults)
     try await second.take(snapshot())
-    #expect(second.board == standard.removing(.memory) && !second.isStandard && second.library.contains(.memory))
+    #expect(second.board == standard.removing(.category) && !second.isStandard && second.library.contains(.category))
     second.restoreBoard()
     let third = model(defaults)
     try await third.take(snapshot())

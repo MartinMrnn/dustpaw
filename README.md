@@ -3,7 +3,7 @@
 <p align="center">See how your Mac is doing, clean it up safely, and let a fluffy blue cat tell you when it’s all clean.<br>
 A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</a>.</p>
 
-![The dashboard: health score, age of the Mac, disk, battery, memory by app, memory, temperature, processor and uptime](docs/dashboard.png)
+![The dashboard: health score, age of the Mac, disk, battery, memory by app, disk by category, temperature, processor and uptime](docs/dashboard.png)
 
 *Screenshots use made-up data.*
 

@@ -53,9 +53,7 @@ struct Trend: View {
                     }
                     .font(Theme.caption).monospacedDigit().fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.white, in: .rect(cornerRadius: 6))
-                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
-                    .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+                    .bubble()
                     .position(x: isWide ? min(max(x(i), 90), geo.size.width - 90) : geo.size.width / 2, y: -10)
                 }
             }
@@ -71,6 +69,20 @@ struct Trend: View {
         .contentShape(.rect)
         .onContinuousHover { phase in if case .active(let p) = phase { hoverX = p.x } else { hoverX = nil } }
     }
+}
+
+private extension View {
+    /// Behind what a drawing says under the pointer.
+    func bubble() -> some View {
+        background(.white, in: .rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
+            .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+    }
+}
+
+private func percent(_ part: Double, of whole: Double) -> String {
+    let share = part / max(1, whole) * 100
+    return share < 1 ? "less than 1%" : "\(Int(share.rounded()))%"
 }
 
 /// Parts of a whole, with a gap between them.
@@ -116,8 +128,10 @@ struct DiskTiles: View {
     let parts: [Storage.Part]?
     let used: Double, free: Double
     let isWide: Bool
-    /// The home folder is not read yet.
-    let isReading: Bool
+    /// Why a part of Other has no size.
+    let unread: String
+    /// Reads the home folder. None once it was asked for.
+    var read: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pointed: String?
 
@@ -130,16 +144,10 @@ struct DiskTiles: View {
             let isFull = !isWide && free / (used + free) * geo.size.height < 16
             let size = CGSize(width: geo.size.width, height: geo.size.height - (isFull ? 16 : 0))
             let tiles = Self.layout(parts ?? [.init(name: "Used", bytes: Int(used))], used: used, free: free, in: size, isWide: isWide)
+            let shown = tiles.first { $0.id == pointed }
             ZStack(alignment: .topLeading) {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { i, tile in
-                    let width = max(2, tile.frame.width - Self.gap), height = max(2, tile.frame.height - Self.gap)
-                    let anchor = UnitPoint(x: tile.frame.midX / max(1, geo.size.width), y: tile.frame.midY / max(1, geo.size.height))
-                    TileLabel(part: tile.part, width: width, height: height)
-                        .opacity(pointed == nil || pointed == tile.id ? 1 : 0.5)
-                        .accessibilityElement(children: .ignore).accessibilityLabel(tile.id).accessibilityValue(([amount(tile.part)] + lines(tile.part).map { "\($0.name) \($0.value)" }).joined(separator: ", "))
-                        .position(x: tile.frame.minX + width / 2, y: tile.frame.minY + height / 2)
-                        // One after the other, the biggest first.
-                        .transition(reduceMotion ? .identity : .scale(scale: 0.4, anchor: anchor).combined(with: .opacity).animation(.spring(response: 0.45, dampingFraction: 0.7).delay(Double(i) * 0.07)))
+                    drawn(tile, order: i, in: geo.size).opacity(shown == nil || shown?.id == tile.id ? 1 : 0.5)
                 }
                 if isFull { Text("\(bytes(free)) free").font(.system(size: 11, weight: .medium)).monospacedDigit().offset(y: size.height + 3).accessibilityHidden(true) }
             }
@@ -151,13 +159,35 @@ struct DiskTiles: View {
                 pointed = tiles.filter { $0.frame.insetBy(dx: -3, dy: -3).contains(point) }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }?.id
             }
             .overlay {
-                if let tile = tiles.first(where: { $0.id == pointed }) {
-                    // Away from the tile it is about.
-                    let side: Alignment = isWide ? (tile.frame.midX < size.width / 2 ? .topTrailing : .topLeading) : tile.frame.midY < size.height / 2 ? .bottom : .top
+                if let tile = shown {
+                    // Away from the tile it is about, and never over the button, at the top left of its tile.
+                    let asks = read != nil && tile.id == "Other"
+                    let side: Alignment = isWide ? (asks || tile.frame.midX < size.width / 2 ? .topTrailing : .topLeading) : asks || tile.frame.midY < size.height / 2 ? .bottom : .top
                     detail(tile.part, width: min(168, size.width)).id(tile.id).transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pointed)
+        }
+    }
+
+    private func drawn(_ tile: Tile, order: Int, in size: CGSize) -> some View {
+        let width = max(2, tile.frame.width - Self.gap), height = max(2, tile.frame.height - Self.gap)
+        let anchor = UnitPoint(x: tile.frame.midX / max(1, size.width), y: tile.frame.midY / max(1, size.height))
+        let arrival = Animation.spring(response: 0.45, dampingFraction: 0.7).delay(Double(order) * 0.07)
+        return said(tile.part, width: width, height: height)
+            .position(x: tile.frame.minX + width / 2, y: tile.frame.minY + height / 2)
+            // One after the other, the biggest first.
+            .transition(reduceMotion ? .identity : .scale(scale: 0.4, anchor: anchor).combined(with: .opacity).animation(arrival))
+    }
+
+    /// With what VoiceOver says: the same as the bubble.
+    @ViewBuilder private func said(_ part: Storage.Part, width: Double, height: Double) -> some View {
+        let label = TileLabel(part: part, width: width, height: height, asks: read != nil)
+        let value = ([amount(part)] + lines(part).map { "\($0.name) \($0.value)" }).joined(separator: ", ")
+        if let read, part.name == "Other" {
+            Button(action: read) { label }.buttonStyle(.plain).accessibilityLabel(part.name).accessibilityValue(value).accessibilityHint("See your files")
+        } else {
+            label.accessibilityElement(children: .ignore).accessibilityLabel(part.name).accessibilityValue(value)
         }
     }
 
@@ -175,19 +205,16 @@ struct DiskTiles: View {
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 8).padding(.vertical, 6)
         .frame(width: width, alignment: .leading)
-        .background(.white, in: .rect(cornerRadius: 6))
-        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
-        .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
+        .bubble()
     }
 
     private func amount(_ part: Storage.Part) -> String {
-        let share = Double(part.bytes) / max(1, used + free) * 100
-        return "\(bytes(Double(part.bytes))), \(share < 1 ? "less than 1" : "\(Int(share.rounded()))")% of the disk"
+        "\(bytes(Double(part.bytes))), \(percent(Double(part.bytes), of: used + free)) of the disk"
     }
 
     private func lines(_ part: Storage.Part) -> [(name: String, value: String)] {
         if part.holds.isEmpty { return Self.about[part.name].map { [($0, "")] } ?? [] }
-        return part.holds.map { ($0.name, $0.bytes > 0 ? bytes(Double($0.bytes)) : isReading ? "being read" : "blocked by macOS") }
+        return part.holds.map { ($0.name, $0.bytes > 0 ? bytes(Double($0.bytes)) : unread) }
     }
 
     private static let about = [
@@ -237,12 +264,20 @@ struct DiskTiles: View {
 private struct TileLabel: View {
     let part: Storage.Part
     let width: Double, height: Double
+    /// Other only: a click reads what is missing.
+    let asks: Bool
 
     var body: some View {
         let isKnown = part.name != "Free" && part.name != "Used"
         let name = Text(part.name).font(.system(size: 11, weight: .medium)), size = Text(bytes(Double(part.bytes))).font(.system(size: 11)).monospacedDigit()
         let words = VStack(alignment: .leading, spacing: 0) { name; size }
         ViewThatFits {
+            if asks, part.name == "Other" {
+                let button = Text("See your files").font(Theme.caption.weight(.medium)).foregroundStyle(Theme.accent).padding(.horizontal, 8).padding(.vertical, 4).background(.white, in: .rect(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 8) { HStack(spacing: 6) { TileIcon(name: part.name, size: 24); words }; button }.padding(8)
+                VStack(alignment: .leading, spacing: 4) { HStack(spacing: 4) { name; size }; button }.padding(6)
+                button.padding(2)
+            }
             if isKnown {
                 if let some = holds {
                     VStack(alignment: .leading, spacing: 4) {
@@ -319,20 +354,20 @@ struct CoreBars: View {
 /// The apps that take the most memory, each standing on its column. When one overtakes another, they swap places.
 struct AppColumns: View {
     let apps: [Sensors.App]
+    /// The memory of this Mac.
+    let total: Double
     let isWide: Bool
+    @Binding var pointed: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let top = apps.first?.bytes ?? 1, icon = isWide ? 28.0 : 22.0
-        HStack(spacing: 4) {
+        let top = apps.first?.bytes ?? 1, icon = isWide ? 28.0 : 22.0, isPointed = apps.contains { $0.name == pointed }
+        HStack(spacing: 0) {
             ForEach(apps, id: \.name) { app in
-                let size = bytes(app.bytes, .memory)
                 VStack(spacing: 4) {
                     GeometryReader { geo in
                         VStack(spacing: 4) {
-                            if let path = app.path { AppIcon(path: path, size: icon) } else {
-                                IconView(.terminal).foregroundStyle(Theme.secondary).frame(width: icon - 4, height: icon - 4).background(Theme.track, in: .rect(cornerRadius: 6)).padding(2)
-                            }
+                            AppMark(app: app, size: icon)
                             RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(maxWidth: 36).frame(height: max(3, (geo.size.height - icon - 4) * app.bytes / top))
                         }
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
@@ -340,11 +375,43 @@ struct AppColumns: View {
                     // The same unit for all, so that they compare.
                     if isWide { Text("\(decimal(app.bytes / 1_073_741_824)) GB").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
                 }
-                .contentShape(.rect).help("\(app.name), \(size)")
-                .accessibilityElement(children: .ignore).accessibilityLabel(app.name).accessibilityValue(size)
+                // No gap between two columns, or the bubble would blink.
+                .padding(.horizontal, 2).contentShape(.rect)
+                .opacity(!isPointed || pointed == app.name ? 1 : 0.5)
+                .onHover { isInside in if isInside { pointed = app.name } else if pointed == app.name { pointed = nil } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(app.name).accessibilityValue(AppDetail.amount(app, total))
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: apps)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pointed)
+    }
+}
+
+/// The app under the pointer, and its share of the memory.
+struct AppDetail: View {
+    let app: Sensors.App
+    let total: Double
+    static func amount(_ app: Sensors.App, _ total: Double) -> String { "\(bytes(app.bytes, .memory)), \(percent(app.bytes, of: total)) of \(bytes(total, .memory))" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) { AppMark(app: app, size: 16); Text(app.name).font(Theme.caption.weight(.semibold)).truncationMode(.middle) }
+            Text(Self.amount(app, total)).font(.system(size: 11)).monospacedDigit().minimumScaleFactor(0.8)
+        }
+        .lineLimit(1).foregroundStyle(Theme.text)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .frame(maxWidth: 142, alignment: .leading)
+        .bubble()
+    }
+}
+
+/// The icon of an app. A program without one has the one of the Terminal.
+private struct AppMark: View {
+    let app: Sensors.App
+    let size: Double
+    var body: some View {
+        if let path = app.path { AppIcon(path: path, size: size) } else {
+            IconView(.terminal, size: size < 20 ? 12 : nil).foregroundStyle(Theme.secondary).frame(width: size - 4, height: size - 4).background(Theme.track, in: .rect(cornerRadius: min(6, size / 4))).padding(2)
+        }
     }
 }
 
