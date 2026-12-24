@@ -44,7 +44,7 @@ private struct ProgramDetails: View {
         if let command = program.command {
             VStack(alignment: .leading, spacing: 6) {
                 Text("To delete it, paste this in Terminal.").font(Theme.caption).foregroundStyle(Theme.secondary)
-                CommandToCopy(command: command)
+                CommandToCopy(command: command).id(command)
             }
         } else if remove == nil, program.neededBy.isEmpty {
             Text(program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)

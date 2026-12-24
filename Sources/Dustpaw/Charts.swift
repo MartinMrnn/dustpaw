@@ -171,11 +171,13 @@ struct DiskTiles: View {
     }
 
     private func drawn(_ tile: Tile, order: Int, in size: CGSize) -> some View {
-        let width = max(2, tile.frame.width - Self.gap), height = max(2, tile.frame.height - Self.gap)
-        let anchor = UnitPoint(x: tile.frame.midX / max(1, size.width), y: tile.frame.midY / max(1, size.height))
+        // On whole pixels: the bytes change every 2 seconds, and a move nobody can see would still be animated.
+        let pixel = { (at: CGFloat) in (at * 2).rounded() / 2 }, x = pixel(tile.frame.minX), y = pixel(tile.frame.minY)
+        let width = max(2, pixel(tile.frame.maxX) - x - Self.gap), height = max(2, pixel(tile.frame.maxY) - y - Self.gap)
+        let center = CGPoint(x: x + width / 2, y: y + height / 2), anchor = UnitPoint(x: center.x / max(1, size.width), y: center.y / max(1, size.height))
         let arrival = Animation.spring(response: 0.45, dampingFraction: 0.7).delay(Double(order) * 0.07)
         return said(tile.part, width: width, height: height)
-            .position(x: tile.frame.minX + width / 2, y: tile.frame.minY + height / 2)
+            .position(center)
             // One after the other, the biggest first.
             .transition(reduceMotion ? .identity : .scale(scale: 0.4, anchor: anchor).combined(with: .opacity).animation(arrival))
     }
@@ -368,7 +370,7 @@ struct AppColumns: View {
                     GeometryReader { geo in
                         VStack(spacing: 4) {
                             AppMark(app: app, size: icon)
-                            RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(maxWidth: 36).frame(height: max(3, (geo.size.height - icon - 4) * app.bytes / top))
+                            RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(maxWidth: 36).frame(height: max(3, ((geo.size.height - icon - 4) * app.bytes / top).rounded()))
                         }
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }

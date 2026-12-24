@@ -36,17 +36,22 @@ extension Model {
         cast.current = run.sections.isEmpty ? nil : run.sections.count - 1
         cast.hasFailed = failure != nil
         cast.hasBin = action == .clean && !run.isPreview && failure == nil && report?.binned(selection).isEmpty == false
-        if action == .optimize { cast.things = settings(run) } else { cast.things = run.isPreview ? Orbit.heaviest(found(run)) : Orbit.heaviest(chosen) }
+        if action == .optimize { cast.things = settings(run) } else { cast.things = run.isPreview ? found(run) : Orbit.heaviest(chosen) }
         return cast
     }
 
-    /// What Mole prints while it looks. The files behind each line only come with the report.
+    /// The heaviest of what Mole prints while it looks. The files behind each line only come with the report.
     private func found(_ run: Run) -> [Thing] {
-        run.sections.flatMap { section in
+        let all = run.sections.flatMap { section in
             section.steps.enumerated().filter { ($1.status == .done || $1.status == .review) && $1.bytes > 0 }.map { n, step in
-                let name = Report.name(of: step)
-                return Thing(id: "\(section.id)/\(n)", name: name, bytes: step.bytes, parts: [name.replacing(/\ (?:caches?|logs?|data|code cache)\b.*$/.ignoresCase(), with: "")], icon: Run.areas.first { $0.title == section.title }?.icon ?? .package)
+                Thing(id: "\(section.id)/\(n)", name: Report.name(of: step), bytes: step.bytes, icon: Run.areas.first { $0.title == section.title }?.icon ?? .package)
             }
+        }
+        // Then only their logos: this comes back at each line of Mole.
+        return Orbit.heaviest(all).map { thing in
+            var thing = thing
+            thing.parts = [thing.name.replacing(/\ (?:caches?|logs?|data|code cache)\b.*$/.ignoresCase(), with: "")]
+            return thing
         }
     }
     /// What the user ticked and is still there.

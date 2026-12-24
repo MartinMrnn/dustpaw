@@ -68,7 +68,9 @@ extension Action { var page: Page { self == .clean ? .clean : .optimize } }
 @MainActor @Observable
 final class Model {
 
-    private(set) var snapshot: Snapshot?
+    private(set) var snapshot: Snapshot? { didSet { if hasFigures != (snapshot != nil) { hasFigures = snapshot != nil } } }
+    /// For what only waits for the first figures: `snapshot` changes every 2 seconds, and draws again whatever reads it.
+    private(set) var hasFigures = false
     private(set) var cpu: [Double] = []
     private(set) var memory: [Double] = []
     private(set) var down: [Double] = []
@@ -83,12 +85,16 @@ final class Model {
     private(set) var isPaused = false
     /// Mole's first line has no battery, no process and no Bluetooth yet.
     private(set) var isComplete = false
-    /// The ones macOS had nothing for, last time.
-    private var silent: Set<WidgetKind> = []
+    /// The ones this Mac had nothing for, last time. It hardly ever changes: the board is not laid out again with every figure.
+    private var silent: Set<WidgetKind> = [.battery, .age, .disk, .category, .diskActivity, .uptime]
+    private func hear(_ widgets: Set<WidgetKind>, isSilent: (WidgetKind) -> Bool) {
+        let new = silent.subtracting(widgets).union(widgets.filter(isSilent))
+        if new != silent { silent = new }
+    }
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
-    var isEditing = false { didSet { if isEditing { Task { await sense() } } } }
+    var isEditing = false { didSet { if isEditing { Task { await sense()() } } } }
     /// A widget is held. Set to false, it goes back where it was.
     var isDragging = false
 
@@ -140,7 +146,6 @@ final class Model {
     private var told: [Report.Pick: [Repos.Risk]] = [:]
     /// Clicked, and the question is on its way. One at a time.
     private(set) var asking: [Report.Pick] = []
-    private var isAsking = false
     /// Mole is done, the Trash is next: too late to stop.
     private(set) var isMoving = false
     private var stream: Task<Void, Never>?
@@ -244,16 +249,33 @@ final class Model {
     func take(_ s: Snapshot, isFirst: Bool = false) async {
         // After a pause, what is on screen says more than a first line.
         if isFirst, isComplete { return }
-        await sense()
-        snapshot = s
-        isComplete = !isFirst
-        cpu = (cpu + [s.cpu.usage]).suffix(60)
-        memory = (memory + [s.memory.usedPercent]).suffix(60)
-        down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
-        up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
-        read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
-        write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
+        let sensed = await sense()
+        let show = { [self] in
+            sensed()
+            snapshot = s
+            isComplete = !isFirst
+            cpu = (cpu + [s.cpu.usage]).suffix(60)
+            memory = (memory + [s.memory.usedPercent]).suffix(60)
+            down = (down + [s.network?.reduce(0) { $0 + $1.rxRateMbs } ?? 0]).suffix(60)
+            up = (up + [s.network?.reduce(0) { $0 + $1.txRateMbs } ?? 0]).suffix(60)
+            read = (read + [s.diskIo?.readRate ?? 0]).suffix(60)
+            write = (write + [s.diskIo?.writeRate ?? 0]).suffix(60)
+            let hasBattery = s.batteries?.isEmpty == false || (isFirst && s.hardware.model.hasPrefix("MacBook"))
+            hear([.battery, .age, .disk, .category, .diskActivity, .uptime]) {
+                switch $0 {
+                case .battery: !hasBattery
+                case .age: !hasBattery || (!isFirst && s.batteries?.first?.cycleCount == nil)
+                case .diskActivity: s.diskIo == nil
+                case .uptime: s.uptime?.isEmpty != false
+                default: s.disk == nil
+                }
+            }
+        }
+        if isOutOfSight { late = (late + [show]).suffix(60) } else { show() }
     }
+    /// Covered, minimised, or the screen is off: SwiftUI would draw every figure all the same. They wait, and none is missing from the graphs.
+    @ObservationIgnored var isOutOfSight = false { didSet { if !isOutOfSight { late.forEach { $0() }; late = [] } } }
+    @ObservationIgnored private var late: [() -> Void] = []
 
     func togglePause() {
         guard !isPaused else { return start() }
@@ -272,19 +294,8 @@ final class Model {
 
     // MARK: the board
 
-    private var hasBattery: Bool { snapshot?.batteries?.isEmpty == false || (!isComplete && snapshot?.hardware.model.hasPrefix("MacBook") == true) }
-
     /// A widget this Mac can fill.
-    func canShow(_ widget: WidgetKind) -> Bool {
-        switch widget {
-        case .battery: hasBattery
-        case .age: hasBattery && (!isComplete || snapshot?.batteries?.first?.cycleCount != nil)
-        case .disk, .category: snapshot?.disk != nil
-        case .diskActivity: snapshot?.diskIo != nil
-        case .uptime: snapshot?.uptime?.isEmpty == false
-        default: !silent.contains(widget)
-        }
-    }
+    func canShow(_ widget: WidgetKind) -> Bool { !silent.contains(widget) }
 
     private var wholeBoard: Board { ownBoard ?? .standard(canShow: canShow) }
     /// What is on screen.
@@ -314,17 +325,17 @@ final class Model {
         isEditing = snapshot != nil
     }
 
-    /// Asks macOS only for what is on the board, or in the open library.
-    private func sense() async {
+    /// Asks macOS only for what is on the board, or in the open library. Returns what puts the answer on screen.
+    private func sense() async -> () -> Void {
         let all: Set<WidgetKind> = [.temperature, .graphics, .appMemory]
         let wanted = isEditing || snapshot == nil ? all : all.intersection((ownBoard ?? .standard { _ in true }).places.keys)
         let new = wanted.isEmpty ? .init() : await Task.detached(priority: .utility) { [sensors] in sensors(wanted) }.value
-        silent.subtract(wanted)
-        if new.heat == nil { silent.formUnion(wanted.intersection([.temperature])) }
-        if new.graphics == nil { silent.formUnion(wanted.intersection([.graphics])) }
-        heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
-        graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
-        apps = new.apps
+        return { [self] in
+            hear(wanted) { $0 == .temperature && new.heat == nil || $0 == .graphics && new.graphics == nil }
+            heat = new.heat.map { (heat + [$0]).suffix(60) } ?? []
+            graphics = new.graphics.map { (graphics + [$0]).suffix(60) } ?? []
+            apps = new.apps
+        }
     }
 
     // MARK: actions
@@ -391,24 +402,21 @@ final class Model {
     }
 
     /// What is the user's own comes with a question first. Unticking never does.
-    func tick(_ pick: Report.Pick, _ isOn: Bool) {
-        guard isOn else { selection.remove(pick); return }
-        guard !selection.contains(pick) else { return }
-        guard report?.block(.yours)?.rows.contains(where: { $0.canGo && $0.picks.contains(pick) }) == true else { selection.insert(pick); return }
-        guard !isAsking else { return }
-        asking.append(pick)
-        // One question for all the files of a card.
-        if asking.count == 1 { Task { await ask() } }
+    func tick(_ picks: [Report.Pick], _ isOn: Bool) {
+        // One change for all of them: each one redraws the page.
+        guard isOn else { selection.subtract(picks); return }
+        let own = Set((report?.block(.yours)?.rows ?? []).filter(\.canGo).flatMap(\.picks)), new = picks.filter { !selection.contains($0) }, asked = new.filter(own.contains)
+        selection.formUnion(new.filter { !own.contains($0) })
+        // One question for all the files of a card, and one at a time.
+        guard !asked.isEmpty, asking.isEmpty else { return }
+        asking = asked
+        Task { await ask() }
     }
     /// Everything, unless everything is ticked already.
-    func toggle(_ picks: [Report.Pick]) {
-        let isOn = !selection.isSuperset(of: picks)
-        for pick in picks { tick(pick, isOn) }
-    }
+    func toggle(_ picks: [Report.Pick]) { tick(picks, !selection.isSuperset(of: picks)) }
     private func ask() async {
         let picks = asking
-        isAsking = true
-        defer { isAsking = false; asking = [] }
+        defer { asking = [] }
         guard let report, let row = report.block(.yours)?.rows.first(where: { $0.name == picks[0].card }) else { return }
         if let app = yourCall.openApp(row.name) { refusal = "Quit \(app) first."; return }
         let question = await yourCall.question(row, picks)
@@ -678,10 +686,19 @@ func dayName(_ date: Date) -> String {
     Calendar.current.isDateInToday(date) ? "today" : Calendar.current.isDateInYesterday(date) ? "yesterday" : date.formatted(.dateTime.day().month().locale(Locale(identifier: "en_US")))
 }
 
+#if DEBUG
+/// Every line and every card writes one: SmoothTests counts them to know how much of a page was drawn.
+@MainActor var sizesWritten = 0
+#endif
+
 /// Disks count in powers of 1000, memory in powers of 1024 (a 16 GB Mac must read 16 GB).
 func bytes(_ value: Double, _ style: ByteCountFormatStyle.Style = .file) -> String {
-    // Never broken over two lines, and the same space as in Mole's own figures.
-    Int64(value).formatted(.byteCount(style: style).locale(Locale(identifier: "en_US"))).replacing(/\s/, with: "\u{00A0}")
+    #if DEBUG
+    if Thread.isMainThread { MainActor.assumeIsolated { sizesWritten += 1 } }
+    #endif
+    // Never broken over two lines, and the same space as in Mole's own figures. No regular expression: a list writes dozens of these for one image.
+    let text = Int64(value).formatted(.byteCount(style: style).locale(english))
+    return String(text.map { $0.isWhitespace ? "\u{00A0}" : $0 })
 }
 
 extension Run {

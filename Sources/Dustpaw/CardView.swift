@@ -107,7 +107,9 @@ struct PickBox: View {
             // Git can take a second to say what would be lost.
             ProgressView().controlSize(.mini).frame(width: 14, height: 14).accessibilityLabel("Checking \(label)")
         } else {
-            Toggle(sources: picks.map { pick in Binding { model.selection.contains(pick) } set: { model.tick(pick, $0) } }, isOn: \.self) { Text(label) }
+            // Two sources say "some of them", whatever the number of files.
+            let ticked = picks.count { model.selection.contains($0) }
+            Toggle(sources: [Binding { ticked > 0 } set: { model.tick(picks, $0) }, Binding { ticked == picks.count } set: { _ in }], isOn: \.self) { Text(label) }
                 .toggleStyle(.checkbox).labelsHidden().tint(Theme.accent)
         }
     }
@@ -316,7 +318,9 @@ struct OpenCard: View {
             .frame(height: 17).padding(.top, 7)
             if !row.text.isEmpty { Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(height: textHeight, alignment: .topLeading).padding(.top, 2) }
             ScrollView {
-                VStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, canPick: canPick && row.picks.contains(.init(card: row.name, file: $0.name)), share: $0.bytes / max(files[0].bytes, 1)) } }
+                let canGo = row.canGo
+                // Only the lines in sight: all of them at once froze the app on a card of hundreds of files.
+                LazyVStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, canPick: canPick && (!canGo || $0.canGo == true), share: $0.bytes / max(files[0].bytes, 1)) } }
             }
             .scrollBounceBehavior(.basedOnSize)
             .opacity(isOpen ? 1 : 0)

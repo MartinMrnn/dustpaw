@@ -7,7 +7,6 @@ struct HeroView: View {
     let isNarrow: Bool
     let stage: Stage?
     @Environment(Model.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.controlActiveState) private var activeState
     @State private var isConfirming = false
     @State private var isConfirmed = false
@@ -16,7 +15,7 @@ struct HeroView: View {
         let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: mood.act, framesPerSecond: mood.act == .asleep || model.page.isList ? 10 : activeState == .inactive ? 12 : 30)
+            CatView(act: mood.act, framesPerSecond: model.page.isList ? 2 : mood.act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
@@ -27,11 +26,11 @@ struct HeroView: View {
                 }
                 .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
-            words
+            Words(scale: stage?.scale, isNarrow: isNarrow)
             if stage == nil { Spacer(minLength: 0) }
             (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if stage != nil, model.isRunning, let run = model.current { Clock(run: run, last: run.isPreview ? model.lastTime(run.action) : nil) }
-                buttons
+                NextStep(isConfirming: $isConfirming)
             }
             .fixedSize().padding(.top, stage == nil ? 0 : 16)
             if stage != nil, model.current == nil, model.report == nil, let last = model.last { LastRun(report: last).padding(.top, 14) }
@@ -40,6 +39,7 @@ struct HeroView: View {
         .padding(.leading, stage == nil ? 12 : 24).padding(.trailing, 24).padding(.top, stage.map { $0.cat.y - cat / 2 } ?? 8)
         .frame(maxWidth: .infinity)
         .frame(height: stage?.size.height ?? height, alignment: stage == nil ? .center : .top)
+        .onChange(of: mood.title) { AccessibilityNotification.Announcement("\(mood.title) \(mood.detail)").post() }
         .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
             Button("Apply") { isConfirmed = true }
             Button("Cancel", role: .cancel) {}
@@ -48,20 +48,31 @@ struct HeroView: View {
         // The window is gone. `onDismiss` comes as soon as it starts to close.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in if isConfirmed { isConfirmed = false; model.apply() } }
     }
+}
 
-    @ViewBuilder private var words: some View {
+/// What the cat says. On its own, like the buttons: a new size of the window does not count the ticked files again.
+private struct Words: View {
+    /// Of the stage, when the cat is on it.
+    let scale: Double?
+    let isNarrow: Bool
+    @Environment(Model.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         let mood = model.mood
-        if let stage {
+        if let scale {
             let line = model.headline
             VStack(spacing: 8) {
-                Text(line.title).font(.system(size: 42.6 * stage.scale, weight: .semibold)).tracking(-1.3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(line.title).font(.system(size: 42.6 * scale, weight: .semibold)).tracking(-1.3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
+                    // The figure of a scan rolls all the time: drawn by the graphics processor, with room for its blur, it takes half as much.
+                    .padding(24).drawingGroup().padding(-24)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.5), value: line.title)
                 // Always there, or the button would jump.
                 Text(line.detail.isEmpty ? " " : line.detail).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.center)
                     .contentTransition(.opacity).animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: line.detail)
             }
-            .padding(.top, 41 * stage.scale)
+            .padding(.top, 41 * scale)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text(mood.title)
@@ -73,10 +84,14 @@ struct HeroView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: mood.title)
         }
     }
+}
 
-    // MARK: what to do next
+/// What to do next on this page.
+private struct NextStep: View {
+    @Binding var isConfirming: Bool
+    @Environment(Model.self) private var model
 
-    @ViewBuilder private var buttons: some View {
+    var body: some View {
         if model.isOld {
             Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.card == nil ? .cancelAction : nil)
         } else if let action = model.page.action {
@@ -98,7 +113,7 @@ struct HeroView: View {
         } else if model.isEditing {
             Button("Done") { model.stepBack() }.buttonStyle(ActionButtonStyle(kind: .primary)).keyboardShortcut(.cancelAction)
         } else if model.page == .overview {
-            if model.snapshot != nil {
+            if model.hasFigures {
                 Button { model.toggleEditing() } label: { IconView(.layoutDashboard) }.buttonStyle(ActionButtonStyle()).help("Edit widgets (⌘E)").accessibilityLabel("Edit widgets")
             }
             if model.isRunning, let run = model.run {

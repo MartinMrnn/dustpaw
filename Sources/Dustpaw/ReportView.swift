@@ -9,43 +9,50 @@ struct ReportView: View {
 
     var body: some View {
         // Made to fit: the cards get lower, then lose their sentence. Scrolling is only for a list longer than any seen so far.
-        ViewThatFits(in: .vertical) {
-            content(138)
-            content(126)
-            content(112)
-            content(98)
-            content(78)
-            ScrollView { content(112) }
+        // The height is counted: building each size to try it made the window slow to resize.
+        GeometryReader { geo in
+            let fit = [138, 126, 112, 98, 78].lazy.map(cards).first { $0.tall(in: geo.size.width) <= geo.size.height }
+            if let fit { fit } else { ScrollView { cards(112) } }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
         .sheet(item: Binding { model.question } set: { model.question = $0 }) { AskView(question: $0) }
         .alert(model.refusal ?? "", isPresented: Binding { model.refusal != nil } set: { if !$0 { model.refusal = nil } }) {}
     }
 
-    private func content(_ height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: height < 130 ? 10 : 16) {
+    private func cards(_ height: CGFloat) -> ReportCards { ReportCards(report: report, isPending: isPending, isOld: model.isOld, height: height) }
+}
+
+/// The report, with cards of this height.
+struct ReportCards: View {
+    let report: Report
+    let isPending: Bool
+    let isOld: Bool
+    let height: CGFloat
+
+    private var gap: CGFloat { height < 130 ? 10 : 16 }
+    /// Advice for today: not on an older report.
+    private var advice: String? { isOld ? nil : report.skippedApps.map { "Quit \($0) and scan again to free more." } }
+    private var list: String? { isPending ? report.listPath : nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: gap) {
             ForEach(report.blocks, id: \.kind) { block in
                 // No checkbox for all of "Your call": each one is its own question.
                 let canPick = isPending && report.isPickable && block.kind.goes, isAsked = isPending && block.kind == .yours && block.rows.contains(where: \.canGo)
                 VStack(alignment: .leading, spacing: 8) {
-                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : model.isOld && block.kind == .kept ? "Kept that day" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
-                    if block.kind == .fine {
-                        grid(block.rows, spacing: 6) { Chip(name: $0.name) }
-                    } else if block.kind == .onDemand {
-                        grid(block.rows, spacing: 12, columns: 2) { OnDemand(row: $0, canRun: report.isPreview && !model.isOld) }
-                    } else {
-                        grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: isPending && report.canPick($0, block.kind)) }
+                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : isOld && block.kind == .kept ? "Kept that day" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
+                    grid(block) { row in
+                        if block.kind == .fine { Chip(name: row.name) }
+                        else if block.kind == .onDemand { OnDemand(row: row, canRun: report.isPreview && !isOld) }
+                        else { CardView(row: row, kind: block.kind, scale: report.heaviest, height: shape(of: block.kind).height, canPick: isPending && report.canPick(row, block.kind)) }
                     }
                 }
             }
-            // Advice for today: not on an older report.
-            let apps = model.isOld ? nil : report.skippedApps
-            if apps != nil || (isPending && report.listPath != nil) {
+            if advice != nil || list != nil {
                 HStack(alignment: .firstTextBaseline) {
-                    if let apps { Text("Quit \(apps) and scan again to free more.").foregroundStyle(Theme.secondary) }
+                    if let advice { Text(advice).foregroundStyle(Theme.secondary) }
                     Spacer(minLength: 16)
-                    if isPending, let path = report.listPath {
-                        Button("See the full list") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                    if let list {
+                        Button("See the full list") { NSWorkspace.shared.open(URL(fileURLWithPath: list)) }
                             .buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Theme.accent).fixedSize()
                     }
                 }
@@ -55,17 +62,36 @@ struct ReportView: View {
         .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 12)
     }
 
-    private func height(of kind: Report.Kind, _ height: CGFloat) -> CGFloat {
-        // What went wrong always says why.
-        if kind == .left || kind == .failed || (kind == .undone && report.stop == nil) { return max(height, 112) }
-        return report.action == .optimize ? min(height, 126) : height
+    /// How tall `body` is: everything has a set height but the advice, which may take two lines.
+    func tall(in width: CGFloat) -> CGFloat {
+        var parts = report.blocks.map { block in
+            let shape = shape(of: block.kind), lines = CGFloat((block.rows.count + shape.columns - 1) / shape.columns)
+            return 32 + max(0, lines * (shape.height + shape.gap) - shape.gap)
+        }
+        if advice != nil || list != nil {
+            let room = width - 48 - 16 - (list == nil ? 0 : 100)
+            parts.append(ceil(((advice ?? " ") as NSString).boundingRect(with: CGSize(width: room, height: 200), options: .usesLineFragmentOrigin, attributes: [.font: NSFont.systemFont(ofSize: 12)]).height))
+        }
+        return 16 + parts.reduce(0, +) + gap * CGFloat(max(0, parts.count - 1))
     }
 
-    private func grid(_ rows: [Report.Row], spacing: CGFloat, columns: Int = 4, @ViewBuilder cell: @escaping (Report.Row) -> some View) -> some View {
-        VStack(spacing: spacing) {
-            ForEach(Array(stride(from: 0, to: rows.count, by: columns)), id: \.self) { start in
+    private func shape(of kind: Report.Kind) -> (height: CGFloat, gap: CGFloat, columns: Int) {
+        switch kind {
+        case .fine: (30, 6, 4)
+        case .onDemand: (52, 12, 2)
+        // What went wrong always says why.
+        case .left, .failed: (max(height, 112), 12, 4)
+        case .undone where report.stop == nil: (max(height, 112), 12, 4)
+        default: (report.action == .optimize ? min(height, 126) : height, 12, 4)
+        }
+    }
+
+    private func grid(_ block: Report.Block, @ViewBuilder cell: @escaping (Report.Row) -> some View) -> some View {
+        let shape = shape(of: block.kind), rows = block.rows
+        return VStack(spacing: shape.gap) {
+            ForEach(Array(stride(from: 0, to: rows.count, by: shape.columns)), id: \.self) { start in
                 HStack(spacing: 12) {
-                    ForEach(start..<start + columns, id: \.self) { i in
+                    ForEach(start..<start + shape.columns, id: \.self) { i in
                         // An empty place keeps the others at the same width.
                         if i < rows.count { cell(rows[i]) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                     }

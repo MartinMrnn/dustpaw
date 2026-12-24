@@ -7,7 +7,7 @@ struct ConversationsView: View {
 
     var body: some View {
         BrowseView(listing, remove: remove) { entry in
-            if let conversation = ai.conversations?.first(where: { $0.id == entry.id }) { ConversationDetails(conversation: conversation) { remove(entry) } }
+            if let conversation = ai.conversations?.first(where: { $0.id == entry.id }) { ConversationDetails(conversation: conversation) { remove(entry) }.id(entry.id) }
         }
         .onAppear { ai.open(.conversations) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .conversations) }
@@ -71,7 +71,7 @@ struct ReposView: View {
 
     var body: some View {
         BrowseView(listing, remove: remove) { entry in
-            if let repo = ai.repos?.first(where: { $0.id == entry.id }) { RepoDetails(repo: repo, remove: entry.canLeave ? { remove(entry) } : nil) }
+            if let repo = ai.repos?.first(where: { $0.id == entry.id }) { RepoDetails(repo: repo, remove: entry.canLeave ? { remove(entry) } : nil).id(entry.id) }
         }
         .onAppear { ai.open(.repos) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .repos) }

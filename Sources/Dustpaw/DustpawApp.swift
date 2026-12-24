@@ -30,7 +30,7 @@ struct DustpawApp: App {
         .defaultSize(width: 1080, height: 770)
         .commands {
             CommandGroup(before: .toolbar) {
-                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(model.snapshot == nil)
+                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures)
             }
             CommandMenu("Mole") {
                 Button("Run a full checkup: Clean, then Optimize") { model.checkup() }
@@ -51,6 +51,7 @@ struct DustpawApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: Model?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationDidChangeOcclusionState(_ notification: Notification) { model?.isOutOfSight = !NSApp.occlusionState.contains(.visible) }
     func applicationWillTerminate(_ notification: Notification) { model?.cancel(); Shield().lower() }
 }
 
@@ -99,7 +100,7 @@ struct RootView: View {
                     }
                     // Over the menu and the page: a widget goes from one to the other.
                     .overlay {
-                        ZStack { if model.page == .overview, model.snapshot != nil { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
+                        ZStack { if model.page == .overview, model.hasFigures { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
                             .modifier(veil)
                     }
                 }
@@ -117,9 +118,6 @@ struct RootView: View {
         }
         .onChange(of: reduceMotion, initial: true) { model.turn = reduceMotion ? { $0() } : turn }
         .onChange(of: veil.isComing) { if veil.isComing { withAnimation(.easeOut(duration: 0.25)) { veil.isComing = false } } }
-        .onChange(of: model.mood.title) { _, title in
-            AccessibilityNotification.Announcement("\(title) \(model.mood.detail)").post()
-        }
     }
 
     /// From one page to another: the old one fades out, then the new one fades in.
