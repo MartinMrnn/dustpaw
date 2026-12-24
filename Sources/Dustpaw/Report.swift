@@ -2,7 +2,7 @@ import AppKit
 
 /// What a finished run means, in plain words: grouped by use, sorted by risk. Kept in the history.
 struct Report: Codable, Identifiable {
-    enum Kind: String, Codable { case safe, notice, left, undone, removed, binned, kept, improvement, improved, yours, failed, aside, fine }
+    enum Kind: String, Codable { case safe, notice, left, undone, removed, binned, kept, improvement, improved, yours, failed, aside, fine, onDemand }
     /// "Chrome cache". `parts` are the names its paths were grouped under, or the path itself of what is the user's call.
     struct File: Codable, Identifiable, Sendable {
         var name: String; var bytes: Double; var parts: [String]
@@ -90,7 +90,7 @@ struct Report: Codable, Identifiable {
         // A run cut short has no summary: count what is done.
         let freed = stop == nil || run.action == .optimize ? 0 : items.reduce(0) { $0 + $1.bytes }
         total = run.total ?? (freed > 0 ? Dustpaw.bytes(freed) : nil); bytes = run.total == nil ? freed : run.totalBytes
-        count = run.optimizations ?? (stop == nil ? 0 : blocks.first { $0.kind == .improved }?.rows.count ?? 0)
+        count = blocks.first { $0.kind == (run.isPreview ? .improvement : .improved) }?.rows.count ?? 0
         sections = run.sections.count
         skippedApps = run.skippedApps; listPath = run.listPath
         self.blocks = blocks; self.stop = stop
@@ -420,24 +420,35 @@ extension Report {
         for section in run.sections where !isCut || !section.steps.isEmpty {
             let task = tasks[section.title] ?? (section.title, "")
             let text = section.steps.map(\.text).joined(separator: "\n")
-            var kind = outcome(section, text)
+            var kind = outcome(section, isPreview: run.isPreview)
 
             // Mole prints the same line whether old windows were removed or not: only its own count tells.
             if section.title == "App State Cleanup", kind == .fine, let n = run.optimizations,
-               n > run.sections.count(where: { outcome($0, $0.steps.map(\.text).joined(separator: "\n")) == .improvement }) { kind = .improvement }
+               n > run.sections.count(where: { said($0) == .improvement }) { kind = .improvement }
             if kind == .improvement, !run.isPreview { kind = .improved }
-            sorted[kind, default: []].append(Row(name: task.name, text: kind == .aside || kind == .yours || kind == .failed ? reason(text) : task.text))
+            let isLocked = kind == .aside && said(section) == .improvement
+            sorted[kind, default: []].append(Row(name: task.name, text: isLocked ? "Needs an admin password." : kind == .aside || kind == .yours || kind == .failed ? reason(text) : kind == .onDemand && !run.isPreview ? "Refreshed with the rest." : task.text))
         }
         if isCut {
             let done = [.improved, .failed].flatMap { sorted[$0] ?? [] }.map(\.name)
             sorted[.undone] = planned?.block(.improvement)?.rows.filter { !done.contains($0.name) }
         }
-        return [.improvement, .improved, .undone, .yours, .failed, .fine, .aside].map { Block(kind: $0, rows: sorted[$0] ?? []) }
+        return [.improvement, .improved, .undone, .yours, .failed, .fine, .onDemand, .aside].map { Block(kind: $0, rows: sorted[$0] ?? []) }
+    }
+
+    /// Announced by Mole's preview, then skipped: Dustpaw never gives it the admin password.
+    private static let locked: Set = ["Network Cache Refresh", "Network Stack Refresh", "Permission Repair", "Spotlight Optimization", "Periodic Maintenance"]
+
+    /// What Mole said, minus what it announces without being able to do it, or without looking whether it is needed.
+    static func outcome(_ section: Run.Section, isPreview: Bool) -> Kind {
+        let kind = said(section)
+        guard kind == .improvement else { return kind }
+        return section.title == "Finder Cache Refresh" ? .onDemand : isPreview && locked.contains(section.title) ? .aside : kind
     }
 
     /// Mole prints a sentence per task but no outcome: these are the words its script uses for each.
-    static func outcome(_ section: Run.Section) -> Kind { outcome(section, section.steps.map(\.text).joined(separator: "\n")) }
-    private static func outcome(_ section: Run.Section, _ text: String) -> Kind {
+    private static func said(_ section: Run.Section) -> Kind {
+        let text = section.steps.map(\.text).joined(separator: "\n")
         if text.contains(/missing program|[Bb]roken login item|Disk issues/) { return .yours }
         if section.steps.contains(where: { $0.status == .skipped && $0.text.contains(/[Ff]ailed|incomplete|[Tt]imed out|Could not|not recognized/) }) { return .failed }
         if text.contains(/refreshed|rebuilt|rebuild started|[Rr]epaired|Removed|Would remove|cleared|cleaned \(was|triggered|Optimized \d|prevention enabled/) { return .improvement }

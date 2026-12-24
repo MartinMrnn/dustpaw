@@ -31,6 +31,8 @@ struct ReportView: View {
                     BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
                     if block.kind == .fine {
                         grid(block.rows, spacing: 6) { Chip(name: $0.name) }
+                    } else if block.kind == .onDemand {
+                        grid(block.rows, spacing: 12, columns: 2) { OnDemand(row: $0, canRun: report.isPreview) }
                     } else {
                         grid(block.rows, spacing: 12) { CardView(row: $0, kind: block.kind, scale: report.heaviest, height: self.height(of: block.kind, height), canPick: isPending && report.canPick($0, block.kind)) }
                     }
@@ -57,9 +59,8 @@ struct ReportView: View {
         return report.action == .optimize ? min(height, 126) : height
     }
 
-    private func grid(_ rows: [Report.Row], spacing: CGFloat, @ViewBuilder cell: @escaping (Report.Row) -> some View) -> some View {
-        let columns = 4
-        return VStack(spacing: spacing) {
+    private func grid(_ rows: [Report.Row], spacing: CGFloat, columns: Int = 4, @ViewBuilder cell: @escaping (Report.Row) -> some View) -> some View {
+        VStack(spacing: spacing) {
             ForEach(Array(stride(from: 0, to: rows.count, by: columns)), id: \.self) { start in
                 HStack(spacing: 12) {
                     ForEach(start..<start + columns, id: \.self) { i in
@@ -88,6 +89,7 @@ extension Report.Kind {
         case .failed: "Didn’t work"
         case .aside: "Skipped"
         case .fine: "Already in good shape"
+        case .onDemand: "Only if you need it"
         }
     }
     var mark: (icon: Icon, color: Color) {
@@ -97,6 +99,7 @@ extension Report.Kind {
         case .improvement: (.sparklesSolid, Theme.accent)
         case .yours: (.handSolid, Theme.secondary)
         case .kept: (.lockSolid, Theme.secondary)
+        case .onDemand: (.info, Theme.secondary)
         case .binned: (.trash, Theme.secondary)
         case .failed: (.circleXSolid, Mood.Level.critical.fill)
         case .aside, .undone: (.circleMinusSolid, Theme.neutral)
@@ -136,5 +139,41 @@ private struct Chip: View {
         .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 30)
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.text.opacity(0.1)) }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Nothing tells whether it is needed: the user runs it alone, when the problem is there.
+private struct OnDemand: View {
+    let row: Report.Row
+    let canRun: Bool
+    @State private var worked: Bool?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconView(Icon.of(row.name)).foregroundStyle(Theme.secondary).frame(width: 30, height: 30).background(Theme.backdrop, in: .rect(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name).font(.system(size: 12.5, weight: .semibold))
+                Text(row.text).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1).accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            if canRun {
+                switch worked {
+                case nil: Button("Refresh") { Task { worked = await Self.refresh() } }.buttonStyle(ActionButtonStyle()).fixedSize().accessibilityLabel("Refresh \(row.name)")
+                case true?: Label { Text("Refreshed") } icon: { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill) }.font(Theme.caption)
+                case false?: Text("Didn’t work").font(Theme.caption).foregroundStyle(Mood.Level.critical.ink)
+                }
+            }
+        }
+        .padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: 52)
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.text.opacity(0.1)) }
+    }
+
+    /// The two commands Mole runs for it. They need no password and delete no file of the user.
+    private static func refresh() async -> Bool {
+        do {
+            for arguments in [["-r", "cache"], ["-r"]] { for try await _ in Mole.lines(arguments, executable: "/usr/bin/qlmanage") {} }
+            return true
+        } catch { return false }
     }
 }

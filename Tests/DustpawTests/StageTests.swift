@@ -159,7 +159,7 @@ private extension Orbit {
     model.cancel(); #expect(!model.isRunning && hidden.isEmpty, "the cat was on stage and stays there")
 
     // Cards take the place of the cat, and the other way round.
-    model.finish(Report(run("➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
+    model.finish(Report(run("➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
     #expect(!model.isOnStage)
     model.preview(.optimize); #expect(!model.isRunning && !model.isOnStage && hide() == 1 && model.isRunning && model.isOnStage)
     model.cancel(); #expect(model.isRunning && hide() == 1 && !model.isRunning && !model.isOnStage)
@@ -170,7 +170,7 @@ private extension Orbit {
     let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: "/usr/bin/true")
     defer { model.cancel(); try? FileManager.default.removeItem(at: file) }
     model.go(.optimize)
-    model.finish(Report(run("➤ Finder Cache Refresh\n  ○ QuickLook thumbnails refreshed\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
+    model.finish(Report(run("➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n=====\nWould apply 1 optimizations\n=====", of: .optimize)))
     // Clean ends while the cards of Optimize are open: they have to leave first.
     var hidden: [() -> Void] = []; model.turn = { hidden.append($0) }
     model.next = .optimize; model.end(Report(run("Potential space: 0B")))
