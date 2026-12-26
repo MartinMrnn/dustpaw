@@ -335,7 +335,7 @@ private struct RoomCard: View, Equatable {
 }
 
 /// The one macOS draws.
-private struct FolderPicture: View {
+struct FolderPicture: View {
     let room: Room
     @MainActor private static var known: [Room: NSImage] = [:]
     var body: some View { Image(nsImage: picture).resizable().interpolation(.high).accessibilityHidden(true) }

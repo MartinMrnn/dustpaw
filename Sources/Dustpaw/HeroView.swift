@@ -23,8 +23,7 @@ struct HeroView: View {
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
-                    // Contact shadow: puts the cat on the ground.
-                    Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058)
+                    GroundShadow(cat: cat)
                         // The three dots and the "!" float.
                         .opacity(act == .busy || act == .failed ? 0 : 1)
                 }
@@ -53,6 +52,12 @@ struct HeroView: View {
         // The window is gone. `onDismiss` comes as soon as it starts to close.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in if isConfirmed { isConfirmed = false; model.apply() } }
     }
+}
+
+/// Puts the cat on the ground.
+struct GroundShadow: View {
+    let cat: Double
+    var body: some View { Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058) }
 }
 
 /// What the cat says. On its own, like the buttons: a new size of the window does not count the ticked files again.

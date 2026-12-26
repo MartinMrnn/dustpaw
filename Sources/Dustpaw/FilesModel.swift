@@ -54,6 +54,9 @@ final class FilesModel {
         self.weigher = weigher
     }
 
+    /// Not now: until a page needs it.
+    func leaveAlone() { isAllowed = false }
+
     /// Called when the page opens. The last reading is shown at once, and read again in silence once it is an hour old.
     func open() {
         readApps()
