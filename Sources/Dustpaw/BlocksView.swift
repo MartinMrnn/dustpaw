@@ -67,23 +67,17 @@ struct BlocksView<List: View>: View {
         .onChange(of: model.trail) { move(from: $0, to: $1) }
         // The page goes back into its block under the fingers.
         .modifier(SwipesBack {
-            guard levels.count < 2, let above = root.steps(model.trail).last else { return false }
-            (levels, progress) = ([above, model.trail], 1)
+            guard levels.count < 2, let place = model.behind(root) else { return false }
+            // Out by a door, the page has nothing to go back into.
+            if place.page == model.page { (levels, progress) = ([place.trail, model.trail], 1) }
             return true
         } move: { far in
             if levels.count == 2 { progress = 1 - far }
         } end: { isBack in
-            guard levels.count == 2 else { return }
-            if isBack { model.open(levels[0]) } else { settle(on: levels[1], at: 1) }
+            if isBack { model.goBack(root) } else if levels.count == 2 { settle(on: levels[1], at: 1) }
         })
         // Above any list: the arrows alone belong to it.
-        .background {
-            // Both here: on the arrow of the page, that changes as it is used, ⌘[ went up twice.
-            ForEach([KeyEquivalent.upArrow, "["], id: \.character) { key in
-                Button("Go up") { if let above = root.steps(model.trail).last { model.open(above) } }.keyboardShortcut(key, modifiers: .command)
-            }
-            .opacity(0).accessibilityHidden(true)
-        }
+        .background { Button("Go up") { if let above = root.steps(model.trail).last { model.open(above) } }.keyboardShortcut(.upArrow, modifiers: .command).opacity(0).accessibilityHidden(true) }
     }
 
     @ViewBuilder private func page(_ trail: [String], _ room: CGSize) -> some View {

@@ -58,9 +58,9 @@ struct Issue: Equatable {
 
 /// What the sidebar opens.
 enum Page: String, CaseIterable {
-    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", calendar = "Calendar", files = "Files", dev = "AI and dev", map = "Map"
+    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", calendar = "Calendar", files = "Files", dev = "AI and dev"
     /// Blocks that open, under the cat.
-    var hasBlocks: Bool { [.calendar, .files, .dev, .map].contains(self) }
+    var hasBlocks: Bool { [.calendar, .files, .dev].contains(self) }
     /// A list takes the whole page: no cat on top.
     var isList: Bool { self != .overview && action == nil && !hasBlocks }
     var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }
@@ -117,7 +117,28 @@ final class Model {
     private(set) var trail: [String] = []
     /// The colour someone clicked: the list opens on it.
     private(set) var state: Block.State?
-    func open(_ trail: [String], state: Block.State? = nil) { (self.state, self.trail) = (state, trail) }
+    /// What someone looked for: the list opens on it.
+    private(set) var sought: String?
+    func open(_ trail: [String], state: Block.State? = nil, sought: String? = nil) { (self.state, self.sought, self.trail) = (state, sought, trail) }
+
+    struct Place: Equatable { let page: Page, trail: [String] }
+    /// The last one that led to another page, and where it led.
+    private(set) var door: (from: Place, to: [String])?
+    /// Through a door, to what another page lists. The menu forgets it.
+    func visit(_ page: Page, _ trail: [String] = [], sought: String? = nil) {
+        let from = Place(page: self.page, trail: self.trail)
+        go(page) { [self] in open(trail, sought: sought); door = (from, trail) }
+    }
+    /// Where the way back leads: up, or out by the door. Nil at the top of a page.
+    func behind(_ root: Block?) -> Place? {
+        let above = root?.steps(trail).last
+        if let door, above == nil || trail == door.to { return door.from }
+        return above.map { Place(page: page, trail: $0) }
+    }
+    func goBack(_ root: Block?) {
+        guard let place = behind(root) else { return }
+        if place.page == page { open(place.trail) } else { go(place.page) { [self] in open(place.trail) } }
+    }
     /// Hides the page, makes the change, shows it again. The window sets it: without one, there is nothing to hide.
     @ObservationIgnored var turn: (@escaping () -> Void) -> Void = { $0() }
     /// Finished while their page was closed: the cat tells about them on Overview.
@@ -208,6 +229,7 @@ final class Model {
             if page != .overview { isEditing = false }
             self.page = page
             open([])
+            door = nil
             if let action = page.action, !isOld {
                 news.removeAll { $0.action == action }
                 if pending(action) != nil { shown.insert(action) }

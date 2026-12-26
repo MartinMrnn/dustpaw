@@ -9,8 +9,11 @@ final class FilesModel {
     /// The files that are there more than once. Nil until someone asks.
     var copies: [[FileItem]]? { didSet { draw() } }
     var apps: [AppItem]? { didSet { draw() } }
+    /// How the page is cut.
+    enum Cut: String, CaseIterable { case kind = "By kind", place = "By place", twice = "Twice" }
+    var cut = Cut.kind { didSet { if cut != oldValue, lens != (cut == .twice ? .twice : .year) { lens = cut == .twice ? .twice : .year } } }
     /// What the page has in blue.
-    var lens = FileBlocks.Lens.year { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
+    private(set) var lens = FileBlocks.Lens.year { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
     /// The page itself. It changes only when something on it does.
     private(set) var blocks: Block?
     @ObservationIgnored private var drawing: Task<Void, Never>?

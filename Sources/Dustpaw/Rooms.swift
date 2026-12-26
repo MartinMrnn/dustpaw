@@ -1,12 +1,24 @@
 import Foundation
 
-/// A place of the Mac, in the order of the map.
+/// A place of the Mac, in the order they are shown.
 enum Room: String, CaseIterable, Sendable {
     case movies = "Movies", applications = "Applications", documents = "Documents", pictures = "Pictures", downloads = "Downloads", code = "Code", music = "Music", desktop = "Desktop", home = "Home folder"
     case appData = "App data", temporary = "Temporary", tools = "AI and tools", caches = "Caches", homebrew = "Homebrew", macOS = "macOS"
 
     /// Not shown by the Finder.
     var isHidden: Bool { [.appData, .temporary, .tools, .caches, .homebrew, .macOS].contains(self) }
+
+    /// Another page lists what is in it.
+    var door: (page: Page, trail: [String])? {
+        switch self {
+        case .code: (.dev, [DevBlocks.Family.projects.rawValue])
+        case .temporary: (.dev, [DevBlocks.Family.projects.rawValue, DevBlocks.Opens.temporary.rawValue])
+        case .homebrew: (.dev, [DevBlocks.Family.tools.rawValue, "\(DevBlocks.Opens.tools.rawValue) \(Program.Installer.homebrew.rawValue)"])
+        case .tools: (.dev, [])
+        case .caches: (.clean, [])
+        default: nil
+        }
+    }
 
     /// All projects are in one room, as long as the Finder shows them.
     init(_ path: String, home: URL, isProject: Bool = false) {
@@ -47,8 +59,10 @@ struct RoomMap: Equatable, Sendable {
         var part: String?
     }
 
-    /// One part for each room.
+    /// One part for each room, with all it weighs.
     let root: Block
+    /// What opens here. Behind a door, only the folders that no other page lists.
+    let inside: Block
     /// The apps that fill a hidden room the most, by their path.
     private(set) var faces: [Room: [String]] = [:]
     /// The folders that no other page lists, with what they weigh here.
@@ -95,13 +109,17 @@ struct RoomMap: Equatable, Sendable {
         }
         names += apps.map { Name(id: $0.path, name: String(last($0.path).dropLast(4)), room: .applications, bytes: $0.size) }
 
-        root = Block(id: "map", name: "Map", noun: "item", parts: Room.allCases.map { room in
+        root = Block(id: "places", name: "Files", noun: "item", parts: Room.allCases.map { room in
             let own = rooms[room] ?? Share(), dev = DevBlocks.tree(own.things, .family).parts
             var parts = FileBlocks.tree(own.files, apps: room == .applications ? apps : [], home: home, now: now).parts + (room == .tools ? dev : dev.flatMap(\.parts))
             if !own.kept.isEmpty { parts.append(Block(id: Self.folders, name: parts.isEmpty ? room.rawValue : room == .tools ? "Hidden folders" : "Other folders", icon: .folder, noun: "folder", things: own.kept)) }
             var block = Block(id: room.rawValue, name: room.rawValue, noun: "item", parts: parts.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) })
             block.isPersonal = !block.parts.isEmpty && block.parts.allSatisfy(\.isPersonal)
             return block
+        })
+        inside = Block(id: "places", name: "Files", noun: "item", parts: root.parts.map { room in
+            guard Room(rawValue: room.id)?.door != nil else { return room }
+            return Block(id: room.id, name: room.name, noun: room.noun, parts: room.parts.filter { $0.id == Self.folders })
         })
         let paths = Dictionary(apps.map { (last($0.path).dropLast(4).lowercased(), $0.path) }) { first, _ in first }
         for room in [Room.appData, .caches] {
@@ -118,12 +136,6 @@ struct RoomMap: Equatable, Sendable {
     func find(_ words: String) -> [Name] {
         let words = words.trimmingCharacters(in: .whitespaces)
         return words.isEmpty ? [] : Array(names.lazy.filter { $0.name.localizedStandardContains(words) }.prefix(40))
-    }
-
-    /// "Two thirds of it is". Nil when it is too little to say.
-    static func share(_ part: Int, of whole: Int) -> String? {
-        let share = whole > 0 ? Double(part) / Double(whole) : 0
-        return [(0.995, "All of it is"), (0.88, "Nearly all of it is"), (0.7, "Three quarters of it is"), (0.58, "Two thirds of it is"), (0.42, "Half of it is"), (0.28, "A third of it is")].first { share >= $0.0 }?.1
     }
 }
 

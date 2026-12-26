@@ -61,11 +61,17 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year, or what is there **Twice**. Grey is still in use, and stripes mean that nobody can tell.
+**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year. Grey is still in use, and stripes mean that nobody can tell. **Twice** asks another question of the same blocks: what is there more than once.
 
 ![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for a year in blue](docs/files.png)
 
 Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow at the top left, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
+
+**By place** shows the same files where they are: what the Finder shows, and what stays hidden. Each place keeps its spot from one day to the next. Click one to go inside. Next to it, you read what it is, who puts things there, whether you can remove them, and how much it grew since the last time.
+
+![Files, by place: seven places and a door in what the Finder shows, six in what stays hidden, and Movies, that grew by 20 GB in ten days](docs/places.png)
+
+A place with a dashed edge is a door: what it holds is listed on another page, **AI and dev** or **Clean**, and the arrow at the top left brings you back. **Find anything** looks for a file, an app, a project, a tool or a conversation by its name, and opens the list it is in.
 
 ### Shows when things arrived
 
@@ -84,14 +90,6 @@ AI tools like to work in copies of a project, and leave them there. When you ope
 ![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
 The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely.
-
-### Shows where everything is
-
-**Map** is your Mac seen from above, in two blocks: what the Finder shows, and what stays hidden. Each room keeps its place from one day to the next, and blue rises in it with what is no longer used. Next to it, you read what each room is, who puts things there, whether you can remove them, and how much it grew since the last time. Click a room to go inside.
-
-![The Map: eight rooms the Finder shows, six it hides, and the Movies room, that grew by 20 GB in ten days](docs/map.png)
-
-**Find on the map** looks for a file, an app, a project, a tool or a conversation by its name, and shows the room it is in.
 
 ### Remembers
 
@@ -163,8 +161,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 - The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
-- What each room of the Map weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
-- The Map reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
+- What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
+- By place reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
 </details>
 

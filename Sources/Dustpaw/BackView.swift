@@ -10,23 +10,25 @@ struct BackButton: View {
     @State private var isHovered = false
 
     private var root: Block? {
-        switch model.page { case .files: files.blocks; case .dev: ai.blocks; case .calendar: days.root; case .map: rooms.map?.root; default: nil }
+        switch model.page { case .files: files.cut == .place ? rooms.map?.inside : files.blocks; case .dev: ai.blocks; case .calendar: days.root; default: nil }
     }
 
     var body: some View {
         ZStack {
-            if let root, let above = root.steps(model.trail).last {
-                Button { model.open(above) } label: {
+            if let place = model.behind(root) {
+                Button { model.goBack(root) } label: {
                     IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: 30, height: 30)
                         .background(isHovered ? Theme.backdrop : .white, in: .rect(cornerRadius: 8))
                         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge) }.contentShape(.rect)
                 }
                 .buttonStyle(.plain).onHover { isHovered = $0 }
                 .help("Back (⌘[), or two fingers to the right")
-                .accessibilityLabel("Back to \(root.way(above).last!.name)").transition(.opacity)
+                .accessibilityLabel("Back to \(place.page == model.page ? root?.way(place.trail).last?.name ?? "" : place.page.rawValue)").transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: model.trail.isEmpty)
+        .animation(.easeOut(duration: 0.15), value: model.behind(root) == nil)
+        // Always there: on the button itself, that changes as it is used, ⌘[ went up twice.
+        .background { Button("Back") { model.goBack(root) }.keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true) }
     }
 }
 

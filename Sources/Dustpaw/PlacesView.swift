@@ -11,8 +11,6 @@ final class MapModel {
     var search = "" { didSet { if search != oldValue { look() } } }
     /// Nil without a search.
     private(set) var found: [RoomMap.Name]?
-    /// What someone looked for: the list opens on it.
-    var sought: String?
     /// The one to start with has the most to give back.
     var first: Room? { map?.root.parts.max { ($0.sizes[.unused] ?? 0, $1.name) < ($1.sizes[.unused] ?? 0, $0.name) }.flatMap { Room(rawValue: $0.id) } }
 
@@ -63,7 +61,7 @@ final class MapModel {
 }
 
 extension AIModel {
-    /// What the map takes from here. What belongs to a project is weighed with it.
+    /// What the places take from here. What belongs to a project is weighed with it.
     var onMap: (things: [DevBlocks.Thing], leftovers: [Leftover], names: [String: String], held: [String: Int]) {
         let gear = (gear ?? []).filter { $0.project == nil }, talks = conversations ?? [], tools = programs ?? [], leftovers = leftovers ?? [], ids = Set(gear.map(\.id))
         let names = leftovers.map { ($0.id, $0.name) } + tools.map { ($0.id, $0.name) } + talks.map { ($0.id, $0.title) } + gear.map { ($0.id, $0.name) }
@@ -72,81 +70,41 @@ extension AIModel {
     }
 }
 
-/// The Mac seen from above: two blocks, and rooms that open like the other pages.
-struct MapView: View {
+/// The Mac seen from above: what the Finder shows, what it hides, and doors to the other pages.
+struct PlacesView: View {
     @Environment(MapModel.self) private var rooms
     @Environment(FilesModel.self) private var files
     @Environment(AIModel.self) private var ai
     @Environment(Model.self) private var model
 
     var body: some View {
-        VStack(spacing: 10) {
-            RefusedLine()
-            ZStack {
-                if let map = rooms.map {
-                    if map.root.parts.isEmpty { Message(title: "Nothing to show", text: "Files under 1 MB are not on the map.") { IconView(.map) } }
-                    else if model.trail.isEmpty { Plan(map: map).transition(.opacity) } else {
-                        BlocksView(root: map.root, words: Days.words) { block, state in
-                            if block.id == RoomMap.folders { KeptList(block: block, map: map) }
-                            else if DevBlocks.opens(block) == nil { FilesList(block: block, state: state, lens: .year) }
-                            else { DevList(root: map.root, block: block, state: state) }
-                        }
-                        .environment(\.sought, rooms.sought).transition(.opacity)
+        ZStack {
+            if let map = rooms.map {
+                if map.root.parts.isEmpty { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
+                else if model.trail.isEmpty { Plan(map: map).transition(.opacity) } else {
+                    BlocksView(root: map.inside, words: Days.words) { block, state in
+                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state, lens: .year) }
                     }
-                } else { Color.clear }
-            }
-            .animation(.easeOut(duration: 0.2), value: model.trail.isEmpty)
+                    .transition(.opacity)
+                }
+            } else { Color.clear }
         }
+        .animation(.easeOut(duration: 0.2), value: model.trail.isEmpty)
         .modifier(ReadsAll())
-        .onAppear { QuickLook.shared.close(); if files.storage == nil { Task { await files.weigh(isWhole: false) } } }
+        .onAppear { if files.storage == nil { Task { await files.weigh(isWhole: false) } } }
         .onDisappear { rooms.search = "" }
         .onChange(of: [files.blocks, ai.blocks], initial: true) { rooms.draw(files, ai) }
         .onChange(of: [files.scan?.date, files.hidden?.date, ai.date]) { rooms.draw(files, ai) }
-        .onChange(of: model.trail.isEmpty) { if model.trail.isEmpty { rooms.sought = nil } }
     }
 }
 
-/// Next to the search. On the map itself, the title is the answer.
-struct MapHead: View {
-    @Environment(MapModel.self) private var rooms
-    @Environment(FilesModel.self) private var files
-    @Environment(AIModel.self) private var ai
-    @Environment(Model.self) private var model
-
-    var body: some View {
-        @Bindable var rooms = rooms
-        let unused = rooms.map?.root.sizes[.unused], isRoot = model.trail.isEmpty
-        BlocksHead(page: .map, root: rooms.map?.root, eyebrow: "Map", headline: rooms.map.map { _ in unused.map { "\(brief($0)) is no longer used." } ?? "This is your Mac." }, summary: summary, words: { isRoot ? Self.words : Days.words($0) }, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
-            if isRoot {
-                HStack(spacing: 6) {
-                    IconView(.search).foregroundStyle(Theme.secondary)
-                    TextField("Find on the map", text: $rooms.search).textFieldStyle(.plain).font(Theme.body).onKeyPress(.escape) { rooms.search = ""; return .handled }
-                }
-                .padding(.horizontal, 10).frame(width: 232, height: 34).background(Theme.backdrop, in: .rect(cornerRadius: 9)).opacity(rooms.map == nil ? 0 : 1)
-            }
-        }
-    }
-
-    /// On the map itself, only the blue stands for something.
-    private static let words = BlockWords(names: [.unused: "No longer used"], labels: [:])
-    private func summary(_ block: Block) -> [String] {
-        guard let map = rooms.map else { return ["Looking at your files, then at what your apps keep."] }
-        guard block != map.root else {
-            let hidden = map.root.parts.filter { Room(rawValue: $0.id)?.isHidden == true }.reduce(0) { $0 + ($1.sizes[.unused] ?? 0) }
-            guard let all = map.root.sizes[.unused] else { return ["\(brief(map.root.bytes)) in \(count(map.root.parts.count, "place"))."] }
-            return [RoomMap.share(hidden, of: all).map { "\($0) where the Finder doesn’t look." } ?? "Most of it is in the folders you know."]
-        }
-        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal ? "was not opened for a year" : "is no longer used")." }
-        return [size] + [unused].compactMap { $0 }
-    }
-}
-
-// MARK: the map
+// MARK: the places
 
 private struct Plan: View {
     let map: RoomMap
     @Environment(MapModel.self) private var rooms
     @Environment(FilesModel.self) private var files
+    @Environment(AIModel.self) private var ai
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wait: Task<Void, Never>?
@@ -171,7 +129,7 @@ private struct Plan: View {
         let floor = Floor(all, in: CGSize(width: width, height: height)), chosen = self.chosen(all)
         return HStack(alignment: .top, spacing: 16) {
             plan(floor, chosen, system, isSmall: isSmall)
-            panel(chosen, system).frame(width: side).frame(maxHeight: .infinity).background(Theme.backdrop, in: .rect(cornerRadius: 13))
+            VStack(spacing: 0) { search; panel(chosen, system).frame(maxHeight: .infinity) }.frame(width: side).background(Theme.backdrop, in: .rect(cornerRadius: 13))
         }
         .padding(.horizontal, Self.margin).padding(.bottom, 18)
     }
@@ -195,7 +153,7 @@ private struct Plan: View {
     }
     private func button(_ room: Room, _ frame: CGRect, _ chosen: Room?, _ system: Int) -> some View {
         let block = map.block(room), bytes: Int = block?.bytes ?? system, isFound: Bool = rooms.found.map { $0.contains { $0.room == room } } ?? true
-        let label: String = block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked"
+        let label: String = room.door.map { "\(room.rawValue), \(brief(bytes)), opens \($0.page.rawValue)" } ?? block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked"
         return Button { go(room) } label: { RoomCard(room: room, block: block, bytes: bytes, faces: map.faces[room] ?? [], size: frame.size).equatable() }
             .buttonStyle(.plain)
             .overlay { ring(room == chosen, room == pointed, room.isHidden) }
@@ -220,7 +178,12 @@ private struct Plan: View {
     }
     private func go(_ room: Room) {
         rooms.chosen = room
-        if map.block(room) != nil { model.open(map.root.opened([room.rawValue])) }
+        if let door = room.door {
+            // A door leads to a kind of thing, whoever put it there.
+            if door.page == .dev { ai.lens = .family }
+            // As far as there is something.
+            model.visit(door.page, door.page == .dev ? ai.blocks.map { Array($0.way(door.trail).dropFirst().map(\.id)) } ?? [] : [])
+        } else if map.block(room) != nil { model.open(map.inside.opened([room.rawValue])) }
     }
 
     private func block(_ frame: CGRect, _ title: String, isDark: Bool) -> some View {
@@ -236,9 +199,18 @@ private struct Plan: View {
 
     // MARK: the panel
 
+    private var search: some View {
+        @Bindable var rooms = rooms
+        return HStack(spacing: 6) {
+            IconView(.search).foregroundStyle(Theme.secondary)
+            TextField("Find anything", text: $rooms.search).textFieldStyle(.plain).font(Theme.body).onKeyPress(.escape) { rooms.search = ""; return .handled }
+        }
+        .padding(.horizontal, 10).frame(height: 34).background(.white, in: .rect(cornerRadius: 8)).padding([.horizontal, .top], 8)
+    }
+
     @ViewBuilder private func panel(_ chosen: Room?, _ system: Int) -> some View {
         if let found = rooms.found {
-            if found.isEmpty { Message(title: "Nothing matches “\(rooms.search)”", text: "Files under 1 MB are not on the map.") { IconView(.search) } } else {
+            if found.isEmpty { Message(title: "Nothing matches “\(rooms.search)”", text: "Files under 1 MB are not listed.") { IconView(.search) } } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) { ForEach(found) { name in FoundRow(name: name) { open(name) } } }.padding(8)
                 }
@@ -247,7 +219,13 @@ private struct Plan: View {
             VStack(alignment: .leading, spacing: 12) {
                 ScrollView { RoomFacts(room: chosen, block: map.block(chosen), bytes: map.block(chosen)?.bytes ?? system, grown: rooms.days.grown(chosen, map)).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                 VStack(spacing: 8) {
-                    if map.block(chosen) != nil { Button("Go in") { go(chosen) }.buttonStyle(ActionButtonStyle(kind: .primary)) }
+                    if let door = chosen.door {
+                        Button("Open \(door.page.rawValue)") { go(chosen) }.buttonStyle(ActionButtonStyle(kind: .primary))
+                        // No other page lists these.
+                        if let folders = map.inside.way([chosen.rawValue, RoomMap.folders]).last, folders.id == RoomMap.folders {
+                            Button("\(folders.name), \(brief(folders.bytes))") { model.open([chosen.rawValue, RoomMap.folders]) }.buttonStyle(ActionButtonStyle())
+                        }
+                    } else if map.block(chosen) != nil { Button("Go in") { go(chosen) }.buttonStyle(ActionButtonStyle(kind: .primary)) }
                     if let folder = chosen.folder(files.home) { Button("Show in the Finder") { NSWorkspace.shared.open(folder) }.buttonStyle(ActionButtonStyle()) }
                 }
             }
@@ -257,9 +235,9 @@ private struct Plan: View {
     private func open(_ name: RoomMap.Name) {
         rooms.chosen = name.room
         rooms.search = ""
-        guard name.id != name.room.rawValue, let trail = map.root.trail(to: name.id) else { return }
-        rooms.sought = name.id
-        model.open(trail)
+        guard name.id != name.room.rawValue else { return }
+        if let trail = map.inside.trail(to: name.id) { model.open(trail, sought: name.id) }
+        else if let trail = ai.blocks?.trail(to: name.id) { model.visit(.dev, trail, sought: name.id) }
     }
 }
 
@@ -272,7 +250,7 @@ private struct FoundRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name.name).font(Theme.label).lineLimit(1).truncationMode(.middle)
-                    Text(name.id == name.room.rawValue ? "On the map" : [name.room.rawValue, name.part].compactMap { $0 }.joined(separator: " › ")).font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Text(name.id == name.room.rawValue ? "A place" : [name.room.rawValue, name.part].compactMap { $0 }.joined(separator: " › ")).font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text(brief(name.bytes)).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().fixedSize()
@@ -292,8 +270,29 @@ private struct RoomCard: View, Equatable {
     let size: CGSize
 
     var body: some View {
+        if let door = room.door, size.height >= 40 { behind(door.page) } else { open }
+    }
+
+    /// Another page lists what is in it: no blue here, it is counted there.
+    private func behind(_ page: Page) -> some View {
+        let isDark = room.isHidden, shape = RoundedRectangle(cornerRadius: 9)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(room.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text)
+            Text(brief(bytes)).font(.system(size: 12)).foregroundStyle(isDark ? Color(hex: 0xB9C2CD) : Theme.secondary).monospacedDigit()
+            Spacer(minLength: 0)
+            // A name cut short leads nowhere.
+            ViewThatFits(in: .horizontal) { Text("\(page.rawValue) →"); Text("Open →") }.font(.system(size: size.width < 90 ? 10.5 : 12, weight: .medium)).foregroundStyle(isDark ? Color(hex: 0x9CC7FF) : Theme.accent)
+        }
+        .lineLimit(1).minimumScaleFactor(0.75).padding(.leading, size.width < 90 ? 8 : 10).padding(.trailing, 4).padding(.top, 8).padding(.bottom, 10)
+        .frame(width: size.width, height: size.height, alignment: .leading)
+        .background(isDark ? .clear : .white.opacity(0.5), in: shape)
+        .overlay { shape.strokeBorder(isDark ? Color(hex: 0x66717D) : Color(hex: 0xA9B8CB), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+        .contentShape(shape)
+    }
+
+    private var open: some View {
         let isDark = room.isHidden, isStrip = size.height < 40, ink: Color = isDark ? .white : Theme.text, soft = isDark ? Color(hex: 0xB9C2CD) : Theme.secondary, isLarge = room == .movies && size.width > 170
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             (isDark ? Color(hex: 0x303A46) : .white)
             if room == .macOS { Hatch().stroke(Color(hex: 0x3B4653), lineWidth: 5) }
             if isStrip {
@@ -363,7 +362,7 @@ private struct RoomFacts: View {
                 HStack(alignment: .firstTextBaseline) { Text(room.rawValue).font(.system(size: 18, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader); Spacer(minLength: 6); Text(brief(bytes)).font(.system(size: 15, weight: .semibold)).monospacedDigit().fixedSize() }
                 if let place = words.place { Text(place).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.secondary).textSelection(.enabled) }
                 if let grown { Text("\(brief(grown.bytes)) more than on \(grown.since.formatted(.dateTime.month(.wide).day().locale(english)))").font(Theme.caption).foregroundStyle(Theme.text).padding(.top, 3) }
-                if let unused, let block { HStack(spacing: 6) { Swatch(state: .unused); Text("\(brief(unused)) \(Days.words(block).label(.unused))").font(Theme.caption) }.padding(.top, 3) }
+                if room.door == nil, let unused, let block { HStack(spacing: 6) { Swatch(state: .unused); Text("\(brief(unused)) \(Days.words(block).label(.unused))").font(Theme.caption) }.padding(.top, 3) }
             }
             part("What is it") { text(words.what) }
             part("Who puts things there") {
@@ -399,7 +398,7 @@ extension Room {
         case .home: ("~", "Everything else in your home folder.", "You, and your apps.", .good, "Yes, when you know what it is.")
         case .appData: ("~/Library/Application Support", "What each app needs to work: messages, libraries, settings. macOS keeps some of it to itself: that part is not counted.", "Your apps.", .warning, "Only from the app itself. It may hold things you made.")
         case .temporary: ("/private/tmp", "A place for things that should not last. AI tools build copies of your projects here, and often leave them behind.", "Your apps and tools.", .good, "Yes, when no app is using them.")
-        case .tools: ("Hidden folders of your home", "Where command line tools and AI tools keep their things: conversations, skills, models, downloads.", "Your tools.", .good, "Yes, one by one. Go in to see what each one is.")
+        case .tools: ("Hidden folders of your home", "Where command line tools and AI tools keep their things: conversations, skills, models, downloads.", "Your tools.", .good, "Yes, one by one. AI and dev says what each one is.")
         case .caches: ("~/Library/Caches", "Copies that apps keep to go faster.", "Your apps.", .good, "Yes, apps make them again. Clean does it for you.")
         case .homebrew: ("/opt/homebrew", "Command line tools, and what they need to run.", "You, or an AI tool, with Homebrew.", .good, "Yes. Dustpaw asks Homebrew to do it.")
         case .macOS: ("/System", "The system itself.", "Apple.", .busy, "No. macOS keeps it locked.")
