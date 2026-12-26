@@ -194,7 +194,8 @@ private func judge(_ home: Home, _ one: Leftover, used: InUse? = InUse([]), titl
     let home = try Home(), line = #"{"type":"assistant","message":{"content":[{"type":"text","text":"Then brew install fd"},{"type":"tool_use","name":"Bash","input":{"command":"brew install %"}}]},"timestamp":"2026-12-20T09:12:05.000Z","cwd":"/Users/ada"}"#
     try home.write(".claude/projects/-a/one.jsonl", line.replacing("%", with: "jq"))
     try home.write(".claude/projects/-a/one/subagents/agent-1.jsonl", line.replacing("%", with: "ripgrep"))
-    #expect(Conversations(home: home.url).traces() == Traces(tools: ["Homebrew jq": [try Date("2026-12-20T09:12:05Z", strategy: .iso8601)], "Homebrew ripgrep": [try Date("2026-12-20T09:12:05Z", strategy: .iso8601)]]), "what is said is not what was run")
+    let date = try Date("2026-12-20T09:12:05Z", strategy: .iso8601)
+    #expect(Conversations(home: home.url).traces() == Traces(tools: ["Homebrew jq": [date], "Homebrew ripgrep": [date]]), "what is said is not what was run")
 }
 
 @Test func macOSSaysWhereProgramsWork() throws {
