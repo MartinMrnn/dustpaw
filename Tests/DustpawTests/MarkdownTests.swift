@@ -75,7 +75,9 @@ private func words(_ part: Markdown.Part) -> String { String(part.text.character
 }
 
 @Test func aNarrowColumnTakesWhatItNeeds() {
-    #expect(TableLayout.widths([120, 4000], in: 600) == [120, 600 - 120 - 18] && TableLayout.widths([100, 80], in: 600) == [100, 80] && TableLayout.widths([4000, 4000], in: 600) == [291, 291])
+    #expect(TableLayout.widths([120.0, 4000.0], in: 600) == [120.0, 462.0])
+    #expect(TableLayout.widths([100.0, 80.0], in: 600) == [100.0, 80.0])
+    #expect(TableLayout.widths([4000.0, 4000.0], in: 600) == [291.0, 291.0])
 }
 
 @Test func aLongTextIsCutAndNothingElseIsRead() throws {
