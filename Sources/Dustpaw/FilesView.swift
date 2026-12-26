@@ -59,14 +59,14 @@ struct FilesHead: View {
         }
     }
     /// On the places themselves, only the blue stands for something.
-    private static let words = BlockWords(names: [.unused: FileBlocks.Lens.year.rawValue], labels: [:])
+    private static let words = BlockWords(names: [.unused: FileBlocks.Lens.old.rawValue], labels: [:])
 
     private func places(_ block: Block) -> [String] {
         guard !model.trail.isEmpty else {
             // The same figure as by kind.
-            return [files.blocks?.sizes[.unused].map { "\(brief($0)) was not opened for a year." } ?? "Where everything is."]
+            return [files.blocks?.sizes[.unused].map { "\(brief($0)) was not opened for 6 months." } ?? "Where everything is."]
         }
-        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal ? "was not opened for a year" : "is no longer used")." }
+        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal ? "was not opened for 6 months" : "is no longer used")." }
         return [size] + [unused].compactMap { $0 }
     }
 
@@ -76,12 +76,12 @@ struct FilesHead: View {
         return files.scan.map { .done($0.date) } ?? .never
     }
 
-    /// "191 GB in 5 types. 106 GB was not opened for a year."
+    /// "191 GB in 5 types. 106 GB was not opened for 6 months."
     private func summary(_ block: Block) -> [String] {
         guard files.scan != nil else { return ["Looking at your files, from 1 MB up."] }
         let size = brief(block.bytes), whole = block == files.blocks ? "\(size) in \(count(block.parts.count, "type"))." : "\(count(block.count, block.noun)), \(size)."
         switch files.lens {
-        case .year: return [whole] + (block.sizes[.unused].map { ["\(brief($0)) was not opened for a year."] } ?? [])
+        case .old: return [whole] + (block.sizes[.unused].map { ["\(brief($0)) was not opened for 6 months."] } ?? [])
         case .twice: return files.copies == nil || files.isComparing ? [whole] : [whole, block.sizes[.unused].map { "\(brief($0)) is there more than once." } ?? "Nothing is there twice."]
         }
     }

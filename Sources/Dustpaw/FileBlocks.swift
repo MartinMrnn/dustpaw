@@ -4,10 +4,10 @@ import Foundation
 enum FileBlocks {
     /// What is in blue. The two questions are asked of the same blocks.
     enum Lens: String, CaseIterable, Sendable {
-        case year = "Not opened for a year", twice = "Twice"
+        case old = "Not opened for 6 months", twice = "Twice"
         var words: BlockWords {
             switch self {
-            case .year: BlockWords(names: [.unused: rawValue, .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["not opened for a year", "not opened"], .inUse: ["in use"], .unknown: ["can’t tell"]])
+            case .old: BlockWords(names: [.unused: rawValue, .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["not opened for 6 months", "not opened"], .inUse: ["in use"], .unknown: ["can’t tell"]])
             case .twice: BlockWords(names: [.unused: "Extra copy", .inUse: "Only copy"], labels: [.unused: ["of extra copies", "extra"], .inUse: ["only here once", "once"]])
             }
         }
@@ -48,7 +48,8 @@ enum FileBlocks {
         return Block(id: "files", name: "Files", parts: sorted(blocks) + [hidden].compactMap { $0 })
     }
     static let apps = "Apps"
-    static func limit(_ now: Date = .now) -> Date { Calendar.current.date(byAdding: .year, value: -1, to: now)! }
+    /// Before that day, it is old. As for a project nobody touches.
+    static func limit(_ now: Date = .now) -> Date { Calendar.current.date(byAdding: .month, value: -6, to: now)! }
     private static func personal(_ block: Block) -> Block { var one = block; one.isPersonal = true; return one }
     private static func sorted(_ blocks: [Block]) -> [Block] { blocks.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) } }
 

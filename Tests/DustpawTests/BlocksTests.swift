@@ -76,8 +76,8 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 }
 
 @Test func voiceOverSaysWhatTheColoursSay() {
-    let block = Block(id: "p", name: "Projects", parts: [leaf("a", 29_500_000_000, 4_700_000_000)]), words = FileBlocks.Lens.year.words
-    #expect(spoken(block, words).replacing("\u{00A0}", with: " ") == "Projects, 34.2 GB, 29.5 GB not opened for a year")
+    let block = Block(id: "p", name: "Projects", parts: [leaf("a", 29_500_000_000, 4_700_000_000)]), words = FileBlocks.Lens.old.words
+    #expect(spoken(block, words).replacing("\u{00A0}", with: " ") == "Projects, 34.2 GB, 29.5 GB not opened for 6 months")
     #expect(spoken(leaf("a", 0, 5_000_000), words).replacing("\u{00A0}", with: " ") == "a, 5 MB")
 }
 
@@ -118,10 +118,10 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     #expect(sizes.map { brief($0).replacing("\u{00A0}", with: " ") } == ["118 GB", "34.2 GB", "2 GB", "100 MB", "1 GB", "1.3 TB", "100 GB"])
 }
 
-@Test func aYearIsAYear() {
+@Test func halfAYearIsOld() {
     let day = 86400.0
     func unused(_ days: Double) -> Bool { FileBlocks.tree([file("a.mov", used: .now - days * day)], apps: [], home: home).sizes[.unused] != nil }
-    #expect(!unused(360) && unused(370))
+    #expect(!unused(178) && unused(186))
 }
 
 @Test func twiceAlwaysKeepsOne() {
@@ -186,7 +186,7 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 @MainActor @Test func aPageOfBlocksIsQuickToBuild() throws {
     let root = Block(id: "", name: "", parts: (0..<30).map { n in Block(id: "b\(n)", name: "b\(n)", parts: (0..<200).map { leaf("p\($0)", 100 + n, 50) }) })
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
-    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.Lens.year.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
+    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.Lens.old.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
     // A slow machine must not fail it: what counts is that 8 times more things take about 8 times longer, not 64. Only its own work is timed, not its wait for the processor.
     func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }

@@ -109,7 +109,7 @@ struct WelcomeView: View {
         let number = [3: "three", 4: "four", 5: "five"][welcome.gates.count] ?? "\(welcome.gates.count)"
         switch page {
         case .hello: return ("Meet Dustpaw.", "See what fills your Mac, and choose what goes.")
-        case .files: return ("What do you keep, and where?", "Files sorts it by type, or by location.\nBlue is what you have not opened for a year.")
+        case .files: return ("What do you keep, and where?", "Files sorts it by type, or by location.\nBlue is what you have not opened for 6 months.")
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
         case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")

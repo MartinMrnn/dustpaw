@@ -195,7 +195,7 @@ private struct ScoreRing: View {
                 // Not when the pointer only goes by.
                 wait = Task { try? await Task.sleep(for: .seconds(0.3)); if !Task.isCancelled { isOpen = true } }
             }
-            .popover(isPresented: $isOpen, arrowEdge: .bottom) { LossesView(score: score, losses: losses) }
+            .popover(isPresented: $isOpen, arrowEdge: .bottom) { LossesView(score: score, level: level, losses: losses) }
             .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
             .accessibilityLabel("Mole health score").accessibilityValue((["\(score) out of 100."] + losses.map { "\($0.name), \($0.value). \($0.advice)" }).joined(separator: " "))
     }
@@ -217,23 +217,32 @@ private struct ScoreRing: View {
 /// Each reason, what it costs, and what to do about it.
 struct LossesView: View {
     let score: Int
+    let level: Mood.Level
     let losses: [Loss]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("Health score"); Spacer(); Text("\(score) out of 100").monospacedDigit() }.font(.system(size: 13, weight: .semibold))
+            HStack { Text("Health score"); Spacer(); Text("\(score) out of 100").foregroundStyle(level.ink).monospacedDigit() }.font(.system(size: 13, weight: .semibold))
             ForEach(losses, id: \.name) { loss in
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(loss.name).font(Theme.label)
-                        Text(loss.value).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
-                        Spacer(minLength: 0)
-                        if let points = loss.points { Text("−\(points)").font(Theme.label).monospacedDigit() }
+                line(loss.level) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(loss.name).font(Theme.label)
+                            Text(loss.value).font(Theme.caption).foregroundStyle(loss.level.ink).monospacedDigit()
+                        }
+                        Text(loss.advice).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(loss.advice).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if let points = loss.points {
+                        Text("−\(points)").font(Theme.label).foregroundStyle(loss.level.ink).monospacedDigit()
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(loss.level.fill.opacity(0.16), in: .capsule)
+                    }
                 }
             }
-            if losses.isEmpty { Text(score < 100 ? "Mole doesn’t say what takes points away." : "Nothing takes points away.").font(Theme.caption).foregroundStyle(Theme.secondary) }
+            if losses.isEmpty { line(score < 100 ? .asleep : .good) { Text(score < 100 ? "Mole doesn’t say what takes points away." : "Nothing takes points away.").font(Theme.caption).foregroundStyle(Theme.secondary) } }
         }
-        .foregroundStyle(Theme.text).padding(16).frame(width: 290)
+        .foregroundStyle(Theme.text).padding(16).frame(width: 300)
+    }
+    private func line(_ level: Mood.Level, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) { Circle().fill(level.fill).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0.height + 0.5 }; content() }
     }
 }
