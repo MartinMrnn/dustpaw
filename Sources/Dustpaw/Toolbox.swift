@@ -26,6 +26,7 @@ struct Gear: Identifiable, Sendable {
     var items: [URL] = []
     /// What its tool needs to delete it, as for a command line tool.
     var command: String?
+    var upgrade: String?, version: String?
     var about: String?
     var holds: String?
     var bytes: Int?
@@ -256,7 +257,10 @@ struct Toolbox: Sendable {
             guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }).first(where: \.isThere) else { return [] }
             var all = plugin(String(key.prefix { $0 != "@" }), in: folder, [.init(tool: .claude, isOff: enabled[key] as? Bool == false)], uses[key])
             // One that a project asks for is a file of that project.
-            if places.allSatisfy({ $0["scope"] as? String == "user" }), let index = all.firstIndex(where: { $0.kind == .plugin }) { all[index].command = Programs.command("claude plugin uninstall --scope user", [key]) }
+            if places.allSatisfy({ $0["scope"] as? String == "user" }), let index = all.firstIndex(where: { $0.kind == .plugin }) {
+                (all[index].command, all[index].upgrade) = (Programs.command("claude plugin uninstall --scope user", [key]), Programs.command("claude plugin update --scope user", [key]))
+                all[index].version = places[0]["version"] as? String
+            }
             return all
         }
         // Those of the Claude account. Two accounts can have the same one.

@@ -28,9 +28,11 @@ enum DevBlocks {
         var marks: Set<Owner> = []
         /// The day it arrived. Nil when nothing says it.
         var added: Date?
+        /// A newer version is out.
+        var isLate = false
     }
 
-    static func things(_ leftovers: [Leftover], _ programs: [Program], _ talks: [Conversation], _ gear: [Gear], sizes: [String: Int], owners: [String: Owner]) -> [Thing] {
+    static func things(_ leftovers: [Leftover], _ programs: [Program], _ talks: [Conversation], _ gear: [Gear], sizes: [String: Int], owners: [String: Owner], newest: [String: Newest] = [:]) -> [Thing] {
         let sites = Set(leftovers.filter { $0.kind == .project && $0.state == .unused }.map(\.site)), site = sites.count == 1 ? sites.first! : nil
         return leftovers.map { one in
             let (group, leaf): (Group, (String, String)?) = switch one.kind {
@@ -44,12 +46,12 @@ enum DevBlocks {
             return Thing(id: one.id, bytes: one.bytes, state: one.state, owner: one.owner, family: .projects, group: group, leaf: leaf, marks: [one.owner], added: one.added)
         } + programs.map { one in
             let owner = owners[one.id] ?? .unknown
-            return Thing(id: one.id, bytes: sizes[one.id] ?? 0, state: one.state(), owner: owner, family: .tools, group: Group(.tools, one.filter, one.filter, "tool", .terminalMenu), marks: [owner], added: one.installed)
+            return Thing(id: one.id, bytes: sizes[one.id] ?? 0, state: one.state(), owner: owner, family: .tools, group: Group(.tools, one.filter, one.filter, "tool", .terminalMenu), marks: [owner], added: one.installed, isLate: one.newer(newest) != nil)
         } + talks.map { one in
             // Personal: never called unused.
             Thing(id: one.id, bytes: one.bytes, state: .inUse, owner: .tool(one.tool), family: .talks, group: Group(.talks, one.tool.rawValue, one.tool.rawValue, "conversation", .messages), marks: [.tool(one.tool)], added: one.started)
         } + gear.map { one in
-            Thing(id: one.id, bytes: one.bytes ?? 0, state: one.state(among: gear), owner: Owner(one), family: .gear, group: Group(.gear, one.kind.filter, one.kind.filter, String(one.kind.filter.lowercased().dropLast()), one.kind.icon), marks: Set(one.tools.map(Owner.tool)))
+            Thing(id: one.id, bytes: one.bytes ?? 0, state: one.state(among: gear), owner: Owner(one), family: .gear, group: Group(.gear, one.kind.filter, one.kind.filter, String(one.kind.filter.lowercased().dropLast()), one.kind.icon), marks: Set(one.tools.map(Owner.tool)), isLate: one.newer(newest) != nil)
         }
     }
 
@@ -81,6 +83,7 @@ enum DevBlocks {
         func list(_ id: String, _ name: String, _ icon: Icon, _ noun: String, _ own: [Thing]) -> Block {
             var block = Block(id: id, name: name, icon: icon, noun: noun, things: own.map { ($0.id, $0.bytes, $0.state) })
             block.marks = own.reduce(into: []) { $0.formUnion($1.marks) }
+            block.updates = own.count(where: \.isLate)
             // Its logo says it already.
             if let tool = own[0].family == .talks && block.marks.count == 1 ? block.marks.first : nil, block.name == tool.name { (block.owner, block.marks) = (tool, []) }
             return block

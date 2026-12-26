@@ -10,23 +10,23 @@ struct ProgramsList: View {
 
     var body: some View {
         BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
-            if let program = ai.programs?.first(where: { $0.id == entry.id }) { ProgramDetails(program: program, remove: entry.canLeave ? { remove(entry) } : nil) }
+            if let program = ai.programs?.first(where: { $0.id == entry.id }) { ProgramDetails(program: program, remove: entry.canLeave ? { remove(entry) } : nil, update: { installers.update([program], []) }) }
         }
     }
 
     private func remove(_ entry: Entry) {
         guard let program = ai.programs?.first(where: { $0.id == entry.id }) else { return }
-        if program.items.isEmpty { installers.ask([program]) } else { trash.move(program.name, program.items, risks: program.risks) }
+        if program.items.isEmpty { installers.remove([program]) } else { trash.move(program.name, program.items, risks: program.risks) }
     }
 
     private var listing: Listing {
         let wanted = Set(block.things)
         return Listing(
-            value: "Last used", sort: .value, filters: block.filters, things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
+            value: "Last used", sort: .value, filters: block.filters + late(block), things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
             entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
-                let removal = one.removal(home: ai.home, root: ai.root)
-                return Entry(id: one.id, name: one.name, detail: one.installer?.rawValue ?? "Installer unknown", value: one.use.words, order: one.use.order,
-                      size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters, tools: one.tools, canLeave: removal.isOurs, leaving: removal.title)
+                let removal = one.removal(ai.starter)
+                return Entry(id: one.id, name: one.name, detail: [one.installer?.rawValue ?? "Installer unknown", one.newer(ai.newest).map { one.version == nil ? "Has an update" : "\(one.version!) → \($0)" }].compactMap { $0 }.joined(separator: " · "), value: one.use.words, order: one.use.order,
+                      size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), tools: one.tools, canLeave: removal.isOurs, leaving: removal.title)
             })
     }
 }
@@ -34,13 +34,21 @@ struct ProgramsList: View {
 private struct ProgramDetails: View {
     let program: Program
     let remove: (() -> Void)?
+    let update: () -> Void
     @Environment(AIModel.self) private var ai
 
     var body: some View {
         if let about = program.about, !about.isEmpty { Text(Conversation.excerpt(about)).font(Theme.caption).foregroundStyle(Theme.secondary).textSelection(.enabled) }
         if let words = program.signal()?.words(for: program, home: ai.home.resolvingSymlinksInPath()) { Caution(title: words.title, text: words.text) }
-        Facts(program.facts(home: ai.home.resolvingSymlinksInPath()))
-        let removal = program.removal(home: ai.home, root: ai.root)
+        Facts(program.facts(home: ai.home.resolvingSymlinksInPath()) + (updateWords(program, ai.newest).map { [("Updates", $0)] } ?? []))
+        if let version = program.newer(ai.newest) {
+            switch program.update(to: version, ai.starter) {
+            case .run: Button("Update…", action: update).buttonStyle(ActionButtonStyle(kind: .primary))
+            case .copy(let command): VStack(alignment: .leading, spacing: 6) { Text("To update it, paste this in Terminal.").font(Theme.caption).foregroundStyle(Theme.secondary); CommandToCopy(command: command).id(command) }
+            case .trash, .never: EmptyView()
+            }
+        }
+        let removal = program.removal(ai.starter)
         if case .copy(let command) = removal {
             VStack(alignment: .leading, spacing: 6) {
                 Text("To delete it, paste this in Terminal.").font(Theme.caption).foregroundStyle(Theme.secondary)
@@ -76,7 +84,10 @@ struct CommandToCopy: View {
 
 // MARK: words
 
-extension Removal {
+let updateFilter = "Has an update"
+func late(_ block: Block) -> [String] { block.updates > 0 ? [updateFilter] : [] }
+
+extension Way {
     /// Whether Dustpaw has a button for it.
     var isOurs: Bool { switch self { case .run, .trash: true; case .copy, .never: false } }
     var title: String { if case .run = self { "Remove…" } else { "Move to Trash" } }

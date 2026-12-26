@@ -9,6 +9,7 @@ struct DustpawApp: App {
     @State private var days = DaysModel()
     @State private var trash: Trash
     @State private var installers: Installers
+    @State private var updates: UpdatesModel
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -18,6 +19,7 @@ struct DustpawApp: App {
         let trash = Trash(files: files, ai: ai)
         _trash = State(initialValue: trash)
         _installers = State(initialValue: Installers(ai: ai, trash: trash))
+        _updates = State(initialValue: UpdatesModel(ai: ai, files: files, trash: trash, file: .applicationSupportDirectory.appending(path: "Dustpaw/updates.json")))
     }
 
     var body: some Scene {
@@ -29,6 +31,7 @@ struct DustpawApp: App {
                 .environment(days)
                 .environment(trash)
                 .environment(installers)
+                .environment(updates)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start() }
@@ -73,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct RootView: View {
     @Environment(Model.self) private var model
     @Environment(Installers.self) private var installers
+    @Environment(UpdatesModel.self) private var updates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var veil = Veil()
     /// Waiting for the page to be out of sight.
@@ -132,7 +136,8 @@ struct RootView: View {
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let point) = phase { CatWebView.current?.pointer = point } else { CatWebView.current?.pointer = nil }
         }
-        .sheet(item: Binding { installers.plan } set: { installers.plan = $0 }) { RemoveView(plan: $0) }
+        .sheet(item: Binding { installers.plan } set: { installers.plan = $0 }) { PlanView(plan: $0) }
+        .sheet(isPresented: Binding { updates.isAsking } set: { updates.isAsking = $0 }) { AskUpdatesView() }
         .onChange(of: reduceMotion, initial: true) { model.turn = reduceMotion ? { $0() } : turn }
         .onChange(of: veil.isComing) { if veil.isComing { withAnimation(.easeOut(duration: 0.25)) { veil.isComing = false } } }
     }

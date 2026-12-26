@@ -37,11 +37,13 @@ struct RefusedLine: View {
 /// Next to the cat.
 struct FilesHead: View {
     @Environment(FilesModel.self) private var files
+    @Environment(Model.self) private var model
 
     var body: some View {
         @Bindable var files = files
         BlocksHead(page: .files, root: files.blocks, eyebrow: "What you keep on this Mac", summary: summary, words: { _ in files.lens.words }, read: read, again: files.readAgain) {
-            Choice(options: FileBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: $files.lens)
+            // Nobody has an app twice.
+            if files.lens == .year, files.blocks?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() } else { Choice(options: FileBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: $files.lens) }
         }
     }
 
@@ -68,6 +70,7 @@ struct FilesList: View {
     let state: Block.State?
     let lens: FileBlocks.Lens
     @Environment(FilesModel.self) private var files
+    @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
 
     private var isApps: Bool { block.id == FileBlocks.apps }
@@ -78,7 +81,8 @@ struct FilesList: View {
             if isTwice {
                 if let group = files.copies?.first(where: { $0[0].group == entry.id }) { CopiesView(group: group).id(entry.id) }
             } else if isApps, let app = files.apps?.first(where: { $0.path == entry.id }) {
-                Facts([("Version", app.version ?? "Unknown"), ("Size", bytes(Double(app.size))), ("Last opened", app.opened.map(date) ?? unknown), ("Added", added(app.path)), ("Where", files.folder(of: app.path))])
+                Facts([("Version", app.version ?? "Unknown"), ("Size", bytes(Double(app.size))), ("Last opened", app.opened.map(date) ?? unknown), ("Added", added(app.path)), ("Where", files.folder(of: app.path))] + (updateWords(app, ai.newest).map { [("Updates", $0)] } ?? []))
+                if app.newer(ai.newest) != nil { AppUpdate(path: app.path) }
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
                 FileButtons(url: URL(fileURLWithPath: app.path), missing: { files.forget([app.path]) }, remove: app.needsPassword ? nil : { remove(entry) })
             } else if let item = files.scan?.items.first(where: { $0.path == entry.id }) {
@@ -119,15 +123,25 @@ struct FilesList: View {
                            })
         }
         if isApps {
-            return Listing(value: "Last opened", filters: filters.count > 1 ? filters : [], things: "apps", empty: .init(icon: .appWindow, title: "No apps found"), entries: (files.apps ?? []).filter { wanted.contains($0.path) }.map { app in
-                Entry(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, detail: app.version.map { "Version \($0)" } ?? "",
-                             value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), filters: names[app.state(limit)].map { [$0] } ?? [], app: app.path, canLeave: !app.needsPassword)
+            let isLate = (files.apps ?? []).contains { wanted.contains($0.path) && $0.newer(ai.newest) != nil }
+            return Listing(value: "Last opened", filters: (filters.count > 1 ? filters : []) + (isLate ? [updateFilter] : []), things: "apps", empty: .init(icon: .appWindow, title: "No apps found"), entries: (files.apps ?? []).filter { wanted.contains($0.path) }.map { app in
+                Entry(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, detail: app.version.map { own in "Version \(own)" + (app.newer(ai.newest).map { " → \($0)" } ?? "") } ?? "",
+                             value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), filters: Set([names[app.state(limit)], app.newer(ai.newest).map { _ in updateFilter }].compactMap { $0 }), app: app.path, canLeave: !app.needsPassword)
             })
         }
         return Listing(value: "Last used", filters: filters.count > 1 ? filters : [], empty: .init(icon: .folderOpen, title: "Nothing left here"), entries: (files.scan?.items ?? []).filter { wanted.contains($0.path) }.map { item in
             Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(item.used), order: item.used.timeIntervalSince1970, size: Double(item.size),
                   filters: names[item.state(limit)].map { [$0] } ?? [], file: item.path, canLeave: true)
         })
+    }
+}
+
+/// Apps update themselves: Dustpaw only opens the right place.
+private struct AppUpdate: View {
+    let path: String
+    var body: some View {
+        let isBought = URL(fileURLWithPath: path).appending(path: "Contents/_MASReceipt/receipt").isThere
+        Button(isBought ? "Update in the App Store" : "Open it to update") { NSWorkspace.shared.open(isBought ? URL(string: "macappstore://showUpdatesPage")! : URL(fileURLWithPath: path)) }.buttonStyle(ActionButtonStyle(kind: .primary))
     }
 }
 

@@ -11,26 +11,26 @@ struct GearList: View {
 
     var body: some View {
         BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
-            if let gear = ai.gear?.first(where: { $0.id == entry.id }) { GearDetails(gear: gear, all: ai.gear ?? [], remove: entry.canLeave ? { remove(entry) } : nil) }
+            if let gear = ai.gear?.first(where: { $0.id == entry.id }) { GearDetails(gear: gear, all: ai.gear ?? [], remove: entry.canLeave ? { remove(entry) } : nil, update: { installers.update([], [gear]) }) }
         }
     }
 
     private func remove(_ entry: Entry) {
         guard let gear = ai.gear?.first(where: { $0.id == entry.id }) else { return }
-        if gear.items.isEmpty { installers.ask(gear) } else { trash.move(gear.name, gear.items) }
+        if gear.items.isEmpty { installers.remove(gear) } else { trash.move(gear.name, gear.items) }
     }
 
     private var listing: Listing {
         let wanted = Set(block.things), all = ai.gear ?? []
         // The lines without a date keep this order.
         let own = Gear.Kind.allCases.flatMap { kind in all.filter { $0.kind == kind && wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) } }
-        return Listing(value: "Last used", sort: .value, filters: block.filters, things: "", notice: notice, empty: .init(icon: .plug, title: "Nothing left here"), entries: own.map { entry($0, among: all) })
+        return Listing(value: "Last used", sort: .value, filters: block.filters + late(block), things: "", notice: notice, empty: .init(icon: .plug, title: "Nothing left here"), entries: own.map { entry($0, among: all) })
     }
     private func entry(_ one: Gear, among all: [Gear]) -> Entry {
         let detail = [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · ")
-        let removal = one.removal(home: ai.home, root: ai.root)
+        let removal = one.removal(ai.starter)
         return Entry(id: one.id, name: one.name, detail: detail, value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters, tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: removal.isOurs, leaving: removal.title)
+                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: removal.isOurs, leaving: removal.title)
     }
     private var notice: Listing.Notice? {
         if let refused = Listing.Notice(refused: ai.refused, home: ai.home) { return refused }
@@ -42,17 +42,33 @@ private struct GearDetails: View {
     let gear: Gear
     let all: [Gear]
     let remove: (() -> Void)?
+    let update: () -> Void
     @Environment(AIModel.self) private var ai
 
     var body: some View {
         if let about = gear.about, !about.isEmpty { Text(Conversation.excerpt(about)).font(Theme.caption).foregroundStyle(Theme.secondary).textSelection(.enabled) }
         if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) { Caution(title: words.title, text: words.text) }
-        Facts(gear.facts(home: ai.home))
+        Facts(gear.facts(home: ai.home) + (news.map { [("Updates", $0)] } ?? []))
+        if gear.newer(ai.newest) != nil, case .run = Way(gear.upgrade, of: gear.file, ai.starter) { Button("Update…", action: update).buttonStyle(ActionButtonStyle(kind: .primary)) }
         if gear.kind == .connector, gear.origin == .account { Text("This Mac may miss some: the full list is on claude.ai.").font(Theme.caption).foregroundStyle(Theme.secondary) }
-        let removal = gear.removal(home: ai.home, root: ai.root)
+        let removal = gear.removal(ai.starter)
         if !removal.isOurs, let place = gear.manager { HowToDelete(where: place) }
         // Settings hold keys: they are shown in the Finder, never opened from here. The connectors of an account have no file.
         if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.forgetMissing() }, remove: remove, removeTitle: removal.title) }
+    }
+}
+
+private extension GearDetails {
+    /// A connector is online, or it is as recent as the tool that runs it.
+    var news: String? {
+        switch gear.start {
+        case .online: return "Always up to date: it is online"
+        case .here(let program?): return ai.programs?.first { $0.commands.contains(program) }.flatMap { updateWords($0, ai.newest) }
+        default: break
+        }
+        guard let words = updateWords(gear, ai.newest) else { return nil }
+        guard gear.kind == .skill else { return words }
+        return ai.newest[gear.key]?.version == nil ? "Made here, no version" : gear.newer(ai.newest) == nil ? words : "Its Git repository has something new"
     }
 }
 
