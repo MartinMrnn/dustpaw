@@ -74,6 +74,15 @@ private final class Mac {
     #expect(mac.words(place) == ["temporary a", "temporary b"] && place.filter(\.hasGit).map(\.path) == [mac.url.path + "/a"], "a repo is never taken for a plain temporary folder")
 }
 
+/// macOS asks the person before anyone reads what Music and TV keep in Caches.
+@Test func applesOwnFoldersAreLeftAlone() throws {
+    let mac = try Mac(), caches = mac.url.appending(path: "Caches")
+    for path in ["Caches/com.apple.Music/a.bin", "Caches/com.apple.TV/deep/b.bin", "Caches/com.example.app/c.bin"] { try mac.add(path) }
+    #expect(mac.words(Place(folder: caches, kind: .cache).read()) == ["cache Caches/com.example.app"])
+    let weight = Place.weight(of: caches)
+    #expect(weight >= 1_100_000 && weight < 1_200_000)
+}
+
 @MainActor @Test func theLastReadingOpensThePageAtOnce() async throws {
     let mac = try Mac(), file = mac.url.appending(path: "Library/reading.json"), place = Place(folder: mac.url.appending(path: "Library/Caches"), kind: .cache)
     try mac.add("a.mov"); try mac.add("b.mov"); try mac.add("Library/Caches/web/x")

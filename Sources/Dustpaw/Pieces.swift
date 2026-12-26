@@ -121,6 +121,15 @@ struct Place: Sendable {
             + [own(_CS_DARWIN_USER_TEMP_DIR).map { Place(folder: $0, kind: .temporary) }, own(_CS_DARWIN_USER_CACHE_DIR).map { Place(folder: $0, kind: .cache) }].compactMap { $0 }
     }
 
+    /// macOS asks the person before anyone reads what Music and TV keep in Caches. Apple's own folders are small: none is read.
+    private static func isApples(_ name: String) -> Bool { name.hasPrefix("com.apple.") }
+
+    /// What a folder of Library takes on the disk.
+    static func weight(of folder: URL) -> Int {
+        let inside = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return inside.filter { !isApples($0.lastPathComponent) }.reduce(0) { $0 + HomeScan.weight(of: $1) }
+    }
+
     /// Each folder right inside is a piece, and so are the projects and the builds further down.
     func read(progress: (Int) -> Void = { _ in }) -> [Piece] {
         let policy = HomeScan.stopDownloads()
@@ -136,6 +145,7 @@ struct Place: Sendable {
             switch Int32(entry.pointee.fts_info) {
             case FTS_D:
                 let path = String(cString: entry.pointee.fts_path)
+                if level == 1, Self.isApples((path as NSString).lastPathComponent) { fts_set(tree, entry, FTS_SKIP); cutter.enter(path); continue }
                 // Claude Code keeps one folder per project, then one per conversation: "claude-501/shop-app/4f2a…".
                 if level == 1 { deep = kind == .temporary && (path as NSString).lastPathComponent.wholeMatch(of: /claude-\d+/) != nil ? 3 : 1 }
                 cutter.enter(path, as: level == deep ? kind : nil)

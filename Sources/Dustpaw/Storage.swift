@@ -29,7 +29,7 @@ struct Storage: Sendable {
     var isWhole = true
 
     static func read(_ home: URL, isWhole: Bool) async -> Storage {
-        @Sendable func weight(_ folder: String) -> Int { isWhole ? HomeScan.weight(of: home.appending(path: folder)) : 0 }
+        @Sendable func weight(_ folder: String) -> Int { isWhole ? Place.weight(of: home.appending(path: folder)) : 0 }
         // All at once, or it takes twice as long. The containers of other apps are left out: macOS would ask about each reading.
         async let data = weight("Library/Application Support"), caches = weight("Library/Caches")
         async let tools = weight("Library/Developer") + HomeScan.weight(of: URL(fileURLWithPath: "/Library/Developer"))
