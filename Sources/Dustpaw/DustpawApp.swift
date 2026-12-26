@@ -11,11 +11,13 @@ struct DustpawApp: App {
     @State private var trash: Trash
     @State private var installers: Installers
     @State private var updates: UpdatesModel
+    @State private var welcome: Welcome
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let files = FilesModel(home: home, places: Place.all(home: home), apps: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")], file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
         _files = State(initialValue: files)
+        _welcome = State(initialValue: Welcome(files: files))
         _ai = State(initialValue: ai)
         let trash = Trash(files: files, ai: ai)
         _trash = State(initialValue: trash)
@@ -34,6 +36,7 @@ struct DustpawApp: App {
                 .environment(trash)
                 .environment(installers)
                 .environment(updates)
+                .environment(welcome)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start() }
@@ -42,18 +45,22 @@ struct DustpawApp: App {
         .defaultSize(width: 1080, height: 770)
         .commands {
             CommandGroup(before: .toolbar) {
-                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures)
+                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn)
             }
             CommandMenu("Mole") {
-                Button("Run a full checkup: Clean, then Optimize") { model.checkup() }
-                    .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
-                Button("Scan caches") { model.preview(.clean) }
-                    .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
-                Button("Check system") { model.preview(.optimize) }
-                    .keyboardShortcut("2").disabled(model.isRunning || !model.hasMole)
-                Divider()
-                Button(model.isPaused ? "Resume monitoring" : "Pause monitoring") { model.togglePause() }
-                    .keyboardShortcut("p").disabled(!model.hasMole)
+                // Mole reads the folders too.
+                Group {
+                    Button("Run a full checkup: Clean, then Optimize") { model.checkup() }
+                        .keyboardShortcut("r").disabled(model.isRunning || !model.hasMole)
+                    Button("Scan caches") { model.preview(.clean) }
+                        .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
+                    Button("Check system") { model.preview(.optimize) }
+                        .keyboardShortcut("2").disabled(model.isRunning || !model.hasMole)
+                    Divider()
+                    Button(model.isPaused ? "Resume monitoring" : "Pause monitoring") { model.togglePause() }
+                        .keyboardShortcut("p").disabled(!model.hasMole)
+                }
+                .disabled(welcome.isOn)
             }
         }
     }
@@ -79,6 +86,7 @@ struct RootView: View {
     @Environment(Model.self) private var model
     @Environment(Installers.self) private var installers
     @Environment(UpdatesModel.self) private var updates
+    @Environment(Welcome.self) private var welcome
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var veil = Veil()
     /// Waiting for the page to be out of sight.
@@ -86,7 +94,9 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.hasMole {
+            if model.hasMole, welcome.isOn {
+                WelcomeView()
+            } else if model.hasMole {
                 GeometryReader { geo in
                     let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21)), hero = model.page.hasBlocks ? 132 : height
                     let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), stage = model.isOnStage ? Stage(size: panel) : nil

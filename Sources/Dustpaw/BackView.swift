@@ -62,6 +62,8 @@ struct Swipe {
 }
 
 struct SwipesBack: ViewModifier {
+    /// To the left: the next page.
+    var isForward = false
     /// False when there is nowhere to go.
     let start: () -> Bool
     /// How far the fingers are, from 0 to 1.
@@ -75,7 +77,7 @@ struct SwipesBack: ViewModifier {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
                 // "Swipe between pages", in the settings of macOS.
                 guard NSEvent.isSwipeTrackingFromScrollEventsEnabled, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil,
-                      let step = swipe.take(event.phase, x: event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
+                      let step = swipe.take(event.phase, x: isForward ? -event.scrollingDeltaX : event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
                 switch step {
                 case .start: if !start() { swipe.give(); return event }
                 case .move(let far): move(far)
