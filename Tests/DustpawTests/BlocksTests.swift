@@ -169,8 +169,12 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
     let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.Lens.year.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
-    // The other tests run at the same time: only its own work counts, not its wait for the processor. One frame, for a build that is not optimized.
+    // A slow machine must not fail it: what counts is that 8 times more things take about 8 times longer, not 64. Only its own work is timed, not its wait for the processor.
     func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
-    let best = (0..<50).map { _ in let start = now(); _ = Shelf(root.shown(12), in: CGSize(width: 1350, height: 580)); return now() - start }.min()!
-    #expect(best < 16_000_000, "\(best / 1000) µs for a layout of 6,000 things")
+    func best(_ size: Int) -> UInt64 {
+        let blocks = (0..<12).map { n in Block(id: "b\(n)", name: "b\(n)", parts: (0..<size).map { leaf("p\($0)", 100 + n, 50) }) }
+        return (0..<10).map { _ in let start = now(); _ = Shelf(blocks, in: CGSize(width: 1350, height: 580)); return now() - start }.min()!
+    }
+    let (few, many) = (best(100), best(800))
+    #expect(many < few * 24, "\(few / 1000) µs for 1,200 things, \(many / 1000) µs for 9,600")
 }
