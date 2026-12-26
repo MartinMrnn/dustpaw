@@ -18,6 +18,19 @@ struct Patience {
     mutating func close(at now: Date) { if isOpen { closed = now }; isOpen = false }
 }
 
+/// A pointer that hurries to the panel on the right goes over places nobody asks about. As in the submenus of macOS, they are passed over.
+struct Dash {
+    private var path: [(point: CGPoint, time: Double)] = []
+
+    /// True on the way there. Anywhere else, or at the pace of someone who looks around, false.
+    mutating func move(to point: CGPoint, at time: Double) -> Bool {
+        path.removeAll { time - $0.time > 0.08 }
+        path.append((point, time))
+        let right = Double(point.x - path[0].point.x), aside = Double(abs(point.y - path[0].point.y)), lapse = time - path[0].time
+        return lapse > 0 && right / lapse > 600 && right * 2 > aside
+    }
+}
+
 /// A name, a size and a sentence, next to what the pointer is on.
 struct HoverCard: View {
     struct Fact: Equatable { let state: Block.State; let text: String }

@@ -75,6 +75,24 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     hand.open(); hand.close(at: start + 5); #expect(!hand.isOpen && hand.aim == a, "Escape")
 }
 
+@Test func onlyTheWayToThePanelIsPassedOver() {
+    /// Every 8 ms, as a mouse does: how many of these points are passed over.
+    func passed(_ x: Double, _ y: Double, for seconds: Double) -> Int {
+        var dash = Dash(), passed = 0
+        for n in 0...Int(seconds / 0.008) {
+            let time = Double(n) * 0.008, far = time / seconds
+            if dash.move(to: CGPoint(x: x * far, y: 300 + y * far), at: time) { passed += 1 }
+        }
+        return passed
+    }
+    #expect(passed(600, 0, for: 0.3) > 30 && passed(400, 300, for: 0.3) > 30, "straight to the panel, or down to its buttons")
+    #expect(passed(150, 0, for: 0.4) == 0, "from one place to the next")
+    #expect(passed(-600, 0, for: 0.3) == 0 && passed(0, 400, for: 0.2) == 0 && passed(100, 500, for: 0.2) == 0, "away from it")
+    var dash = Dash(); _ = dash.move(to: .zero, at: 0)
+    let isOnItsWay = dash.move(to: CGPoint(x: 60, y: 0), at: 0.03), isStillOnIt = dash.move(to: CGPoint(x: 61, y: 0), at: 0.2)
+    #expect(isOnItsWay && !isStillOnIt, "it stopped")
+}
+
 @Test func voiceOverSaysWhatTheColoursSay() {
     let block = Block(id: "p", name: "Projects", parts: [leaf("a", 29_500_000_000, 4_700_000_000)]), words = FileBlocks.words
     #expect(spoken(block, words).replacing("\u{00A0}", with: " ") == "Projects, 34.2 GB, 29.5 GB not opened for 6 months")
