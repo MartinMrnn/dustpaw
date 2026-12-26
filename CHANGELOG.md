@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0 · 2026-12-26 · see what you no longer need
+
+- **Files, in blocks that open**: one page takes the place of Apps, Large files, Old files and Duplicates. The bigger a block, the more space it takes. Blue is what you have not opened for a year, or what is there **Twice**. Click a block to go inside: your videos open by camera, by site or by folder, down to the list with its previews (#83)
+- **AI and dev: what is left, and who left it**: Projects, Command line, Conversations and Toolbox are now four blocks on one page, and blue is what is no longer used. When an AI tool left copies of a project behind, one page says when they came, why they can go, what goes, what stays and how much space you get back. A file that exists only there, such as `.env`, stays where it is, and **Undo** brings the copies back (#84)
+- **Calendar, a new page**: what is still on your Mac, by the day it arrived. Go from the year to a month, then to a day. A logo marks the days when an AI tool brought at least half of it (#85)
+- **Map, a new page**: your Mac in two blocks, what the Finder shows and what stays hidden. Each room keeps its place, and says what it is, who puts things there, whether you can remove them and how much it grew. **Find on the map** looks for anything by its name (#88)
+- **Remove a tool without the Terminal**: Dustpaw asks what installed it, such as Homebrew, npm or uv, to delete it. You first see all that goes, and what stays because something needs it. A tool removed this way doesn’t go to the Trash (#86)
+- **Check for updates, and update**: Dustpaw looks for new versions of your tools and apps, only when you ask. It sends the names of your tools to the sites they come from, and your country to the App Store. Small updates go together, and a big step goes alone, after you have opened what is new. For an app, the button opens the App Store or the app (#87)
+- **The pages open at once**: Dustpaw remembers its last look at your files, on your Mac only. TypeScript files are no longer counted as videos, and Dustpaw leaves alone the folders that made macOS ask about Music and TV (#82)
+
 ## 1.7.2 · 2026-12-24 · lighter on your Mac
 
 - **Dustpaw is faster and lighter**: in the Clean report, a card with hundreds of files opens almost at once, where it could freeze the window, and resizing the window stutters much less. The lists follow the arrow keys better. The Overview uses about half as much of the processor when nothing happens, and Dustpaw rests while its window is hidden. Nothing changes in how it looks (#77)
