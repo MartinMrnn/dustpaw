@@ -82,6 +82,8 @@ struct Programs: Sendable {
                 var one = formula.one
                 one.others = extra.intersection(formula.needs).count
                 one.neededBy = formulas.filter { $0.asked && $0.needs.contains(one.name) }.map(\.one.name)
+                // Homebrew says no as long as something needs it.
+                if !one.neededBy.isEmpty { one.command = nil }
                 return one
             }
         }

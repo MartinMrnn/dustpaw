@@ -21,4 +21,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # A small tool nobody asked for, with one that comes along: a test removes it with the real Homebrew.
+      - run: brew install fortune
       - run: swift test
+        env:
+          DUSTPAW_REAL_TOOLS: fortune

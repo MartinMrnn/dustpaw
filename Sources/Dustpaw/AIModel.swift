@@ -78,6 +78,14 @@ final class AIModel {
         draw()
     }
 
+    /// Command line tools and plugins that their installer deleted. What is left is read again: it may no longer be needed.
+    func forget(tools gone: Set<String>) {
+        programs?.removeAll { gone.contains($0.id) }
+        gear?.removeAll { gone.contains($0.id) }
+        draw()
+        if date != nil { reload() }
+    }
+
     private func draw() {
         guard conversations != nil || programs != nil || gear != nil || leftovers != nil else { return }
         let new = DevBlocks.tree(things, lens)

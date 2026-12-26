@@ -83,7 +83,7 @@ AI tools like to work in copies of a project, and leave them there. When you ope
 
 ![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
-The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. To delete one, copy its command and paste it in Terminal. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
+The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Remove a tool in one click, or all the ones nobody uses at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
 
 ### Remembers
 
@@ -199,7 +199,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The connectors of your Claude account are kept online. Dustpaw shows the ones your last session had, with its date, and the ones Claude Code connected to before. It can’t see your chats on claude.ai or ChatGPT.
 - Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
 - Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
-- Command line reads the folders and the notes that each installer leaves, and never runs one. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
+- Command line reads the folders and the notes that each installer leaves. It runs an installer only after you confirm a removal. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
+- To remove a tool, Dustpaw starts what installed it (Homebrew, npm, pnpm, Bun, uv, pipx, Cargo, or Claude Code for its plugins), one at a time. The tool doesn’t go to the Trash: you can install it again. It is called gone once it has left the disk, and if something fails, you read the message. What another tool needs stays. For pip and `rustup`, which can take more than one tool away, you get the command to copy. See `Installers.swift`.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
 - A project is “With AI” when one of its last 1,000 commits is signed by an AI tool, when a conversation took place in it, or when it has a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. The details say which. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.

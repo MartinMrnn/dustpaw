@@ -3,7 +3,7 @@ import Testing
 @testable import Dustpaw
 
 /// A made-up Mac: a home folder, and a root for what is installed outside of it.
-private final class Mac {
+final class ToolMac {
     let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "dustpaw-\(UUID())")
     var home: URL { root.appending(path: "Users/ada") }
     init() throws { try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true) }
@@ -42,7 +42,7 @@ private final class Mac {
 }
 
 @Test func homebrewShowsWhatWasAskedFor() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.formula("video", "8.1", note: #"{"installed_on_request":true,"time":1766000000,"runtime_dependencies":[{"full_name":"codec"},{"full_name":"shop/tap/sound"}]}"#, commands: ["video", "probe"], ran: 7200)
     try mac.formula("video", "8.0", note: #"{"installed_on_request":true,"time":1760000000}"#, commands: ["video"])
     try mac.formula("codec", note: #"{"installed_on_request":false,"time":1766000000}"#); try mac.formula("sound", note: #"{"installed_as_dependency":true}"#)
@@ -52,13 +52,13 @@ private final class Mac {
     #expect(mac.all().map(\.name).sorted() == ["subtitles", "video"], "an old note without the word is shown")
     let video = try mac.one("video")
     #expect(video.version == "8.1" && video.commands == ["probe", "video"] && video.about == #"The "video" tool"# && video.others == 2 && video.neededBy == ["subtitles"])
-    #expect(video.installed == Date(timeIntervalSince1970: 1_766_000_000) && video.command == "brew uninstall video" && video.items.isEmpty && video.parts == nil)
+    #expect(video.installed == Date(timeIntervalSince1970: 1_766_000_000) && video.command == nil && video.items.isEmpty && video.parts == nil, "Homebrew keeps what another one needs")
     guard case .last = video.use else { Issue.record("it ran two hours after"); return }
-    #expect(try mac.one("subtitles").use == .never)
+    #expect(try mac.one("subtitles").use == .never && mac.one("subtitles").command == "brew uninstall subtitles")
 }
 
 @Test func npmPnpmAndBun() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     func package(_ folder: String, _ json: String) throws { try mac.write(folder + "/package.json", json) }
     try package("~/.npm-global/lib/node_modules/server", #"{"version":"14.1","description":"A server.","bin":{"server":"bin/s.js","srv":"bin/s.js"}}"#); try mac.program("~/.npm-global/lib/node_modules/server/bin/s.js")
     try package("~/.npm-global/lib/node_modules/@shop/kit", #"{"version":"1.0","bin":"cli.js"}"#); try mac.program("~/.npm-global/lib/node_modules/@shop/kit/cli.js", ran: 7200)
@@ -80,7 +80,7 @@ private final class Mac {
 }
 
 @Test func pythonTools() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.write("~/.local/share/uv/tools/voice-kit/uv-receipt.toml", #"""
         [tool]
         requirements = [{ name = "voice-kit" }, { name = "extra", url = "https://ada:hunter2@example.com" }]
@@ -104,7 +104,7 @@ private final class Mac {
 }
 
 @Test func rustAndGo() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.write("~/.cargo/.crates2.json", #"{"installs":{"search 14.1.1 (registry+https://github.com/x)":{"bins":["sr"]},"gone 1.0.0 (registry+x)":{"bins":["gone"]}}}"#)
     try mac.program("~/.cargo/bin/sr", ran: 7200); try mac.program("~/.cargo/bin/rustup"); try mac.link("~/.cargo/bin/cargo", to: "~/.cargo/bin/rustup"); try mac.program("~/go/bin/site")
     #expect(mac.all().map(\.name) == ["search", "rustup", "site"])
@@ -115,7 +115,7 @@ private final class Mac {
 }
 
 @Test func whatNobodyInstalled() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.program("~/.local/bin/alone"); try mac.write("~/.local/bin/env"); try mac.link("~/.local/bin/lost", to: "~/Developer/gone"); try mac.program("~/.local/kit/bin/kit"); try mac.link("~/.local/bin/kit", to: "~/.local/kit/bin/kit"); try mac.program("~/.local/bin/mo")
     #expect(mac.all().map(\.name) == ["alone", "kit", "lost", "mo"])
     let alone = try mac.one("alone"), kit = try mac.one("kit"), lost = try mac.one("lost"), mole = try mac.one("mo")
@@ -126,7 +126,7 @@ private final class Mac {
 }
 
 @Test func anArchiveKeepsAnOldDate() throws {
-    let mac = try Mac(), now = Date()
+    let mac = try ToolMac(), now = Date()
     try mac.program("~/.local/bin/packed")
     utimes(mac.at("~/.local/bin/packed").path, [timeval(tv_sec: Int(now.timeIntervalSince1970), tv_usec: 0), timeval(tv_sec: 1_577_836_800, tv_usec: 0)])
     let packed = try mac.one("packed"), installed = try #require(packed.installed)
@@ -136,7 +136,7 @@ private final class Mac {
 }
 
 @Test func aConnectorNeedsItsProgram() throws {
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.program("~/.local/bin/calendar")
     let gear = [Gear(kind: .connector, name: "agenda", file: mac.home, readers: [.init(tool: .codex), .init(tool: .antigravity)], start: .here("calendar")), Gear(kind: .connector, name: "other", file: mac.home, readers: [.init(tool: .claude)], start: .here("npx"))]
     let one = try #require(mac.all(gear).first)
@@ -146,13 +146,13 @@ private final class Mac {
 @Test func onlyPlainNamesGoToATerminal() throws {
     for name in ["ffmpeg", "@shop/kit", "python@3.14", "x264", "gtk+3", "a_b.c-d"] { #expect(Programs.command("brew uninstall", [name]) == "brew uninstall \(name)") }
     for name in ["a; rm -rf ~", "$(x)", "`x`", "-rf", "a b", "a\nb", "", "a&b", "é", "~", "a|b"] { #expect(Programs.command("brew uninstall", [name]) == nil, "\(name)") }
-    let mac = try Mac()
+    let mac = try ToolMac()
     try mac.write("~/.npm-global/lib/node_modules/a;b/package.json", "{}")
     #expect(try mac.one("a;b").command == nil)
 }
 
 @Test func theNotesKeepTheirSecrets() throws {
-    let mac = try Mac(), key = "hunter2"
+    let mac = try ToolMac(), key = "hunter2"
     try mac.formula("a", note: #"{"installed_on_request":true,"source":{"path":"https://ada:\#(key)@example.com"}}"#, commands: ["a"])
     try mac.write("~/.npm-global/lib/node_modules/b/package.json", #"{"_resolved":"https://ada:\#(key)@example.com","repository":"\#(key)"}"#)
     try mac.write("~/Library/pnpm/global/5/package.json", #"{"dependencies":{"c":"git+https://ada:\#(key)@example.com"}}"#); try mac.write("~/Library/pnpm/global/5/node_modules/c/package.json", "{}")
@@ -191,7 +191,7 @@ private final class Mac {
 }
 
 @Test func aProjectSaysWhatItDownloadsAgain() throws {
-    let mac = try Mac(), shop = Repo(folder: mac.at("~/shop")), reader = Repos(home: mac.home)
+    let mac = try ToolMac(), shop = Repo(folder: mac.at("~/shop")), reader = Repos(home: mac.home)
     try mac.write("~/shop/readme.md")
     #expect(reader.libraries(of: shop) == nil)
     try mac.write("~/shop/node_modules/a/node_modules/b/x.js"); try mac.write("~/shop/apps/web/node_modules/c/x.js")

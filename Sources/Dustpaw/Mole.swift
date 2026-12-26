@@ -229,7 +229,7 @@ enum Mole {
 
     /// Runs `mo` and yields its output line by line. Cancelling the task that reads it stops Mole and its children.
     /// `onExit` is called once Mole is really gone, however it ended.
-    static func lines(_ arguments: [String], executable: String? = executable, adding extra: [String: String] = [:], onExit: @escaping @Sendable () -> Void = {}) -> AsyncThrowingStream<String, Error> {
+    static func lines(_ arguments: [String], executable: String? = executable, adding extra: [String: String] = [:], withErrors: Bool = false, onExit: @escaping @Sendable () -> Void = {}) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             guard let executable else { onExit(); continuation.finish(throwing: CocoaError(.fileNoSuchFile)); return }
             let process = Process(), pipe = Pipe()
@@ -238,7 +238,7 @@ enum Mole {
             process.environment = environment.merging(extra) { $1 }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
+            process.standardError = withErrors ? pipe : FileHandle.nullDevice
             process.terminationHandler = { _ in onExit() }
             var buffer = Data()
             pipe.fileHandleForReading.readabilityHandler = { handle in

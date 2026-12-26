@@ -5,8 +5,8 @@ import SwiftUI
 /// Moves what was chosen to the Trash, and brings the last one back.
 @MainActor @Observable
 final class Trash {
-    /// Read for a few seconds. Without a way back, it says why nothing moved.
-    struct Note: Identifiable { let id = UUID(); let text: String; var undo: (() -> Void)? }
+    /// Read for a few seconds. Without a way back, it says why nothing moved, unless it `isDone`.
+    struct Note: Identifiable { let id = UUID(); let text: String; var undo: (() -> Void)?; var isDone = false }
     struct Question { let name: String; let risks: [String]; let go: () -> Void }
 
     private(set) var note: Note?
@@ -47,6 +47,8 @@ final class Trash {
 
     /// Why something stays where it is.
     func refuse(_ reason: String) { say(reason) }
+    /// What left without the Trash.
+    func tell(_ text: String) { say(text, isDone: true) }
 
     private func bringBack(_ name: String, _ moved: [(from: URL, to: URL)], _ lists: [() -> Void]) {
         do {
@@ -61,8 +63,8 @@ final class Trash {
 
     private func forgetMissing(_ items: [URL]) { files.forget(items.filter { !$0.isThere }.map(\.path)); ai.forgetMissing() }
 
-    private func say(_ text: String, undo: (() -> Void)? = nil) {
-        let note = Note(text: text, undo: undo)
+    private func say(_ text: String, isDone: Bool = false, undo: (() -> Void)? = nil) {
+        let note = Note(text: text, undo: undo, isDone: isDone)
         self.note = note
         AccessibilityNotification.Announcement(text).post()
         Task {
@@ -87,7 +89,7 @@ struct TrashNote: View {
         ZStack {
             if let note = trash.note {
                 HStack(spacing: 10) {
-                    if note.undo == nil { IconView(.warningSolid).foregroundStyle(Mood.Level.warning.fill) } else { IconView(.trash).foregroundStyle(Theme.secondary) }
+                    if note.isDone { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill) } else if note.undo == nil { IconView(.warningSolid).foregroundStyle(Mood.Level.warning.fill) } else { IconView(.trash).foregroundStyle(Theme.secondary) }
                     Text(note.text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     if let undo = note.undo {
                         Button(action: undo) { Text("Undo").font(Theme.label).foregroundStyle(Theme.accent).padding(8).contentShape(.rect) }
@@ -111,6 +113,7 @@ struct TrashNote: View {
 
 /// The quick way, on the line under the pointer. VoiceOver has an action on the line itself.
 struct TrashIcon: View {
+    var title = "Move to Trash"
     let action: () -> Void
     @State private var isHovered = false
     var body: some View {
@@ -121,6 +124,6 @@ struct TrashIcon: View {
         }
         .buttonStyle(.plain).focusable(false)
         .onHover { isHovered = $0 }
-        .help("Move to Trash").accessibilityHidden(true)
+        .help(title).accessibilityHidden(true)
     }
 }

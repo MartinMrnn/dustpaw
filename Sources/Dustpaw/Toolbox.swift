@@ -24,6 +24,8 @@ struct Gear: Identifiable, Sendable {
     var project: String?
     /// What goes to the Trash, with the links that would lead nowhere. Empty when its tool has its own way.
     var items: [URL] = []
+    /// What its tool needs to delete it, as for a command line tool.
+    var command: String?
     var about: String?
     var holds: String?
     var bytes: Int?
@@ -252,7 +254,10 @@ struct Toolbox: Sendable {
         let enabled = json(home.appending(path: ".claude/settings.json"))?["enabledPlugins"] as? [String: Any] ?? [:]
         var found = installed.flatMap { key, places -> [Gear] in
             guard let folder = places.lazy.compactMap({ $0["installPath"] as? String }).map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }).first(where: \.isThere) else { return [] }
-            return plugin(String(key.prefix { $0 != "@" }), in: folder, [.init(tool: .claude, isOff: enabled[key] as? Bool == false)], uses[key])
+            var all = plugin(String(key.prefix { $0 != "@" }), in: folder, [.init(tool: .claude, isOff: enabled[key] as? Bool == false)], uses[key])
+            // One that a project asks for is a file of that project.
+            if places.allSatisfy({ $0["scope"] as? String == "user" }), let index = all.firstIndex(where: { $0.kind == .plugin }) { all[index].command = Programs.command("claude plugin uninstall --scope user", [key]) }
+            return all
         }
         // Those of the Claude account. Two accounts can have the same one.
         let lists = folders(in: claudeApp.appending(path: "local-agent-mode-sessions")).flatMap(folders).map { $0.appending(path: "rpm/manifest.json") }.sorted { Self.changed($0) > Self.changed($1) }
