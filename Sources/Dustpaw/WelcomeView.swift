@@ -137,8 +137,6 @@ struct WelcomeView: View {
             await welcome.ask()
             AccessibilityNotification.Announcement("\(said(.folders).title) \(said(.folders).line)").post()
             if !reduceMotion { CatWebView.current?.play("hop") }
-            // It comes back with each update: no more clicks than needed.
-            if welcome.isUpdate, !welcome.doors.contains(.closed) { try? await Task.sleep(for: .seconds(1.4)); withAnimation(.easeOut(duration: 0.3)) { welcome.end() } }
         }
     }
     /// The arrows turn the pages, and ⌘[ as everywhere.
