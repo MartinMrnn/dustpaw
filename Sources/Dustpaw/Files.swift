@@ -7,9 +7,11 @@ import UniformTypeIdentifiers
 enum FileKind: String, Sendable {
     case documents = "Documents", photos = "Photos", music = "Music", videos = "Videos", developer = "Developer"
 
-    init(_ ending: String) {
+    init(_ ending: String, size: Int) {
         let type = UTType(filenameExtension: ending)
-        if ending == "photoslibrary" || type?.conforms(to: .image) == true { self = .photos }
+        // For macOS, TypeScript is a film: some cameras use the same endings.
+        if ["ts", "mts"].contains(ending) { self = size > 50_000_000 ? .videos : .developer }
+        else if ending == "photoslibrary" || type?.conforms(to: .image) == true { self = .photos }
         else if ending == "musiclibrary" || type?.conforms(to: .audio) == true { self = .music }
         else if ending == "tvlibrary" || type?.conforms(to: .audiovisualContent) == true { self = .videos }
         else { self = .documents }
@@ -90,8 +92,9 @@ struct HomeScan: Sendable {
         var known: [String: FileKind] = [:]
         func count(_ path: String, _ size: Int, _ isHidden: Bool) {
             if isHidden { return scan.kinds[.developer, default: 0] += size }
-            let ending = (path as NSString).pathExtension.lowercased(), kind = known[ending] ?? FileKind(ending)
-            known[ending] = kind
+            let ending = (path as NSString).pathExtension.lowercased(), kind = known[ending] ?? FileKind(ending, size: size)
+            // The size decides for these two.
+            if !["ts", "mts"].contains(ending) { known[ending] = kind }
             scan.kinds[kind, default: 0] += size
         }
 

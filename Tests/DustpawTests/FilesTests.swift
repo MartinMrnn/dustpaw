@@ -178,3 +178,8 @@ private final class Home {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home.url)
     #expect(HomeScan.read(link).items.map(\.path) == [link.path + "/a.mov"])
 }
+
+@Test func typeScriptIsNotAFilm() throws {
+    #expect(FileKind("ts", size: 4000) == .developer && FileKind("mts", size: 4000) == .developer)
+    #expect(FileKind("mts", size: 80_000_000) == .videos && FileKind("mov", size: 10) == .videos)
+}
