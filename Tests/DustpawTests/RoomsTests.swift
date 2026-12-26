@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import Dustpaw
+
+private let home = URL(fileURLWithPath: "/Users/ada"), now = Date(timeIntervalSince1970: 1_798_000_000), MB = 1_000_000
+private func file(_ path: String, _ mb: Int, days: Double = 1, _ kind: FileKind = .documents) -> FileItem {
+    var one = FileItem(path: "/Users/ada/" + path, size: mb * MB, length: mb * MB, changed: now - days * 86400, kind: kind, inode: 1, isPackage: false, isHidden: path.contains("/.") || path.hasPrefix("."))
+    one.used = one.changed
+    return one
+}
+private func piece(_ path: String, _ kind: Piece.Kind, _ mb: Int) -> Piece { Piece(path: path.hasPrefix("/") ? path : "/Users/ada/" + path, kind: kind, bytes: mb * MB, changed: now) }
+private func leftover(_ kind: Leftover.Kind, _ path: String, _ mb: Int, _ state: Block.State) -> Leftover {
+    var one = Leftover(kind: kind, path: path.hasPrefix("/") ? path : "/Users/ada/" + path, name: (path as NSString).lastPathComponent, root: path, owner: .tool(.claude), bytes: mb * MB)
+    one.state = state
+    return one
+}
+private func draw(_ files: [FileItem] = [], apps: [AppItem] = [], pieces: [Piece] = [], leftovers: [Leftover] = [], names: [String: String] = [:], held: [String: Int] = [:]) -> RoomMap {
+    RoomMap(files, apps, DevBlocks.things(leftovers, [], [], [], sizes: [:], owners: [:]), pieces, leftovers: leftovers, names: names, held: held, home: home, now: now)
+}
+private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWithValues: root.parts.map { ($0.id, $0.bytes / MB) }) } }
+
+@Test func eachPlaceHasItsRoom() {
+    for (path, room) in [("Movies/trip.mov", Room.movies), ("Documents/a/b.pdf", .documents), ("Downloads/x.zip", .downloads), ("Desktop/x.png", .desktop), ("Games/save.dat", .home), ("film.mov", .home), (".npm/x", .tools),
+                         ("Library/Caches/com.example.app", .caches), ("Library/Application Support/Notes", .appData), ("Library/Developer/Xcode", .tools), ("/private/tmp/claude-501/shop", .temporary), ("/private/var/folders/ab/cd/T/x", .temporary), ("/private/var/folders/ab/cd/C/x", .caches), ("/opt/homebrew/Cellar/jq", .homebrew), ("/usr/local/bin/tool", .tools)] {
+        #expect(Room(path.hasPrefix("/") ? path : "/Users/ada/" + path, home: home) == room, "\(path)")
+    }
+    // Wherever it is, as long as the Finder shows it.
+    #expect(Room("/Users/ada/Documents/shop-app", home: home, isProject: true) == .code && Room("/Users/ada/.codex/worktrees/1", home: home, isProject: true) == .tools && Room("/private/tmp/shop", home: home, isProject: true) == .temporary)
+}
+
+@Test func eachByteIsInOneRoomOnly() {
+    let map = draw([file("Movies/trip.mov", 100, days: 500, .videos), file("Documents/report.pdf", 5), file("shop-app/film.mov", 50, .videos), file(".cache/model.bin", 70), file("Documents/thesis/.git/pack", 9)],
+                   apps: [AppItem(path: "/Applications/Notes.app", version: "1", size: 30 * MB, changed: now, opened: now, needsPassword: false)],
+                   pieces: [piece("shop-app", .project, 60), piece("shop-app/node_modules", .build, 40), piece("old-app", .project, 7), piece("old-app/dist", .build, 3), piece("Documents/thesis", .project, 11), piece(".cache", .tool, 90), piece("Movies/trip.mov", .file, 100),
+                            piece("Library/Application Support/Notes", .appData, 20), piece("Library/Caches/com.example.notes", .cache, 8), piece("/private/tmp/claude-501/shop/1", .temporary, 10), piece("/private/tmp/claude-501/shop/1/copy", .project, 15), piece("/private/tmp/other", .temporary, 2)],
+                   leftovers: [leftover(.project, "shop-app", 60, .inUse), leftover(.build, "shop-app/node_modules", 40, .unused), leftover(.project, "old-app", 10, .unused), leftover(.temporary, "/private/tmp/claude-501/shop/1", 25, .unused)],
+                   held: ["/Users/ada/.cache/talks/one.jsonl": 6 * MB])
+    #expect(map.sizes == ["Movies": 100, "Documents": 5, "Applications": 30, "Code": 60 + 40 + 10 + 11, "AI and tools": 84, "App data": 20, "Caches": 8, "Temporary": 27])
+    #expect(map.root.bytes == map.root.parts.reduce(0) { $0 + $1.bytes })
+    #expect(map.root.parts.map(\.id) == ["Movies", "Applications", "Documents", "Code", "App data", "Temporary", "AI and tools", "Caches"], "in the order of the map, and none that is empty")
+    // Blue: not opened for a year, or no longer used. Nobody knows about what apps keep.
+    #expect(map.root.sizes[.unused] == (100 + 40 + 10 + 25) * MB && map.block(.appData)?.sizes[.unknown] == 20 * MB)
+    #expect(map.block(.movies)?.isPersonal == true && map.block(.code)?.isPersonal == false)
+}
+
+@Test func roomsNeverMove() {
+    let all = Set(Room.allCases), small = Floor(all, in: CGSize(width: 470, height: 510)), large = Floor(all, in: CGSize(width: 900, height: 800))
+    for floor in [small, large] {
+        #expect(floor.rooms.count == all.count)
+        for (room, frame) in floor.rooms {
+            #expect(floor.blocks[room.isHidden ? 1 : 0].contains(frame) && frame.width > 50 && frame.height > 30, "\(room) \(frame)")
+            for (other, its) in floor.rooms where other != room { #expect(!frame.intersects(its), "\(room) \(other)") }
+        }
+        #expect(!floor.blocks[0].intersects(floor.blocks[1]))
+    }
+    func order(_ floor: Floor) -> [Room] { Room.allCases.filter { floor.rooms[$0] != nil }.sorted { (floor.rooms[$0]!.minX, floor.rooms[$0]!.minY) < (floor.rooms[$1]!.minX, floor.rooms[$1]!.minY) } }
+    #expect(order(small) == order(large))
+    // One that is empty leaves its place to the ones next to it.
+    let without = Floor(all.subtracting([.pictures, .home]), in: CGSize(width: 900, height: 800))
+    #expect(without.rooms[.pictures] == nil && without.rooms[.documents]!.maxX == large.rooms[.pictures]!.maxX && without.rooms[.movies]!.width == large.rooms[.movies]!.width)
+    #expect(large.next(from: .movies, .right) == .applications && large.next(from: .documents, .down) == .code && large.next(from: .appData, .up) == .home && large.next(from: .home, .up) == .movies && large.next(from: .macOS, .down) == nil && large.next(from: nil, .down) == .movies)
+}
+
+@Test func aRoomGrewOnlyAfterTwoReadings() {
+    func map(_ mb: Int) -> RoomMap { draw([file("Movies/trip.mov", mb, .videos)]) }
+    var days = MapDays()
+    #expect(days.grown(.movies, map(500), now: now) == nil)
+    days.keep(map(500), on: now)
+    #expect(days.grown(.movies, map(900), now: now) == nil, "the same day")
+    #expect(days.grown(.movies, map(900), now: now + 86400)?.bytes == 400 * MB)
+    #expect(days.grown(.movies, map(550), now: now + 86400) == nil, "too little to say")
+    #expect(days.grown(.music, map(900), now: now + 86400) == nil)
+    // A week ago says more than yesterday.
+    days.keep(map(700), on: now + 9 * 86400)
+    let later = days.grown(.movies, map(900), now: now + 10 * 86400)
+    #expect(later?.bytes == 400 * MB && later.map { Calendar.current.isDate($0.since, inSameDayAs: now) } == true)
+    #expect(try! JSONDecoder().decode(MapDays.self, from: JSONEncoder().encode(days)) == days)
+}
+
+@Test func findingOnTheMap() {
+    let map = draw([file("Movies/Lisbon.mov", 100, .videos), file("Documents/lisbon notes.pdf", 5)], pieces: [piece("Library/Application Support/Lisbon Maps", .appData, 20)], leftovers: [leftover(.project, "trips", 10, .inUse), leftover(.copy, "trips/.claude/worktrees/menu", 4, .unused)], names: ["/Users/ada/trips": "trips", "/Users/ada/trips/.claude/worktrees/menu": "trips"])
+    #expect(map.find("LISBON").map(\.name) == ["Lisbon.mov", "Lisbon Maps", "lisbon notes.pdf"] && map.find("lisbon").map(\.room) == [.movies, .appData, .documents], "the biggest first")
+    #expect(map.find("trip").map(\.part) == [nil, "menu"] && map.find("movies").first?.id == "Movies" && map.find(" ").isEmpty)
+    // Straight to the list that holds it.
+    let trail = map.root.trail(to: "/Users/ada/Movies/Lisbon.mov")
+    #expect(trail?.first == "Movies" && map.root.way(trail ?? []).last?.things == ["/Users/ada/Movies/Lisbon.mov"] && map.root.trail(to: "/gone") == nil)
+}
+
+@Test func howMuchOfItIsOutOfSight() {
+    #expect(RoomMap.share(66, of: 100) == "Two thirds of it is" && RoomMap.share(50, of: 100) == "Half of it is" && RoomMap.share(100, of: 100) == "All of it is" && RoomMap.share(10, of: 100) == nil)
+}
+
+/// From the disk to the page, and to the file that remembers.
+@MainActor @Test func theMapComesFromWhatIsRead() async throws {
+    let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "map-\(UUID())"), file = home.appending(path: "kept/map.json")
+    defer { try? FileManager.default.removeItem(at: home) }
+    for path in ["Movies/a.mov", "Library/Application Support/Notes/store.db"] {
+        let url = home.appending(path: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 2_000_000).write(to: url)
+    }
+    let files = FilesModel(home: home, places: [Place(folder: home.appending(path: "Library/Application Support"), kind: .appData)]), ai = AIModel(home: home, root: home), rooms = MapModel(file: file)
+    func wait(_ isDone: () -> Bool) async throws { for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(20)) } }
+    files.open()
+    try await wait { files.hidden != nil && files.apps != nil }
+    // As the page does.
+    ai.open(files.scan!.pieces + files.hidden!.pieces)
+    try await wait { ai.date != nil && !ai.isReading }
+    rooms.draw(files, ai)
+    try await wait { FileManager.default.fileExists(atPath: file.path) }
+    #expect(rooms.map?.root.parts.map(\.id) == ["Movies", "App data"] && rooms.days == MapModel(file: file).days && rooms.days != MapDays())
+    rooms.search = "note"
+    try await wait { rooms.found != nil }
+    #expect(rooms.found?.map(\.name) == ["Notes"])
+}

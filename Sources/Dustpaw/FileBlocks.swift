@@ -17,15 +17,7 @@ enum FileBlocks {
     static func tree(_ items: [FileItem], projects: Set<String> = [], apps: [AppItem], twice: Set<String>? = nil, home: URL, now: Date = .now) -> Block {
         typealias Thing = (id: String, bytes: Int, state: Block.State)
         let limit = limit(now), root = home.path
-        /// Whether a folder is in a project. A folder is asked about once.
-        var known: [Substring: Bool] = [:]
-        func isInProject(_ path: Substring) -> Bool {
-            guard path.count > root.count, let slash = path.lastIndex(of: "/") else { return false }
-            if let answer = known[path] { return answer }
-            let answer = projects.contains(String(path)) || isInProject(path[..<slash])
-            known[path] = answer
-            return answer
-        }
+        var inProjects = Inside(projects, under: home)
         func source(_ item: FileItem) -> Source {
             switch item.origin {
             case .screen: return Source(id: "screen", name: item.kind == .videos ? "Screen recordings" : "Screenshots", icon: item.kind == .videos ? .video : .photo)
@@ -33,7 +25,7 @@ enum FileBlocks {
             case .camera(let name): return Source(id: "camera \(name)", name: name, icon: item.kind == .videos ? .video : .photo)
             case nil: break
             }
-            if !projects.isEmpty, isInProject(Substring(item.path)) { return Source(id: "projects", name: "Your projects", icon: .folderGit) }
+            if !projects.isEmpty, inProjects.holds(item.path) { return Source(id: "projects", name: "Your projects", icon: .folderGit) }
             let folders = item.path.dropFirst(root.count).split(separator: "/").dropLast()
             let folder = (item.isHidden ? folders.first { $0.hasPrefix(".") } : nil) ?? folders.first
             return folder.map { Source(id: "folder \($0)", name: String($0), icon: .folder) } ?? Source(id: "home", name: "Home folder", icon: .folder)

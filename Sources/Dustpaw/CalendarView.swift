@@ -54,6 +54,12 @@ struct CalendarView: View {
     }
 }
 
+/// For the pages that show more than files.
+@MainActor func lastReading(_ files: FilesModel, _ ai: AIModel) -> LastReading {
+    guard let scan = files.scan else { return files.isReading ? .going("\(count(files.seen, "file")) read") : .never }
+    return files.isReading || ai.isReading ? .going("Reading") : .done(scan.date)
+}
+
 /// Next to the cat.
 struct CalendarHead: View {
     @Environment(DaysModel.self) private var days
@@ -64,7 +70,7 @@ struct CalendarHead: View {
     private var trail: [String] { Array(model.trail.prefix((days.root?.way(model.trail).count ?? 1) - 1)) }
 
     var body: some View {
-        BlocksHead(page: .calendar, root: days.root, eyebrow: "What is still here, by arrival day", summary: summary, words: Days.words, read: read, again: { files.readAgain(); ai.reload() }) {
+        BlocksHead(page: .calendar, root: days.root, eyebrow: "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
             HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(trail.count > 2 ? 0 : 1).accessibilityHidden(trail.count > 2)
         }
     }
@@ -78,11 +84,6 @@ struct CalendarHead: View {
         }
         .buttonStyle(.plain).foregroundStyle(isLast ? Theme.secondary.opacity(0.4) : Theme.text).disabled(isLast)
         .keyboardShortcut(key, modifiers: .command).help("\(name) (⌘\(by < 0 ? "←" : "→"))").accessibilityLabel(name)
-    }
-
-    private var read: LastReading {
-        guard let scan = files.scan else { return files.isReading ? .going("\(count(files.seen, "file")) read") : .never }
-        return files.isReading || ai.isReading ? .going("Reading") : .done(scan.date)
     }
 
     /// "44 GB added or updated. 32 GB is no longer used."

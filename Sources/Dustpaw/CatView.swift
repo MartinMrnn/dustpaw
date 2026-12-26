@@ -5,6 +5,8 @@ import WebKit
 struct CatView: NSViewRepresentable {
     let act: Mood.Act
     var framesPerSecond = 30
+    /// On a room of the map, dark or light.
+    var isOutlined = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> CatBox {
@@ -14,7 +16,7 @@ struct CatView: NSViewRepresentable {
         return box
     }
     func updateNSView(_ box: CatBox, context: Context) {
-        context.coordinator.play("show('\(act.rawValue)')", framesPerSecond, in: box.web)
+        context.coordinator.play("show('\(act.rawValue)'); document.documentElement.style.filter = '\(isOutlined ? "drop-shadow(13px 0 0 #fff) drop-shadow(-13px 0 0 #fff) drop-shadow(0 13px 0 #fff) drop-shadow(0 -13px 0 #fff)" : "")'", framesPerSecond, in: box.web)
     }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {

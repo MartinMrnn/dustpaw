@@ -20,15 +20,8 @@ enum Days {
         let first = calendar.date(from: DateComponents(year: 1984))!, last = now + 86400
         /// Nothing came before the first Mac, or from the future.
         func add(_ date: Date?, _ change: (inout Day) -> Void) { if let date, date > first, date < last { change(&days[calendar.startOfDay(for: date), default: Day()]) } }
-        var known: [Substring: Bool] = [:]
-        func isCounted(_ path: Substring) -> Bool {
-            guard path.count > home.path.count, let slash = path.lastIndex(of: "/") else { return false }
-            if let answer = known[path] { return answer }
-            let answer = counted.contains(String(path)) || isCounted(path[..<slash])
-            known[path] = answer
-            return answer
-        }
-        for file in files where !file.keepsGrowing && !counted.contains(file.path) && !isCounted(file.path[..<(file.path.lastIndex(of: "/") ?? file.path.endIndex)]) { add(file.added) { $0.files.append(file) } }
+        var counted = Inside(counted, under: home)
+        for file in files where !file.keepsGrowing && !counted.holds(file.path) { add(file.added) { $0.files.append(file) } }
         for app in apps { add(app.changed) { $0.apps.append(app) } }
         for thing in things { add(thing.added) { $0.things.append(thing) } }
 

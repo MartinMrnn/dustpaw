@@ -87,6 +87,7 @@ struct BrowseView<Details: View>: View {
     /// The chosen line that left: it is chosen again if it comes back.
     @State private var left: Entry.ID?
     @Environment(\.openURL) private var openURL
+    @Environment(\.sought) private var sought
     @FocusState private var isListFocused: Bool
     @FocusState private var isTyping: Bool
     /// The chosen line gets an outline as soon as the arrows are used.
@@ -151,7 +152,7 @@ struct BrowseView<Details: View>: View {
         }
         // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
         .padding(.leading, 14).padding([.trailing, .bottom], 20).padding(.top, listing.title.isEmpty ? 0 : 20)
-        .onAppear { isListFocused = true }
+        .onAppear { isListFocused = true; if let sought { selection = sought } }
         .onChange(of: shown) { follow($0, $1) }
         // Without its last line, a filter goes away: it must not keep the page empty.
         .onChange(of: listing.filters) { _, filters in if let filter, !filters.contains(filter) { self.filter = nil } }
@@ -240,6 +241,7 @@ struct BrowseView<Details: View>: View {
                 }
                 .padding(.bottom, 8)
             }
+            .onAppear { if let sought { reader.scrollTo(sought, anchor: .center) } }
             .focusable().focused($isListFocused).focusEffectDisabled()
             .onKeyPress(.space, phases: .down) { _ in QuickLook.shared.toggle() ? .handled : .ignored }
             .onMoveCommand { direction in

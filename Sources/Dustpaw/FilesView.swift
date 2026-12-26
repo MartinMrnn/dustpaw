@@ -69,6 +69,7 @@ struct FilesList: View {
     let block: Block
     let state: Block.State?
     let lens: FileBlocks.Lens
+    @Environment(\.sought) private var sought
     @Environment(FilesModel.self) private var files
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
@@ -110,7 +111,7 @@ struct FilesList: View {
     private static let most = 500
     private var listing: Listing {
         let limit = FileBlocks.limit(), names = lens.words.names
-        let wanted = Set(isTwice ? block.things : Array(block.things.prefix(Self.most)))
+        let wanted = Set(isTwice ? block.things : block.things.prefix(Self.most) + block.things.filter { $0 == sought })
         let filters = Block.State.allCases.filter { block.counts[$0] != nil }.compactMap { names[$0] }
         if isTwice {
             let groups = (files.copies ?? []).filter { $0.contains { wanted.contains($0.path) } }
