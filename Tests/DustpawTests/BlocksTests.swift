@@ -24,6 +24,7 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let root = Block(id: "", name: "", parts: [Block(id: "one", name: "one", parts: [Block(id: "alone", name: "alone", parts: [leaf("x", 1), leaf("y", 2)])]), leaf("two", 3)])
     #expect(root.opened(["one"]) == ["one", "alone"] && root.opened(["two"]) == ["two"])
     #expect(root.steps(["one", "alone", "x"]) == [[], ["one", "alone"]] && root.steps(["one", "alone"]) == [[]] && root.steps([]).isEmpty)
+    #expect(root.parts.first { $0.id == "one" }?.steps(["alone"]) == [[]], "the first page is always one to go back to")
     #expect(root.way(["one", "gone", "x"]).map(\.name) == ["", "one"], "it stops where the way is gone")
 }
 

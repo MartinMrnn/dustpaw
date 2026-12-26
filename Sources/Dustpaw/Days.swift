@@ -4,6 +4,40 @@ import Foundation
 enum Days {
     static func words(_ block: Block?) -> BlockWords { block?.isPersonal == true ? FileBlocks.Lens.year.words : DevBlocks.words }
 
+    /// What the page shows.
+    enum Pick: String, CaseIterable, Sendable {
+        case all = "All", large = "Large", old = "Old"
+        static let floor = 100_000_000
+        func takes(_ file: FileItem, _ limit: Date) -> Bool { switch self { case .all: true; case .large: file.size >= Self.floor; case .old: file.state(limit) == .unused } }
+    }
+
+    /// Only the files someone looks for, wherever they are. There are fewer of them: a month opens straight on its list.
+    static func years(_ files: [FileItem], _ pick: Pick, now: Date = .now, calendar own: Calendar = .current) -> [Block] {
+        let calendar = english(own), limit = FileBlocks.limit(now)
+        func start(_ unit: Calendar.Component, _ date: Date) -> Date { calendar.dateInterval(of: unit, for: date)!.start }
+        return Dictionary(grouping: files.filter { pick.takes($0, limit) && isReal($0.added, now) }) { start(.month, $0.added) }.reduce(into: [Date: [Block]]()) { years, one in
+            let number = calendar.component(.month, from: one.key)
+            var month = Block(id: "\(number)", name: calendar.monthSymbols[number - 1], things: one.value.map { ($0.path, $0.size, $0.state(limit)) })
+            month.isPersonal = true
+            years[start(.year, one.key), default: []].append(month)
+        }.sorted { $0.key < $1.key }.map { year($0.key, "file", $0.value.sorted { Int($0.id)! < Int($1.id)! }, calendar) }
+    }
+    private static func year(_ date: Date, _ noun: String, _ months: [Block], _ calendar: Calendar) -> Block {
+        let name = "\(calendar.component(.year, from: date))"
+        var block = Block(id: name, name: name, noun: noun, parts: months)
+        block.isPersonal = noun == "file"
+        block.grid = Block.Grid(columns: 4, cells: calendar.monthSymbols.enumerated().map { Block.Grid.Cell(id: "\($0 + 1)", name: $1) })
+        return block
+    }
+    /// Nothing came before the first Mac, or from the future.
+    private static func isReal(_ day: Date, _ now: Date) -> Bool { day > Date(timeIntervalSince1970: 14 * 365.25 * 86400) && day < now + 86400 }
+    /// The words are in English, the weeks are the ones of this Mac.
+    private static func english(_ own: Calendar) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        (calendar.locale, calendar.timeZone, calendar.firstWeekday) = (Dustpaw.english, own.timeZone, own.firstWeekday)
+        return calendar
+    }
+
     private struct Day {
         var files: [FileItem] = [], apps: [AppItem] = [], things: [DevBlocks.Thing] = []
         var bytes: Int { files.reduce(0) { $0 + $1.size } + apps.reduce(0) { $0 + $1.size } + things.reduce(0) { $0 + $1.bytes } }
@@ -11,15 +45,9 @@ enum Days {
 
     /// `counted` holds the projects, the conversations and the tools: what is inside counts with them. `isWhole` once everything has been read.
     static func years(_ files: [FileItem], _ apps: [AppItem], _ things: [DevBlocks.Thing], counted: Set<String> = [], isWhole: Bool, home: URL, now: Date = .now, calendar own: Calendar = .current) -> [Block] {
-        // The words are in English, the weeks are the ones of this Mac.
-        var calendar = Calendar(identifier: .gregorian)
-        (calendar.locale, calendar.timeZone) = (english, own.timeZone)
-        calendar.firstWeekday = own.firstWeekday
-
+        let calendar = english(own)
         var days: [Date: Day] = [:]
-        let first = calendar.date(from: DateComponents(year: 1984))!, last = now + 86400
-        /// Nothing came before the first Mac, or from the future.
-        func add(_ date: Date?, _ change: (inout Day) -> Void) { if let date, date > first, date < last { change(&days[calendar.startOfDay(for: date), default: Day()]) } }
+        func add(_ date: Date?, _ change: (inout Day) -> Void) { if let date, isReal(date, now) { change(&days[calendar.startOfDay(for: date), default: Day()]) } }
         var counted = Inside(counted, under: home)
         for file in files where !file.keepsGrowing && !counted.holds(file.path) { add(file.added) { $0.files.append(file) } }
         for app in apps { add(app.changed) { $0.apps.append(app) } }
@@ -48,11 +76,10 @@ enum Days {
             return block
         }
         func start(_ unit: Calendar.Component, _ date: Date) -> Date { calendar.dateInterval(of: unit, for: date)!.start }
-        return Dictionary(grouping: days) { start(.year, $0.key) }.sorted { $0.key < $1.key }.map { year, days in
-            let name = "\(calendar.component(.year, from: year))", months = Dictionary(grouping: days) { start(.month, $0.key) }.sorted { $0.key < $1.key }
-            var block = Block(id: name, name: name, noun: "item", parts: months.map { month($0.key, $0.value.sorted { $0.key < $1.key }) })
-            block.grid = Block.Grid(columns: 4, cells: calendar.monthSymbols.enumerated().map { Block.Grid.Cell(id: "\($0 + 1)", name: $1) })
-            if let setUp, start(.year, setUp) == year { block.grid!.apart = ["\(calendar.component(.month, from: setUp))": sizes[setUp]!] }
+        return Dictionary(grouping: days) { start(.year, $0.key) }.sorted { $0.key < $1.key }.map { date, days in
+            let months = Dictionary(grouping: days) { start(.month, $0.key) }.sorted { $0.key < $1.key }
+            var block = year(date, "item", months.map { month($0.key, $0.value.sorted { $0.key < $1.key }) }, calendar)
+            if let setUp, start(.year, setUp) == date { block.grid!.apart = ["\(calendar.component(.month, from: setUp))": sizes[setUp]!] }
             return block
         }
     }
