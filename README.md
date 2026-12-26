@@ -67,19 +67,17 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too, and ⌘↑ goes back up. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
-### Shows what your AI tools keep
+### Shows what your AI tools left behind
 
-**Toolbox** puts everything made for your AI tools in one list: skills, plugins, connectors (MCP servers), agents, and instruction files such as `CLAUDE.md`, along with what comes from your Claude account and from the plugins of each tool. Logos say which of Claude Code, Codex, Grok Build (once called Cursor) and Antigravity use each one. An orange dot marks what is worth a look: two versions of the same skill, one that Claude Code has not used for 90 days, a link or a program that is gone, or instructions too long to be followed closely.
+**AI and dev** puts your projects, your command line tools, your conversations with AI tools, and your skills and connectors in four blocks. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **By owner** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
 
-![Toolbox: the skills, plugins and connectors of four AI tools, and a skill that exists in two versions](docs/toolbox.png)
+![AI and dev: projects, command line tools, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
 
-**Command line** lists the tools without a window that you or your AI installed with Homebrew, npm, pnpm, Bun, uv, pipx, pip, Rust or Go: what each one does, when it last ran, how much it weighs and what needs it. An orange dot marks the ones that never ran, or not for 90 days. To delete one, copy its command and paste it in Terminal.
+AI tools like to work in copies of a project, and leave them there. When you open something blue, one page tells you all there is to know before you decide: when it came, why it can go, what goes, what stays, and how much space you get back. Notes and settings that exist only in a copy, such as `.env`, stay where they are. Dustpaw looks at each copy again just before it moves it to the Trash, and **Undo** brings everything back.
 
-![Command line: the tools installed on this Mac, when each one last ran, and the command that deletes one of them](docs/command-line.png)
+![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
-**Conversations** and **Projects** list what you made with them. Conversations come with their project, date and size. Projects are the Git repos of your home folder, with what is not committed or pushed yet, and what Antigravity and Claude made in hidden folders, where it is easy to forget. **With AI** keeps the ones where an AI tool left a trace: commits it signed, conversations, or instruction files. Open one where it belongs, show it in the Finder, or move it to the Trash: Dustpaw asks first if a project holds work that is not committed or pushed, or has no Git history. Nothing leaves your Mac.
-
-![Conversations: what four AI tools keep on this Mac, and the details of one conversation](docs/ai.png)
+The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. To delete one, copy its command and paste it in Terminal. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
 
 ### Remembers
 
@@ -157,7 +155,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <summary>What the Files page reads</summary>
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads. The page names what it could not read.
-- Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. No page shows them yet. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
+- Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. AI and dev shows the projects, the builds, and the temporary folders of AI tools. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
 - A file is blue when it was changed, created and added to its folder more than a year ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
 - Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder, or in “Your projects”.
 - Only files over 1 MB count. A list shows the 500 biggest of its block.
@@ -168,8 +166,17 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 </details>
 
 <details>
-<summary>What the AI pages read</summary>
+<summary>What AI and dev reads, and when something turns blue</summary>
 
+- A copy made by an AI tool is blue when everything in it is committed, all of it is in the main branch, and no program works in it. A merge that made one commit out of many counts too: Dustpaw compares the files.
+- A project is finished when the same is true of all its branches, nothing is stashed, it has no other working copy, it is online, and nothing changed for 6 months.
+- Build files are recognized by a `CACHEDIR.TAG`, or by the file next to them that makes them again, such as `package.json` or `Cargo.toml`. They are blue when no program works in the project.
+- A temporary folder of Claude Code is blue when its conversation is over, no program works in it, and each project inside passes the test of a copy.
+- A tool is blue when it has not run for 90 days, or never in 30 days, and nothing needs it. A skill, when Claude Code has not used it for 90 days, or when its folder is gone. A connector, when its program is gone.
+- A conversation is never blue: it is personal. What Dustpaw could not check is striped, never blue. See `Leftovers.swift`.
+- Whether a program works in a folder comes from macOS: the folder each of your programs is in, and the files it has open. See `InUse.swift`.
+- Files that Git leaves out and that no tool makes again are listed by name, never opened, and never moved.
+- Who put something there comes from its folder, then the signature of its commits, then the commands that Claude Code ran, such as `brew install` or `git worktree add`. From your conversations, Dustpaw keeps only the names of these tools and folders, and the dates. Without a proof, the page says “No trace of an AI”. See `Owner.swift`.
 - Four tools: Claude Code (and the Claude app), Codex, Grok Build and Antigravity. The conversations and settings of others, such as GitHub Copilot, are not read.
 - Their skills, plugins, agents, rules and settings, in your home folder and at the root of each project. The skills that come with a tool share one line.
 - The connectors of your Claude account are kept online. Dustpaw shows the ones your last session had, with its date, and the ones Claude Code connected to before. It can’t see your chats on claude.ai or ChatGPT.
@@ -182,17 +189,18 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What Antigravity and Claude made in `~/.gemini/antigravity/scratch` and `~/Library/Application Support/Claude/scratch-workspaces`, with or without Git. Without Git, the date is the one of the last file that changed, outside `node_modules`.
 - Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
 - The settings of a repo can make Git run commands. Dustpaw looks at them first, and leaves such a repo as “Unknown”. See `Repos.swift`.
-- The lists stay in memory: nothing is saved.
+- The lists stay in memory. Only what the Files page read is saved, on your Mac.
 
 </details>
 
 <details>
 <summary>What can go to the Trash</summary>
 
-- Dustpaw asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
+- Dustpaw always asks before it moves copies, finished projects, build files or temporary folders, and checks each one again right after your answer. See `Dossier.swift`.
+- It also asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
 - Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. Plugins and connectors belong to their tool, so you delete them there.
-- From Command line: a program without an installer, after a question, a link whose program is gone, or a Go program. For the others, the page gives the command to copy.
+- Among command line tools: a program without an installer, after a question, a link whose program is gone, or a Go program. For the others, the page gives the command to copy.
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 

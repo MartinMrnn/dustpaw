@@ -23,6 +23,7 @@ struct HoverCard: View {
     struct Fact: Equatable { let state: Block.State; let text: String }
     let name: String
     let size: String
+    var marks: Set<Owner> = []
     let facts: [Fact]
     static let width = 224.0
 
@@ -39,6 +40,7 @@ struct HoverCard: View {
                     Text(fact.text).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            OwnerMarks(marks: marks, size: 18)
         }
         .padding(.horizontal, 12).padding(.vertical, 10).frame(width: Self.width, alignment: .leading)
         .background { RoundedRectangle(cornerRadius: 11).fill(.white).shadow(color: Theme.text.opacity(0.16), radius: 14, y: 6) }

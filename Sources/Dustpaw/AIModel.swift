@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The lists of the AI pages. In memory only, gone when Dustpaw quits.
+/// What the AI tools and the projects hold. In memory only, gone when Dustpaw quits.
 @MainActor @Observable
 final class AIModel {
     /// Nil until the first reading ends.
@@ -12,89 +12,129 @@ final class AIModel {
     private(set) var programs: [Program]?
     private(set) var repos: [Repo]?
     private(set) var refused: [HomeScan.Refusal] = []
-    /// Of the projects and the command line tools, by their path. They arrive one after the other.
+    /// Projects, copies, build files and temporary folders, with what can go. Nil until the home folder has been read.
+    private(set) var leftovers: [Leftover]?
+    /// Of the projects and the command line tools, by their path.
     private(set) var sizes: [String: Int] = [:]
 
+    var lens = DevBlocks.Lens.family { didSet { draw() } }
+    /// The page itself.
+    private(set) var blocks: Block?
+    /// Nil until everything has been read once.
+    private(set) var date: Date?
+    private(set) var isReading = false
+
     let home: URL, root: URL
-    private var wanted: Page?
-    private var reading: Task<Void, Never>?
-    private var read: [Page: Date] = [:]
+    let disk: () -> Disk?
+    @ObservationIgnored private var owners: [String: Owner] = [:]
+    @ObservationIgnored private var traces = Traces()
+    /// Found by the reading of the Files page, that weighs them too.
+    @ObservationIgnored private var pieces: [Piece]?
+    @ObservationIgnored private var isJudged = false
+    @ObservationIgnored private var read = Date.distantPast
 
     /// `root` is where tools are installed outside of the home folder.
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, root: URL = URL(fileURLWithPath: "/")) { (self.home, self.root) = (home, root) }
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, root: URL = URL(fileURLWithPath: "/"), disk: (() -> Disk?)? = nil) { (self.home, self.root, self.disk) = (home, root, disk ?? { Disk(home) }) }
 
-    /// Reads what a page shows, unless it did in the last five minutes. One reading at a time: leaving the page does not stop it.
-    func open(_ page: Page) {
-        wanted = page
-        guard reading == nil else { return }
-        reading = Task {
-            while let page = wanted { wanted = nil; await refresh(page) }
-            reading = nil
-        }
+    /// Reads all there is, unless it did in the last five minutes. One reading at a time: leaving the page does not stop it.
+    func open(_ pieces: [Piece]? = nil) {
+        if let pieces { (self.pieces, isJudged) = (pieces, false) }
+        guard !isReading else { return }
+        isReading = true
+        Task { while await refresh() {}; isReading = false }
     }
-    /// After a file has gone.
-    func reload(_ page: Page) { read[page] = nil; open(page) }
+    func reload() { read = .distantPast; open() }
 
     /// Back from another app: something may be gone, a folder may be allowed.
-    func comeBack(to page: Page) {
+    func comeBack() {
         forgetMissing()
-        let isAllowed = refused.contains { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) != nil }
-        if isAllowed { reload(page) } else { open(page) }
+        if refused.contains(where: { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) != nil }) { reload() } else { open() }
     }
 
     /// Puts the lists back as they are now. A list read in the meantime stays.
     func keep() -> () -> Void {
-        { [gear, programs, conversations, repos] in
+        { [gear, programs, conversations, repos, leftovers] in
             self.gear = gear ?? self.gear
             self.programs = programs ?? self.programs
             self.conversations = conversations ?? self.conversations
             self.repos = repos ?? self.repos
-            self.read[.repos] = nil
+            self.leftovers = leftovers ?? self.leftovers
             self.forgetMissing()
         }
     }
-
     func forgetMissing() {
         gear?.removeAll { !$0.file.isThere }
         programs?.removeAll { !$0.file.isThere }
-        let count = conversations?.count
         conversations?.removeAll { !FileManager.default.fileExists(atPath: $0.file.path) }
         repos?.removeAll { !FileManager.default.fileExists(atPath: $0.folder.path) }
-        // Each repo says how many it has.
-        if conversations?.count != count { read[.repos] = nil }
+        leftovers?.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
+        draw()
+    }
+    /// Their folder may still hold what stays.
+    func forget(_ gone: [Leftover]) {
+        let ids = Set(gone.map(\.id))
+        leftovers?.removeAll { ids.contains($0.id) }
+        repos?.removeAll { ids.contains($0.id) }
+        draw()
     }
 
-    private func refresh(_ page: Page) async {
-        guard Date().timeIntervalSince(read[page] ?? .distantPast) > 300 else { return }
-        guard page != .programs else { return await readPrograms() }
-        let home = home, own = page == .toolbox ? await Task.detached { Toolbox(home: home).own() }.value : .init()
-        // The projects take longer, and macOS may ask first: what is known already shows.
-        if gear == nil, !own.gear.isEmpty { gear = own.gear }
-        let list = await Task.detached { Conversations(home: home).all() }.value
-        (conversations, unreadable) = (list.found, list.unreadable)
-        read[.conversations] = Date()
-        if page == .toolbox {
-            let result = await Task.detached {
-                let projects = Repos(home: home).folders(list.found)
-                return (found: own + Toolbox(home: home).projects(projects.found, besides: own), refused: projects.refused)
+    private func draw() {
+        guard conversations != nil || programs != nil || gear != nil || leftovers != nil else { return }
+        let new = DevBlocks.tree(DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners), lens)
+        if new != blocks { blocks = new }
+    }
+
+    /// False when there is nothing left to do.
+    private func refresh() async -> Bool {
+        let home = home, root = root
+        if Date.now.timeIntervalSince(read) > 300 {
+            read = .now
+            let own = await Task.detached { Toolbox(home: home).own() }.value
+            // The rest takes longer, and macOS may ask first: what is known already shows.
+            if gear == nil { gear = own.gear; draw() }
+            async let tools = Task.detached { Programs(home: home, root: root).all(own.gear) }.value
+            let list = await Task.detached { Conversations(home: home).all() }.value
+            (conversations, unreadable) = (list.found, list.unreadable)
+            draw()
+            let found = await tools
+            let (weights, traces) = await Task.detached(priority: .utility) {
+                let traces = Conversations(home: home).traces()
+                return (await each(found) { one in (id: one.id, bytes: one.weighed.reduce(0) { $0 + HomeScan.weight(of: $1) }, owner: Owner(one, traces)) }, traces)
             }.value
-            (gear, unclear, refused) = (result.found.gear, result.found.unreadable, result.refused)
-            read[.toolbox] = Date()
+            for one in weights { (sizes[one.id], owners[one.id]) = (one.bytes, one.owner) }
+            (programs, self.traces) = (found, traces)
+            draw()
+            let result = await Task.detached { (await Repos(home: home).all(list.found), Repos(home: home).folders(list.found)) }.value
+            let all = await Task.detached { own + Toolbox(home: home).projects(result.1.found, besides: own) }.value
+            (repos, refused) = (result.0.found, result.0.refused)
+            (gear, unclear) = (all.gear, all.unreadable)
+            isJudged = false
             // Something may have left meanwhile.
             forgetMissing()
+            return true
         }
-        guard page == .repos else { return }
-        let result = await Task.detached { await Repos(home: home).all(list.found) }.value
-        (repos, refused) = (result.found, result.refused)
-        read[.repos] = Date()
-        for repo in result.found { sizes[repo.id] = await Task.detached { HomeScan.weight(of: repo.folder) }.value }
+        guard !isJudged, let pieces, let repos else { return false }
+        isJudged = true
+        let traces = traces, judge = await judge()
+        let found = await Task.detached {
+            let found = await judge.all(repos, pieces, traces), own = Set(repos.map(\.id))
+            // With all that is inside.
+            return (found, Dictionary(uniqueKeysWithValues: found.filter { own.contains($0.id) }.map { one in (one.id, max(one.bytes, pieces.reduce(0) { $1.path == one.path || $1.path.hasPrefix(one.path + "/") ? $0 + $1.bytes : $0 })) }))
+        }.value
+        leftovers = found.0
+        sizes.merge(found.1) { $1 }
+        date = .now
+        forgetMissing()
+        return true
     }
 
-    private func readPrograms() async {
-        let home = home, root = root
-        let found = await Task.detached { Programs(home: home, root: root).all(Toolbox(home: home).own().gear) }.value
-        programs = found
-        read[.programs] = Date()
-        for one in found where !one.weighed.isEmpty { sizes[one.id] = await Task.detached { one.weighed.reduce(0) { $0 + HomeScan.weight(of: $1) } }.value }
+    /// Asks macOS at once: a program may have started since.
+    private func judge() async -> Leftovers {
+        let home = home, talks = conversations ?? []
+        return await Task.detached { Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, running: Conversations(home: home).running()) }.value
+    }
+    func again(_ ones: [Leftover]) async -> [Leftover] {
+        let judge = await judge()
+        return await each(ones) { await judge.judged($0) }
     }
 }

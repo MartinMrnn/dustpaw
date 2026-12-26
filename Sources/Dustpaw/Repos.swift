@@ -17,6 +17,8 @@ struct Repo: Identifiable, Sendable {
     var title: String?
     /// The commits that carry the name of an AI tool, among the last 1,000.
     var signed: Signed?
+    /// The last ones carry the address this Mac signs with.
+    var isYours = false
     /// The files at its root that are written for AI tools.
     var guides: [String] = []
 
@@ -81,6 +83,8 @@ struct Repos: Sendable {
             // The last one used comes first.
             if titles[Self.real(root).path] == nil { titles[Self.real(root).path] = conversation.title }
         }
+        // Most are in a folder of the project where nobody looks.
+        folders += folders.flatMap(copies)
         var seen = Set<String>(), found: [Repo] = []
         // shortcut: one repo after the other, about 20 ms each; ask Git about several at once if someone has hundreds
         for folder in folders.map(Self.real) where seen.insert(folder.path).inserted {
@@ -95,20 +99,22 @@ struct Repos: Sendable {
                 continue
             }
             repo.branch = await git(["symbolic-ref", "--short", "-q", "HEAD"], in: folder)?.first
-            (repo.commit, repo.signed) = await history(of: folder)
+            (repo.commit, repo.signed, repo.isYours) = await history(of: folder)
             found.append(repo)
         }
         return (found.sorted { ($0.last ?? .distantPast) > ($1.last ?? .distantPast) }, refused)
     }
 
     /// When the last commit was made, and which of the last ones an AI tool signed.
-    private func history(of folder: URL) async -> (last: Date?, signed: Repo.Signed?) {
+    private func history(of folder: URL) async -> (last: Date?, signed: Repo.Signed?, isYours: Bool) {
         // Not `git log`: the settings of a repo can make it run a program.
         let lines = await git(["rev-list", "-n", "1000", "--format=>%ct %ae %(trailers:key=Co-authored-by,valueonly,unfold,separator=%x20)", "HEAD"], in: folder) ?? []
         let commits = lines.filter { $0.hasPrefix(">") }.map { $0.dropFirst().lowercased() }
         let names = commits.map { commit in Self.signatures.filter { commit.contains($0.0) }.map(\.1) }, count = names.filter { !$0.isEmpty }.count
+        let you = commits.isEmpty ? nil : await git(["config", "--get", "user.email"], in: folder)?.first?.lowercased()
         return (commits.first?.split(separator: " ").first.flatMap { Double($0) }.map(Date.init(timeIntervalSince1970:)),
-                count == 0 ? nil : .init(count: count, all: commits.count, names: Set(names.joined()).sorted()))
+                count == 0 ? nil : .init(count: count, all: commits.count, names: Set(names.joined()).sorted()),
+                you.map { you in !you.isEmpty && commits.contains { $0.contains(" \(you) ") } } ?? false)
     }
 
     /// The projects, without their second working copies.
@@ -163,18 +169,62 @@ struct Repos: Sendable {
             guard let count = await git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--tags"], in: repo.folder)?.first else { return [.unknown] }
             if count != "0" { risks.append(.loose) }
         }
-        let copies = copies(of: repo.folder)
+        let copies = copies(of: repo.folder).map(\.lastPathComponent).sorted()
         return copies.isEmpty ? risks : risks + [.copies(copies)]
     }
 
+    /// Whether all the work in there is in the main branch. Nil when Git can’t tell.
+    struct Merged: Equatable, Sendable { let isDone: Bool?; var site: String? }
+
+    /// Of a second working copy, only what it has out. Of a project, every branch and what is stashed.
+    func merged(_ repo: Repo) async -> Merged {
+        let folder = repo.folder, isCopy = repo.original != nil
+        // The projects inside a project have a life of their own.
+        guard repo.hasGit, !folder.appending(path: ".gitmodules").isThere, case .known(let changes, _) = await pending(repo),
+              let refs = await git(["for-each-ref", "--format=%(refname) %(symref)"], in: folder)?.map({ $0.split(separator: " ").map(String.init) }) else { return Merged(isDone: nil) }
+        let names = refs.compactMap(\.first), hasRemote = names.contains { $0.hasPrefix("refs/remotes/") }
+        guard changes == 0, isCopy || !names.contains("refs/stash") && copies(of: folder).isEmpty else { return Merged(isDone: false) }
+        // Without a site, the project next to a copy is the one that keeps the work.
+        let main = refs.first { $0.count > 1 && $0[0] == "refs/remotes/origin/HEAD" }?[1] ?? ["main", "master"].map { (hasRemote ? "refs/remotes/origin/" : "refs/heads/") + $0 }.first(where: names.contains)
+        guard let main, isCopy || hasRemote else { return Merged(isDone: false) }
+        for tip in ["HEAD"] + (isCopy ? [] : names.filter { $0.hasPrefix("refs/heads/") }) { guard await isIn(main, tip, folder) else { return Merged(isDone: false) } }
+        let address = hasRemote ? await git(["config", "--get", "remote.origin.url"], in: folder)?.first ?? "" : ""
+        return Merged(isDone: true, site: [("github.com", "GitHub"), ("gitlab.com", "GitLab"), ("bitbucket.org", "Bitbucket")].first { address.contains($0.0) }?.1)
+    }
+    /// Each file, as it is in there, is or was in the main branch: a merge often makes one commit out of many.
+    /// shortcut: a file changed again while it was merged says no; it only makes someone keep a copy
+    private func isIn(_ main: String, _ tip: String, _ folder: URL) async -> Bool {
+        guard let base = await git(["merge-base", main, tip], in: folder)?.first else { return false }
+        /// ":100644 100644 <before> <after> M\tnotes.txt": what a file became.
+        func files(_ arguments: [String]) async -> Set<String>? {
+            await git(arguments, in: folder).map { Set($0.filter { $0.hasPrefix(":") }.map { line in line.split(separator: " ", maxSplits: 3).last.map(String.init) ?? "" }) }
+        }
+        let how = ["--raw", "--no-renames", "--no-abbrev", "--no-ext-diff", "--no-textconv"]
+        guard let own = await files(["diff-tree", "-r"] + how + [base, tip]) else { return false }
+        if own.isEmpty { return true }
+        // The settings of a repo can make `log` check signatures, with any program.
+        guard let there = await files(["log", "--no-show-signature", "--first-parent", "-m", "--format="] + how + ["\(base)..\(main)"]) else { return false }
+        return own.isSubset(of: there)
+    }
+
+    /// What Git leaves out and no tool makes again, such as `.env`: names only, nothing is opened. Nil when Git can’t tell.
+    func onlyHere(_ folder: URL) async -> [String]? {
+        let lines = await git(["-c", "core.quotePath=false", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"], in: folder)
+        // A name with quotes would not lead to its file.
+        guard let lines, !lines.contains(where: { $0.hasPrefix("\"") }) else { return nil }
+        return lines.map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }.filter { name in
+            ![".DS_Store", "__pycache__"].contains((name as NSString).lastPathComponent) && !Cutter.isBuild(folder.path + "/" + name)
+        }
+    }
+
     /// Its other working copies. Each has a note here with its place: "/…/shop-app-login/.git".
-    private func copies(of folder: URL) -> [String] {
+    private func copies(of folder: URL) -> [URL] {
         let notes = (try? FileManager.default.contentsOfDirectory(at: folder.appending(path: ".git/worktrees"), includingPropertiesForKeys: nil)) ?? []
         return notes.compactMap { note in
             guard let place = try? String(contentsOf: note.appending(path: "gitdir"), encoding: .utf8).trimmingCharacters(in: .newlines) else { return nil }
             let link = URL(fileURLWithPath: place, relativeTo: note)
-            return FileManager.default.fileExists(atPath: link.path) ? link.standardizedFileURL.deletingLastPathComponent().lastPathComponent : nil
-        }.sorted()
+            return FileManager.default.fileExists(atPath: link.path) ? link.standardizedFileURL.deletingLastPathComponent() : nil
+        }
     }
 
     private func git(_ arguments: [String], in folder: URL) async -> [String]? {
@@ -241,7 +291,7 @@ struct Repos: Sendable {
         return last
     }
 
-    private static func hasGit(_ folder: URL) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: ".git").path) }
+    static func hasGit(_ folder: URL) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: ".git").path) }
     /// It came from somewhere else, or it is kept there too.
     private func isCloned(_ folder: URL) -> Bool { (try? String(contentsOf: folder.appending(path: ".git/config"), encoding: .utf8))?.contains("[remote ") == true }
 

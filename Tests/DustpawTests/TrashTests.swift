@@ -57,7 +57,7 @@ import Testing
 
 @MainActor @Test func theOnlyCopyOfAProjectAsksFirst() async throws {
     let home = try Home(), folder = try home.add(".gemini/antigravity/scratch/photo-sorter/index.html", "x").deletingLastPathComponent()
-    home.ai.open(.repos)
+    home.ai.open()
     for _ in 0..<100 where home.ai.repos == nil { try await Task.sleep(for: .milliseconds(50)) }
     let project = try #require(home.ai.repos?.first)
     home.trash.move(project.name, [project.folder], risks: await Repos(home: home.url).risks(of: project).map(\.words))
@@ -74,7 +74,7 @@ import Testing
     let home = try Home(), file = try home.add(".local/bin/hugo", "#!/bin/sh\n")
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
     try FileManager.default.createSymbolicLink(at: home.url.appending(path: ".local/bin/tldr"), withDestinationURL: home.url.appending(path: "gone"))
-    home.ai.open(.programs)
+    home.ai.open()
     for _ in 0..<100 where home.ai.programs == nil { try await Task.sleep(for: .milliseconds(50)) }
     let hugo = try #require(home.ai.programs?.first { $0.name == "hugo" }), link = try #require(home.ai.programs?.first { $0.name == "tldr" })
     home.trash.move(link.name, link.items, risks: link.risks)

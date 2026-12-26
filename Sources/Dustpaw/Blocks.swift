@@ -13,6 +13,10 @@ struct Block: Identifiable, Equatable, Sendable {
     var line = ""
     /// What it is made of: "file", "app".
     var noun = "file"
+    /// Who put it there. Their logos are under its name.
+    var marks: Set<Owner> = []
+    /// On a page cut by owner, a logo stands for the icon.
+    var owner: Owner?
     private(set) var sizes: [State: Int] = [:]
     private(set) var counts: [State: Int] = [:]
     /// Biggest first. None in a block that opens on a list.
@@ -34,7 +38,7 @@ struct Block: Identifiable, Equatable, Sendable {
     init(id: String, name: String, icon: Icon? = nil, noun: String = "file", line: String? = nil, parts: [Block]) {
         (self.id, self.name, self.icon, self.noun) = (id, name, icon, noun)
         self.parts = parts.filter { $0.count > 0 }
-        for part in self.parts { sizes.merge(part.sizes, uniquingKeysWith: +); counts.merge(part.counts, uniquingKeysWith: +) }
+        for part in self.parts { sizes.merge(part.sizes, uniquingKeysWith: +); counts.merge(part.counts, uniquingKeysWith: +); marks.formUnion(part.marks.union([part.owner].compactMap { $0 })) }
         self.line = line ?? "\(Dustpaw.count(count, noun))."
     }
 
@@ -81,17 +85,19 @@ struct Block: Identifiable, Equatable, Sendable {
         let name: String
         /// All it stands for, when there was no room for each.
         let names: [String]
+        let noun: String
+        var marks: Set<Owner> = []
         let state: State
         let bytes: Int
         let count: Int
     }
     func slices(_ state: State, most: Int = 4) -> [Slice] {
         guard let bytes = sizes[state], let count = counts[state] else { return [] }
-        guard !parts.isEmpty else { return [Slice(part: nil, name: Dustpaw.count(count, noun), names: [name], state: state, bytes: bytes, count: count)] }
-        let all = parts.filter { $0.counts[state] != nil }.map { Slice(part: $0.id, name: $0.name, names: [$0.name], state: state, bytes: $0.sizes[state]!, count: $0.counts[state]!) }.sorted { $0.bytes > $1.bytes }
+        guard !parts.isEmpty else { return [Slice(part: nil, name: Dustpaw.count(count, noun), names: [name], noun: noun, marks: marks, state: state, bytes: bytes, count: count)] }
+        let all = parts.filter { $0.counts[state] != nil }.map { Slice(part: $0.id, name: $0.name, names: [$0.name], noun: $0.noun, marks: $0.marks.union([$0.owner].compactMap { $0 }), state: state, bytes: $0.sizes[state]!, count: $0.counts[state]!) }.sorted { $0.bytes > $1.bytes }
         guard all.count > most else { return all }
         let rest = all.dropFirst(most - 1)
-        return all.prefix(most - 1) + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), state: state, bytes: rest.reduce(0) { $0 + $1.bytes }, count: rest.reduce(0) { $0 + $1.count })]
+        return all.prefix(most - 1) + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), noun: Set(rest.map(\.noun)).count == 1 ? rest.first!.noun : noun, marks: rest.reduce(into: []) { $0.formUnion($1.marks) }, state: state, bytes: rest.reduce(0) { $0 + $1.bytes }, count: rest.reduce(0) { $0 + $1.count })]
     }
 }
 
@@ -126,13 +132,16 @@ struct Shelf: Equatable {
 
     /// `widest` leaves room next to a block for its small card.
     static let gap = 10.0, inset = 6.0, head = 118.0, widest = 340.0
+    /// With a row of logos.
+    static let tall = 138.0
     private static let label = 20.0, between = 2.0, thinnest = 3.0
 
     /// As many blocks as there is room for: 12 at most.
     static func most(in width: Double) -> Int { max(3, min(12, Int((width + gap) / (102 + gap)))) }
 
     /// The heights share one scale: the biggest block fills its column. A column has a head, the same for all.
-    init(_ blocks: [Block], in size: CGSize, head: Double = head) {
+    init(_ blocks: [Block], in size: CGSize) {
+        let head = blocks.allSatisfy(\.marks.isEmpty) ? Self.head : Self.tall
         let width = min(Self.widest, (size.width - Self.gap * Double(blocks.count - 1)) / Double(max(1, blocks.count))), room = max(60, size.height - head - Self.inset)
         let slices = blocks.map { block in Block.State.allCases.map { block.slices($0) }.filter { !$0.isEmpty } }
         /// What the labels, the gaps and the thinnest bars take, whatever the sizes.

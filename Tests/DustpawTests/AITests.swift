@@ -173,6 +173,7 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     try home.repo(".tools/plugin")
     try home.repo(".hidden/dashboard")
     try home.git("worktree", "add", "-q", "-b", "fix-login", home.url.appending(path: "Developer/shop-app-login").path, in: "Developer/shop-app")
+    try home.git("worktree", "add", "-q", "-b", "fix-cart", ".claude/worktrees/cart", in: "Developer/shop-app")
     // Someone's settings: the home folder is a repo too, and the others still show up.
     try home.git("init", "-q", "-b", "main", in: "")
     try home.write("Developer/shop-app/notes.txt", "two\n")
@@ -180,11 +181,11 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     let repos = Repos(home: home.url)
     let (found, refused) = await repos.all([talk(.claude, "Developer/shop-app/src"), talk(.claude, "Developer/shop-app"), talk(.cursor, ".hidden/dashboard"), talk(.codex, "gone")])
     let named = Dictionary(uniqueKeysWithValues: found.map { ($0.name, $0) })
-    #expect(refused.isEmpty && Set(named.keys) == ["shop-app", "shop-app-login", "dashboard", home.url.lastPathComponent], "a tool's own download stays out")
+    #expect(refused.isEmpty && Set(named.keys) == ["shop-app", "shop-app-login", "cart", "dashboard", home.url.lastPathComponent], "a tool's own download stays out")
     #expect(named["shop-app"]?.talks == [.claude: 2] && named["dashboard"]?.talks == [.cursor: 1])
     #expect(named["shop-app-login"]?.original == "shop-app" && named["shop-app-login"]?.branch == "fix-login" && named["shop-app"]?.original == nil)
     #expect(named["shop-app"]?.commit != nil && found.last?.commit == nil, "a repo without a commit comes last")
-    #expect(await repos.pending(try #require(named["shop-app"])) == .known(changes: 1, toPush: nil))
+    #expect(await repos.pending(try #require(named["shop-app"])) == .known(changes: 2, toPush: nil), "Git sees its other copy too")
 }
 
 @Test func aFolderThatCannotBeReadIsNamed() async throws {
@@ -322,13 +323,16 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
 @MainActor @Test func theRepoPageReadsTheConversationsFirst() async throws {
     let home = try Home()
     try home.repo("Developer/shop-app")
+    try home.write("Developer/shop-app/node_modules/a.js", "x")
     try home.write(".claude/projects/-a/a.jsonl", #"{"type":"custom-title","customTitle":"One","cwd":"\#(home.url.path)/Developer/shop-app"}"#)
     let model = AIModel(home: home.url)
-    model.open(.conversations)
-    model.open(.repos)
-    for _ in 0..<100 where model.sizes.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+    model.open()
+    // Read meanwhile by the Files page.
+    model.open([Piece(path: home.url.path + "/Developer/shop-app", kind: .project, bytes: 40, changed: .now, hasGit: true), Piece(path: home.url.path + "/Developer/shop-app/node_modules", kind: .build, bytes: 60, changed: .now)])
+    for _ in 0..<100 where model.date == nil { try await Task.sleep(for: .milliseconds(50)) }
     let repo = try #require(model.repos?.first)
-    #expect(model.conversations?.count == 1 && repo.talks == [.claude: 1] && model.sizes[repo.id] ?? 0 > 0)
+    #expect(model.conversations?.count == 1 && repo.talks == [.claude: 1] && model.sizes[repo.id] == 100, "with its build files")
+    #expect(model.leftovers?.map(\.kind) == [.project, .build] && model.leftovers?[0].bytes == 40, "each byte counts once on the page: \(model.leftovers ?? [])")
 }
 
 @MainActor @Test func theToolboxAddsTheProjects() async throws {
@@ -339,7 +343,7 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     try home.git("worktree", "add", "-q", "-b", "fix", home.url.appending(path: "Developer/shop-app-fix").path, in: "Developer/shop-app")
     try home.write("Developer/shop-app-fix/AGENTS.md", "x")
     let model = AIModel(home: home.url)
-    model.open(.toolbox)
+    model.open()
     for _ in 0..<100 where model.gear?.count != 2 { try await Task.sleep(for: .milliseconds(50)) }
     #expect(model.gear?.map(\.name).sorted() == ["AGENTS.md", "voice"], "a second working copy says nothing new")
     let putBack = model.keep(), skill = home.url.appending(path: ".claude/skills/voice"), away = home.url.appending(path: "away")

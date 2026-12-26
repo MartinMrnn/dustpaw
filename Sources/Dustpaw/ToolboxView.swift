@@ -2,16 +2,16 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// What was made for the AI tools, and which of them use it.
-struct ToolboxView: View {
+struct GearList: View {
+    let block: Block
+    let state: Block.State?
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
 
     var body: some View {
-        BrowseView(listing, remove: remove) { entry in
+        BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
             if let gear = ai.gear?.first(where: { $0.id == entry.id }) { GearDetails(gear: gear, all: ai.gear ?? [], remove: entry.canLeave ? { remove(entry) } : nil) }
         }
-        .onAppear { ai.open(.toolbox) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .toolbox) }
     }
 
     private func remove(_ entry: Entry) {
@@ -20,20 +20,15 @@ struct ToolboxView: View {
     }
 
     private var listing: Listing {
+        let wanted = Set(block.things), all = ai.gear ?? []
         // The lines without a date keep this order.
-        let groups = Gear.Kind.allCases.map { kind in (ai.gear ?? []).filter { $0.kind == kind }.sorted { ($0.name, $0.id) < ($1.name, $1.id) } }.filter { !$0.isEmpty }
-        let all = groups.flatMap { $0 }
-        // What comes with a tool is not one of yours.
-        let kinds = groups.map { ($0[0].kind, $0.filter { $0.origin != .tool }.count) }.filter { $0.1 > 0 }.map { count($0.1, $0.0 == .instructions ? "instruction" : $0.0.rawValue.lowercased()) }
-        return Listing(
-            title: Page.toolbox.rawValue, summary: kinds.isEmpty ? "What your AI tools know how to do" : kinds.joined(separator: ", "),
-            value: "Last used", sort: .value, filters: ["Skills", "Connectors", "Agents", "Instructions"], things: "", notice: notice,
-            empty: .init(icon: .briefcase, title: "Nothing here yet", text: "Works with Claude Code, Codex, Grok Build and Antigravity."),
-            progress: ai.gear == nil ? ("Looking for skills and connectors", "") : nil,
-            entries: all.map { one in
-                Entry(id: one.id, name: one.name, detail: [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · "), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                      size: one.bytes.map(Double.init), filters: [one.kind.filter], tools: one.tools, isFlagged: one.signal(among: all) != nil, canLeave: !one.items.isEmpty)
-            })
+        let own = Gear.Kind.allCases.flatMap { kind in all.filter { $0.kind == kind && wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) } }
+        return Listing(value: "Last used", sort: .value, filters: block.filters, things: "", notice: notice, empty: .init(icon: .plug, title: "Nothing left here"), entries: own.map { entry($0, among: all) })
+    }
+    private func entry(_ one: Gear, among all: [Gear]) -> Entry {
+        let detail = [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · ")
+        return Entry(id: one.id, name: one.name, detail: detail, value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
+                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters, tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: !one.items.isEmpty)
     }
     private var notice: Listing.Notice? {
         if let refused = Listing.Notice(refused: ai.refused, home: ai.home) { return refused }
@@ -54,7 +49,7 @@ private struct GearDetails: View {
         if gear.kind == .connector, gear.origin == .account { Text("This Mac may miss some: the full list is on claude.ai.").font(Theme.caption).foregroundStyle(Theme.secondary) }
         if let place = gear.manager { HowToDelete(where: place) }
         // Settings hold keys: they are shown in the Finder, never opened from here. The connectors of an account have no file.
-        if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.reload(.toolbox) }, remove: remove) }
+        if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.forgetMissing() }, remove: remove) }
     }
 }
 
@@ -81,18 +76,44 @@ struct ToolLogos: View {
     }
 }
 
+/// Who put something there, small and flat.
+struct OwnerMark: View {
+    let owner: Owner
+    let size: Double
+    var body: some View {
+        Group {
+            if case .tool(let tool) = owner { Image(nsImage: tool.flat).resizable().interpolation(.high) }
+            else { IconView(owner == .you ? .person : .dots, size: size * 0.6).foregroundStyle(owner == .you ? Theme.accent : Theme.secondary).frame(width: size, height: size).background(owner == .you ? Theme.selection : Theme.track, in: .rect(cornerRadius: size * 0.28)) }
+        }
+        .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+struct OwnerMarks: View {
+    let marks: Set<Owner>
+    let size: Double
+    var body: some View {
+        // Without a proof, there is nobody to show.
+        let known = (Tool.allCases.map(Owner.tool) + [.you]).filter(marks.contains)
+        if !known.isEmpty { HStack(spacing: 5) { ForEach(known, id: \.self) { OwnerMark(owner: $0, size: size) } } }
+    }
+}
+
 extension Tool {
     @MainActor private static var logos: [Tool: NSImage] = [:]
 
-    /// The icon of its app, tilted, with the shadows of the sheets of Clean. Drawn once: a long list scrolls without working them out.
-    @MainActor var logo: NSImage {
-        if let logo = Self.logos[self] { return logo }
-        let flat = Logo.of([app.id]) ?? NSImage(size: CGSize(width: 32, height: 32), flipped: false) { frame in
+    /// The icon of its app, or a terminal without it.
+    @MainActor var flat: NSImage {
+        Logo.of([app.id]) ?? NSImage(size: CGSize(width: 32, height: 32), flipped: false) { frame in
             NSColor.white.setFill()
             NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 3), xRadius: 6, yRadius: 6).fill()
             Icon.terminal.image.draw(in: frame.insetBy(dx: 8, dy: 8))
             return true
         }
+    }
+
+    /// The icon of its app, tilted, with the shadows of the sheets of Clean. Drawn once: a long list scrolls without working them out.
+    @MainActor var logo: NSImage {
+        if let logo = Self.logos[self] { return logo }
         let tilted = Self.tilted(flat)
         let logo = NSImage(size: CGSize(width: 40, height: 40), flipped: false) { frame in
             for (blur, drop, strength) in [(4.0, -1.5, 0.14), (1.0, 0.0, 0.45)] {
@@ -133,6 +154,7 @@ private func trail(_ file: URL, in home: URL) -> String {
 }
 
 extension Gear.Kind {
+    var icon: Icon { switch self { case .skill, .plugin: .toolbox; case .connector: .plug; case .agent: .person; case .instructions: .document } }
     var filter: String {
         switch self {
         case .skill, .plugin: "Skills"

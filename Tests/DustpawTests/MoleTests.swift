@@ -370,10 +370,11 @@ private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains 
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
     defer { try? FileManager.default.removeItem(at: script) }
     let task = Task { for try await line in Mole.lines([], executable: script.path) where line == "ready" { try await Task.sleep(for: .seconds(30)) } }
-    try await Task.sleep(for: .seconds(1))
+    // A busy machine takes its time.
+    for _ in 0..<100 where !sleeping(marker) { try await Task.sleep(for: .milliseconds(100)) }
     #expect(sleeping(marker))
     task.cancel()
-    try await Task.sleep(for: .seconds(1))
+    for _ in 0..<100 where sleeping(marker) { try await Task.sleep(for: .milliseconds(100)) }
     #expect(!sleeping(marker))
 }
 
