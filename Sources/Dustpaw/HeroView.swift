@@ -16,7 +16,7 @@ struct HeroView: View {
     var body: some View {
         let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
         // It looks around while it reads for the first time.
-        let act = model.page == .files && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
+        let act = [.files, .calendar].contains(model.page) && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
             CatView(act: act, framesPerSecond: model.page.isList ? 2 : act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
@@ -30,7 +30,7 @@ struct HeroView: View {
                 }
                 .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
-            if model.page == .files { FilesHead() } else if model.page == .dev { DevHead() } else { Words(scale: stage?.scale, isNarrow: isNarrow) }
+            if model.page == .files { FilesHead() } else if model.page == .dev { DevHead() } else if model.page == .calendar { CalendarHead() } else { Words(scale: stage?.scale, isNarrow: isNarrow) }
             if stage == nil, !model.page.hasBlocks { Spacer(minLength: 0) }
             (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if stage != nil, model.isRunning, let run = model.current { Clock(run: run, last: run.isPreview ? model.lastTime(run.action) : nil) }

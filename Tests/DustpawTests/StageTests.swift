@@ -18,7 +18,7 @@ private extension Orbit {
 @MainActor @Test func theCatsPageIsNotMadeAgainOnStage() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: nil)
     defer { try? FileManager.default.removeItem(at: file) }
-    func hero(_ stage: Stage?) -> some View { HeroView(height: 160, isNarrow: false, stage: stage).environment(model).environment(FilesModel()).environment(AIModel()).frame(width: 864, height: 754) }
+    func hero(_ stage: Stage?) -> some View { HeroView(height: 160, isNarrow: false, stage: stage).environment(model).environment(FilesModel()).environment(DaysModel()).environment(AIModel()).frame(width: 864, height: 754) }
     let host = NSHostingView(rootView: hero(nil)); host.layoutSubtreeIfNeeded()
     func page(in view: NSView) -> CatWebView? { view as? CatWebView ?? view.subviews.lazy.compactMap(page).first }
     let page = try #require(page(in: host))

@@ -36,7 +36,7 @@ struct Swatch: View {
 /// Blocks that open one into the other, down to a list. Where it is belongs to the model: the menu and the way on top change it too.
 struct BlocksView<List: View>: View {
     let root: Block
-    let words: BlockWords
+    let words: (Block) -> BlockWords
     /// For a block without parts, and the colour someone clicked.
     @ViewBuilder let list: (Block, Block.State?) -> List
 
@@ -72,11 +72,16 @@ struct BlocksView<List: View>: View {
         if block.parts.isEmpty, block != root {
             list(block, model.state)
         } else {
-            let shelf = Shelf(block.shown(Shelf.most(in: room.width)), in: room)
+            let shelf = Shelf(of: block, in: room)
             ZStack(alignment: .topLeading) {
+                ForEach(shelf.notes.indices, id: \.self) { index in
+                    let note = shelf.notes[index]
+                    Text(note.text).font(note.isHead ? Theme.caption : .system(size: 14)).foregroundStyle(note.isHead ? Theme.secondary : Theme.secondary.opacity(0.55)).monospacedDigit()
+                        .padding(.horizontal, note.isHead ? 2 : 10).padding(.top, note.isHead ? 0 : 8).frame(width: note.frame.width, alignment: .leading).offset(x: note.frame.minX, y: note.frame.minY).accessibilityHidden(true)
+                }
                 ForEach(shelf.columns) { column in
-                    ColumnView(column: column, words: words) { open(trail, column, $0) }
-                        .equatable().frame(width: column.frame.width, height: column.frame.height).offset(x: column.frame.minX)
+                    ZStack { if let short = column.short { SquareView(column: column, short: short, words: words(column.block)) { open(trail, column, nil) }.equatable() } else { ColumnView(column: column, words: words(column.block)) { open(trail, column, $0) }.equatable() } }
+                        .frame(width: column.frame.width, height: column.frame.height).offset(x: column.frame.minX, y: column.frame.minY)
                 }
                 Pointing(shelf: shelf, room: room, words: words) { aim in
                     if let column = shelf.column(aim) { open(trail, column, aim.slice.map { column.bars[$0].slice }) }
@@ -93,7 +98,7 @@ struct BlocksView<List: View>: View {
 
     private func origin(of child: [String], in parent: [String], _ room: CGSize) -> CGRect? {
         guard child.starts(with: parent) else { return nil }
-        return Shelf(root.way(parent).last!.shown(Shelf.most(in: room.width)), in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: 0)
+        return Shelf(of: root.way(parent).last!, in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: 0)
     }
 
     private func move(from old: [String], to new: [String]) {
@@ -205,6 +210,35 @@ private struct ColumnView: View, Equatable {
         ([block.name, brief(block.bytes)] + [Block.State.unused, .unknown].compactMap { state in block.sizes[state].map { "\(brief($0)) \(words.label(state))" } }).joined(separator: ", ")
     }
 }
+/// A month or a day: its size, and a bar for each colour.
+private struct SquareView: View, Equatable {
+    let column: Shelf.Column
+    let short: String
+    let words: BlockWords
+    let open: () -> Void
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.column == b.column && a.words == b.words }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 11).fill(Theme.backdrop)
+            HStack(alignment: .top, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(short).font(.system(size: 14, weight: .semibold))
+                    Text(brief(column.block.bytes)).font(.system(size: 12)).foregroundStyle(Theme.secondary).contentTransition(.numericText())
+                }
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                if let owner = column.block.owner { OwnerMark(owner: owner, size: 18) }
+            }
+            .padding(.leading, 10).padding(.trailing, 8).padding(.top, 7)
+            ForEach(column.bars, id: \.slice.state) { bar in
+                Paint(state: bar.slice.state, radius: min(5, bar.frame.height / 2)).frame(width: max(0, bar.frame.width), height: bar.frame.height).offset(x: bar.frame.minX, y: bar.frame.minY)
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: column.block)
+        .accessibilityElement(children: .ignore).accessibilityLabel(spoken(column.block, words)).accessibilityAddTraits(.isButton).accessibilityAction { open() }
+    }
+}
 /// For the tests: what VoiceOver says.
 func spoken(_ block: Block, _ words: BlockWords) -> String { ColumnView.spoken(block, words) }
 
@@ -214,7 +248,7 @@ private extension Block.Slice { var key: String { "\(state.rawValue) \(part ?? "
 private struct Pointing: View {
     let shelf: Shelf
     let room: CGSize
-    let words: BlockWords
+    let words: (Block) -> BlockWords
     let open: (Aim) -> Void
     @State private var patience = Patience()
     @State private var wait: Task<Void, Never>?
@@ -258,9 +292,9 @@ private struct Pointing: View {
     }
 
     private func card(_ column: Shelf.Column, _ slice: Block.Slice?) -> HoverCard {
-        let block = column.block
+        let block = column.block, words = words(block)
         guard let slice else {
-            return HoverCard(name: block.name, size: brief(block.bytes), marks: block.marks, facts: column.labels.map { .init(state: $0.state, text: "\(brief($0.bytes)) \(words.label($0.state))") })
+            return HoverCard(name: block.name, size: brief(block.bytes), marks: block.marks, facts: Block.State.allCases.compactMap { state in block.sizes[state].map { .init(state: state, text: "\(brief($0)) \(words.label(state))") } })
         }
         return HoverCard(name: block.parts.isEmpty ? block.name : slice.names.count > 3 ? slice.names.prefix(3).joined(separator: ", ") + " and \(slice.names.count - 3) more" : slice.names.formatted(.list(type: .and).locale(english)), size: brief(slice.bytes), marks: slice.marks, facts: [.init(state: slice.state, text: "\(count(slice.count, slice.noun)) \(words.label(slice.state))")])
     }
@@ -277,7 +311,7 @@ struct BlocksHead<Controls: View>: View {
     let eyebrow: String
     /// One or two sentences.
     let summary: (Block) -> [String]
-    let words: BlockWords
+    let words: (Block?) -> BlockWords
     /// When it was read, or how far the reading is.
     let read: LastReading
     let again: () -> Void
@@ -286,7 +320,7 @@ struct BlocksHead<Controls: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let way = root?.way(model.trail) ?? [], block = way.last, title = way.count > 1 ? way.last!.name : page.rawValue
+        let way = root?.way(model.trail) ?? [], block = way.last, title = block?.name ?? page.rawValue, words = words(block)
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 // In a small window, only when it was read.
@@ -327,7 +361,7 @@ struct BlocksHead<Controls: View>: View {
     @ViewBuilder private func crumbs(_ way: [Block]) -> some View {
         let steps = root?.steps(model.trail) ?? []
         ForEach(steps, id: \.self) { step in
-            Button(step.isEmpty ? page.rawValue : way[step.count].name) { model.open(step) }
+            Button(way[step.count].name) { model.open(step) }
                 .buttonStyle(.plain).foregroundStyle(Theme.accent).lineLimit(1).help(step == steps.last ? "Go up (⌘↑)" : "")
             if step != steps.last { Text("›").foregroundStyle(Theme.secondary).accessibilityHidden(true) }
         }

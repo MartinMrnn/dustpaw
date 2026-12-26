@@ -28,6 +28,8 @@ struct FileItem: Identifiable, Equatable, Codable, Sendable {
     var changed: Date
     /// The last time it was changed, added to its folder or opened.
     var used = Date.distantPast
+    /// The day it arrived here, whatever the date its author gave it.
+    var added = Date.distantPast
     /// What it says of where it comes from.
     var origin: Origin?
     let kind: FileKind
@@ -191,12 +193,12 @@ struct HomeScan: Codable, Sendable {
         scan.pieces = cutter.pieces
         scan.items.sort { $0.size > $1.size }
         for index in scan.items.indices {
-            let item = scan.items[index]
+            let item = scan.items[index], known = try? URL(fileURLWithPath: item.path).resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+            scan.items[index].added = known?.addedToDirectoryDate ?? known?.creationDate ?? item.changed
             // What an app put out of sight says nothing of use, and there may be thousands.
             guard !item.isHidden else { scan.items[index].used = item.changed; continue }
             // An unzipped file keeps the date of its author: when it arrived here counts too, and when it was opened, if known.
-            let added = (try? URL(fileURLWithPath: item.path).resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
-            scan.items[index].used = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
+            scan.items[index].used = max(item.changed, known?.addedToDirectoryDate ?? item.changed, lastOpened(item.path) ?? item.changed)
             scan.items[index].origin = Origin(item.path, kind: item.kind)
         }
         scan.refused = Array(Set(scan.refused)).sorted { $0.path < $1.path }
