@@ -154,7 +154,8 @@ private struct Plan: View {
     @State private var wait: Task<Void, Never>?
     @State private var pointed: Room?
     @FocusState private var isFocused: Bool
-    static let margin = 24.0
+    /// Not a Double: next to the sizes of a page, Swift 6.0 no longer knows which + to take.
+    private static let margin: CGFloat = 24
 
     var body: some View {
         GeometryReader { geo in page(geo) }
@@ -167,9 +168,9 @@ private struct Plan: View {
         let system: Int = files.storage?.shares["macOS"] ?? 0
         var all: Set<Room> = Set(map.root.parts.compactMap { Room(rawValue: $0.id) })
         if system > 0 { all.insert(.macOS) }
-        let isSmall = geo.size.width < 860, side: Double = isSmall ? 204 : 232
-        let size = CGSize(width: geo.size.width - 2 * Self.margin - side - 16, height: geo.size.height - 18)
-        let floor = Floor(all, in: size), chosen = self.chosen(all)
+        let isSmall = geo.size.width < 860, side: CGFloat = isSmall ? 204 : 232
+        let width: CGFloat = geo.size.width - 2 * Self.margin - side - 16, height: CGFloat = geo.size.height - 18
+        let floor = Floor(all, in: CGSize(width: width, height: height)), chosen = self.chosen(all)
         return HStack(alignment: .top, spacing: 16) {
             plan(floor, chosen, system, isSmall: isSmall)
             panel(chosen, system).frame(width: side).frame(maxHeight: .infinity).background(Theme.backdrop, in: .rect(cornerRadius: 13))
@@ -184,7 +185,9 @@ private struct Plan: View {
     }
     /// On the edge of the room, out of the way of its name.
     private func perch(on frame: CGRect?, _ page: CGRect) {
-        rooms.perch = frame.map { CGPoint(x: page.minX + Self.margin + $0.maxX - 22, y: page.minY + $0.minY + 6) }
+        guard let frame else { rooms.perch = nil; return }
+        let x: CGFloat = page.minX + Self.margin + frame.maxX - 22, y: CGFloat = page.minY + frame.minY + 6
+        rooms.perch = CGPoint(x: x, y: y)
     }
 
     private func plan(_ floor: Floor, _ chosen: Room?, _ system: Int, isSmall: Bool) -> some View {

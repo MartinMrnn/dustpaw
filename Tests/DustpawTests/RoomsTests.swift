@@ -36,11 +36,15 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
                             piece("Library/Application Support/Notes", .appData, 20), piece("Library/Caches/com.example.notes", .cache, 8), piece("/private/tmp/claude-501/shop/1", .temporary, 10), piece("/private/tmp/claude-501/shop/1/copy", .project, 15), piece("/private/tmp/other", .temporary, 2)],
                    leftovers: [leftover(.project, "shop-app", 60, .inUse), leftover(.build, "shop-app/node_modules", 40, .unused), leftover(.project, "old-app", 10, .unused), leftover(.temporary, "/private/tmp/claude-501/shop/1", 25, .unused)],
                    held: ["/Users/ada/.cache/talks/one.jsonl": 6 * MB])
-    #expect(map.sizes == ["Movies": 100, "Documents": 5, "Applications": 30, "Code": 60 + 40 + 10 + 11, "AI and tools": 84, "App data": 20, "Caches": 8, "Temporary": 27])
+    // Code: 60, 40, 10 and 11.
+    let sizes: [String: Int] = ["Movies": 100, "Documents": 5, "Applications": 30, "Code": 121, "AI and tools": 84, "App data": 20, "Caches": 8, "Temporary": 27]
+    #expect(map.sizes == sizes)
     #expect(map.root.bytes == map.root.parts.reduce(0) { $0 + $1.bytes })
     #expect(map.root.parts.map(\.id) == ["Movies", "Applications", "Documents", "Code", "App data", "Temporary", "AI and tools", "Caches"], "in the order of the map, and none that is empty")
     // Blue: not opened for a year, or no longer used. Nobody knows about what apps keep.
-    #expect(map.root.sizes[.unused] == (100 + 40 + 10 + 25) * MB && map.block(.appData)?.sizes[.unknown] == 20 * MB)
+    let unused = map.root.sizes[.unused], kept = map.block(.appData)?.sizes[.unknown]
+    #expect(unused == 175 * MB)
+    #expect(kept == 20 * MB)
     #expect(map.block(.movies)?.isPersonal == true && map.block(.code)?.isPersonal == false)
 }
 
@@ -58,7 +62,9 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     #expect(order(small) == order(large))
     // One that is empty leaves its place to the ones next to it.
     let without = Floor(all.subtracting([.pictures, .home]), in: CGSize(width: 900, height: 800))
-    #expect(without.rooms[.pictures] == nil && without.rooms[.documents]!.maxX == large.rooms[.pictures]!.maxX && without.rooms[.movies]!.width == large.rooms[.movies]!.width)
+    #expect(without.rooms[.pictures] == nil)
+    #expect(without.rooms[.documents]!.maxX == large.rooms[.pictures]!.maxX)
+    #expect(without.rooms[.movies]!.width == large.rooms[.movies]!.width)
     let ways: [(Room?, Shelf.Arrow, Room?)] = [(.movies, .right, .applications), (.documents, .down, .code), (.appData, .up, .home), (.home, .up, .movies), (.macOS, .down, nil), (nil, .down, .movies)]
     for (from, arrow, to) in ways { #expect(large.next(from: from, arrow) == to) }
 }
@@ -75,22 +81,30 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     // A week ago says more than yesterday.
     days.keep(map(700), on: now + 9 * 86400)
     let later = days.grown(.movies, map(900), now: now + 10 * 86400)
-    #expect(later?.bytes == 400 * MB && later.map { Calendar.current.isDate($0.since, inSameDayAs: now) } == true)
+    #expect(later?.bytes == 400 * MB)
+    #expect(Calendar.current.isDate(later?.since ?? .distantPast, inSameDayAs: now))
     let kept = try JSONDecoder().decode(MapDays.self, from: JSONEncoder().encode(days))
     #expect(kept == days)
 }
 
 @Test func findingOnTheMap() {
     let map = draw([file("Movies/Lisbon.mov", 100, .videos), file("Documents/lisbon notes.pdf", 5)], pieces: [piece("Library/Application Support/Lisbon Maps", .appData, 20)], leftovers: [leftover(.project, "trips", 10, .inUse), leftover(.copy, "trips/.claude/worktrees/menu", 4, .unused)], names: ["/Users/ada/trips": "trips", "/Users/ada/trips/.claude/worktrees/menu": "trips"])
-    #expect(map.find("LISBON").map(\.name) == ["Lisbon.mov", "Lisbon Maps", "lisbon notes.pdf"] && map.find("lisbon").map(\.room) == [.movies, .appData, .documents], "the biggest first")
-    #expect(map.find("trip").map(\.part) == [nil, "menu"] && map.find("movies").first?.id == "Movies" && map.find(" ").isEmpty)
+    let lisbon = map.find("LISBON"), trips: [String?] = map.find("trip").map(\.part), places: [Room] = lisbon.map(\.room)
+    #expect(lisbon.map(\.name) == ["Lisbon.mov", "Lisbon Maps", "lisbon notes.pdf"], "the biggest first")
+    #expect(places == [.movies, .appData, .documents])
+    #expect(trips == [nil, "menu"])
+    #expect(map.find("movies").first?.id == "Movies")
+    #expect(map.find(" ").isEmpty)
     // Straight to the list that holds it.
     let trail = map.root.trail(to: "/Users/ada/Movies/Lisbon.mov")
-    #expect(trail?.first == "Movies" && map.root.way(trail ?? []).last?.things == ["/Users/ada/Movies/Lisbon.mov"] && map.root.trail(to: "/gone") == nil)
+    #expect(trail?.first == "Movies")
+    #expect(map.root.way(trail ?? []).last?.things == ["/Users/ada/Movies/Lisbon.mov"])
+    #expect(map.root.trail(to: "/gone") == nil)
 }
 
 @Test func howMuchOfItIsOutOfSight() {
-    #expect(RoomMap.share(66, of: 100) == "Two thirds of it is" && RoomMap.share(50, of: 100) == "Half of it is" && RoomMap.share(100, of: 100) == "All of it is" && RoomMap.share(10, of: 100) == nil)
+    let shares: [(Int, String?)] = [(66, "Two thirds of it is"), (50, "Half of it is"), (100, "All of it is"), (10, nil)]
+    for (part, words) in shares { #expect(RoomMap.share(part, of: 100) == words) }
 }
 
 /// From the disk to the page, and to the file that remembers.
@@ -111,7 +125,9 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     try await wait { ai.date != nil && !ai.isReading }
     rooms.draw(files, ai)
     try await wait { FileManager.default.fileExists(atPath: file.path) }
-    #expect(rooms.map?.root.parts.map(\.id) == ["Movies", "App data"] && rooms.days == MapModel(file: file).days && rooms.days != MapDays())
+    #expect(rooms.map?.root.parts.map(\.id) == ["Movies", "App data"])
+    #expect(rooms.days == MapModel(file: file).days)
+    #expect(rooms.days != MapDays())
     rooms.search = "note"
     try await wait { rooms.found != nil }
     #expect(rooms.found?.map(\.name) == ["Notes"])
