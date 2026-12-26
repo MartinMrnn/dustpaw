@@ -167,7 +167,7 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 @MainActor @Test func aPageOfBlocksIsQuickToBuild() throws {
     let root = Block(id: "", name: "", parts: (0..<30).map { n in Block(id: "b\(n)", name: "b\(n)", parts: (0..<200).map { leaf("p\($0)", 100 + n, 50) }) })
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
-    let host = NSHostingView(rootView: BlocksView(root: root, words: FileBlocks.Lens.year.words) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
+    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.Lens.year.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
     // The other tests run at the same time: only its own work counts, not its wait for the processor. One frame, for a build that is not optimized.
     func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }

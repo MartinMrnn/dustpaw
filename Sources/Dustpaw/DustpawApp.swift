@@ -6,6 +6,7 @@ struct DustpawApp: App {
     @State private var model = Model()
     @State private var files: FilesModel
     @State private var ai: AIModel
+    @State private var days = DaysModel()
     @State private var trash: Trash
 
     init() {
@@ -22,6 +23,7 @@ struct DustpawApp: App {
                 .environment(model)
                 .environment(files)
                 .environment(ai)
+                .environment(days)
                 .environment(trash)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
@@ -140,6 +142,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
+        case .calendar: CalendarView().transition(.opacity)
         case .files: FilesView().transition(.opacity)
         case .dev: DevView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)

@@ -67,6 +67,12 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too, and ⌘↑ goes back up. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
+### Shows when things arrived
+
+**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after.
+
+![December in the Calendar: a square for each day, with what is no longer used in blue, and three days filled by Claude Code](docs/calendar.png)
+
 ### Shows what your AI tools left behind
 
 **AI and dev** puts your projects, your command line tools, your conversations with AI tools, and your skills and connectors in four blocks. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **By owner** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
@@ -162,6 +168,17 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded. See `Files.swift`.
 - Previews are drawn by macOS, which keeps small copies for itself, as it does for the Finder. A file that stayed in iCloud shows its icon: a preview would download it. See `Preview.swift`.
+
+</details>
+
+<details>
+<summary>How the Calendar picks a day</summary>
+
+- It is the day something was added to its folder on this Mac, whatever the date its author gave it. An app is at the day of its last update.
+- What has left since is not there: macOS keeps no trace of it.
+- Caches are left out: they come and go. So is what apps write in all the time, such as a database or a virtual disk: it has no day of its own.
+- What a project holds counts with the project.
+- When most of what you have came in one day, and next to nothing before, that day is called “The day this Mac was set up”. It is striped, and the other days keep their own scale. See `Days.swift`.
 
 </details>
 

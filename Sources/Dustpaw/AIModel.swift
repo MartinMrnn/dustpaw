@@ -80,9 +80,12 @@ final class AIModel {
 
     private func draw() {
         guard conversations != nil || programs != nil || gear != nil || leftovers != nil else { return }
-        let new = DevBlocks.tree(DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners), lens)
+        let new = DevBlocks.tree(things, lens)
         if new != blocks { blocks = new }
     }
+    var things: [DevBlocks.Thing] { DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners) }
+    /// Where they are: a file in there is already in one of them.
+    var places: Set<String> { Set((leftovers ?? []).map(\.path) + (conversations ?? []).map(\.file.path) + (programs ?? []).flatMap { $0.weighed.map(\.path) }) }
 
     /// False when there is nothing left to do.
     private func refresh() async -> Bool {

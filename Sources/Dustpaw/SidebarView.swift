@@ -12,6 +12,7 @@ struct SidebarView: View {
             SidebarItem(page: .optimize, icon: .sliders)
             SidebarItem(page: .history, icon: .history)
             group("Your Mac")
+            SidebarItem(page: .calendar, icon: .calendar)
             SidebarItem(page: .files, icon: .folder)
             SidebarItem(page: .dev, icon: .toolbox)
             Spacer(minLength: 0)
