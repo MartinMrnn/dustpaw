@@ -133,7 +133,7 @@ Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
 - **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
-- **No account, no tracking.** Dustpaw goes online only when you click Check for updates, and sends nothing but the names of your tools to the sites they come from.
+- **No account, no tracking.** Dustpaw goes online only when you check for updates, or update a tool. It sends the names of your tools to the sites they come from, and your country to the App Store. Nothing else.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash. Like any cleaner, use it at your own risk and keep a backup.
 

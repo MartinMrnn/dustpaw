@@ -158,7 +158,7 @@ struct AskUpdatesView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Check for updates?").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Text("Dustpaw goes online only when you click this. It sends the names of your tools to the sites they come from, such as npm, PyPI, crates.io, GitHub or the App Store. Nothing else leaves your Mac.")
+            Text("Dustpaw goes online only when you ask. It sends the names of your tools to the sites they come from, such as npm, PyPI, crates.io, GitHub or the App Store, which also gets your country. Nothing else leaves your Mac.")
                 .font(.system(size: 12.5)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { updates.isAsking = false }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)

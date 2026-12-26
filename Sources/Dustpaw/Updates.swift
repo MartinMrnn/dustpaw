@@ -37,7 +37,7 @@ extension Program: Updatable { var key: String { upgrade ?? id } }
 extension Gear: Updatable { var key: String { upgrade ?? id } }
 extension AppItem: Updatable { var key: String { path } }
 
-/// Asks for the newest versions. It goes online, so only after a click. Only names leave, for the site each one comes from.
+/// Asks for the newest versions. It goes online, so only after a click. Only names leave, for the site each one comes from, and the country for the App Store: it has one shop for each.
 struct Updates: Sendable {
     /// `silent`: no answer, which says nothing of the tool.
     enum Answer: Equatable, Sendable { case version(String), cantTell, silent }
