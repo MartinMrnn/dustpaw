@@ -112,10 +112,13 @@ struct Block: Identifiable, Equatable, Sendable {
     func slices(_ state: State, most: Int = 4) -> [Slice] {
         guard let bytes = sizes[state], let count = counts[state] else { return [] }
         guard !parts.isEmpty else { return [Slice(part: nil, name: Dustpaw.count(count, noun), names: [name], noun: noun, marks: marks, state: state, bytes: bytes, count: count)] }
-        let all = parts.filter { $0.counts[state] != nil }.map { Slice(part: $0.id, name: $0.name, names: [$0.name], noun: $0.noun, marks: $0.marks.union([$0.owner].compactMap { $0 }), state: state, bytes: $0.sizes[state]!, count: $0.counts[state]!) }.sorted { $0.bytes > $1.bytes }
-        guard all.count > most else { return all }
-        let rest = all.dropFirst(most - 1)
-        return all.prefix(most - 1) + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), noun: Set(rest.map(\.noun)).count == 1 ? rest.first!.noun : noun, marks: rest.reduce(into: []) { $0.formUnion($1.marks) }, state: state, bytes: rest.reduce(0) { $0 + $1.bytes }, count: rest.reduce(0) { $0 + $1.count })]
+        // Asked at each change of size, for hundreds of parts: only the ones on screen are made.
+        let all = parts.indices.compactMap { index in parts[index].sizes[state].map { (index: index, bytes: $0) } }.sorted { $0.bytes > $1.bytes }
+        func marks(_ part: Block) -> Set<Owner> { part.owner.map { part.marks.union([$0]) } ?? part.marks }
+        let shown = all.prefix(all.count > most ? most - 1 : most).map { one in let part = parts[one.index]; return Slice(part: part.id, name: part.name, names: [part.name], noun: part.noun, marks: marks(part), state: state, bytes: one.bytes, count: part.counts[state]!) }
+        guard all.count > most else { return shown }
+        let rest = all.dropFirst(most - 1).map { parts[$0.index] }, nouns = Set(rest.map(\.noun))
+        return shown + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), noun: nouns.count == 1 ? nouns.first! : noun, marks: rest.reduce(into: []) { $0.formUnion(marks($1)) }, state: state, bytes: rest.reduce(0) { $0 + $1.sizes[state]! }, count: rest.reduce(0) { $0 + $1.counts[state]! })]
     }
 }
 
