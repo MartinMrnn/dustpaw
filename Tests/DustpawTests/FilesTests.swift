@@ -105,6 +105,17 @@ private final class Home {
     #expect(apps.allSatisfy { $0.size >= 1_100_000 }, "worked out here when Spotlight does not know")
 }
 
+/// An update of macOS puts the apps back one after the other, in less than a minute.
+@Test func anUpdateOfTheSystemIsNotTheDayAppsArrived() {
+    func at(_ day: Double, _ second: Double = 0) -> Date { Date(timeIntervalSince1970: 1_700_000_000 + day * 86400 + second) }
+    let update = (0..<6).map { at(20, Double($0) * 7) }, all = update + [at(20, 4000), at(12)]
+    func day(_ added: Date, _ changed: Date, _ created: Date) -> Date { AppItem.arrival(added, among: all, changed: changed, created: created) }
+    #expect(update.allSatisfy { day($0, at(9), at(3)) == at(9) }, "their last update")
+    #expect(day(update[0], at(1), at(3)) == at(3), "a maker may date an app before it was installed")
+    #expect(day(update[0], at(21), at(3)) == at(21) && day(update[0], update[0], update[0]) == update[0], "really changed since, or copied together that day")
+    #expect(day(at(20, 4000), at(9), at(3)) == at(20, 4000) && day(at(12), at(9), at(3)) == at(12), "alone, it did arrive")
+}
+
 @Test func theListSearchesFiltersAndSorts() {
     let listing = Listing(title: "", summary: "", value: "", empty: .init(icon: .copy, title: "", text: ""), entries: [
         Entry(id: "a", name: "b10.mov", detail: "Movies", value: "x", order: 2, size: 5, filters: ["Visible"], tools: [.codex]),

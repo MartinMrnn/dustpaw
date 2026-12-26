@@ -185,7 +185,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <details>
 <summary>How the Calendar picks a day</summary>
 
-- It is the day something was added to its folder on this Mac, whatever the date its author gave it. An app is at the day of its last update.
+- It is the day something was added to its folder on this Mac, whatever the date its author gave it. An app is at the day of its last update. An update of macOS puts most apps back in the same minute: that day does not count for them, and Dustpaw goes by their own dates.
 - What has left since is not there: macOS keeps no trace of it.
 - Caches are left out: they come and go. So is what apps write in all the time, such as a database or a virtual disk: it has no day of its own.
 - What a project holds counts with the project.

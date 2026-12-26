@@ -112,7 +112,7 @@ struct FilesList: View {
     var body: some View {
         BrowseView(listing, filter: state.flatMap { FileBlocks.words.names[$0] }, remove: remove) { entry in
             if isApps, let app = files.apps?.first(where: { $0.path == entry.id }) {
-                Facts([("Version", app.version ?? "Unknown"), ("Size", bytes(Double(app.size))), ("Last opened", app.opened.map(date) ?? unknown), ("Added", added(app.path)), ("Where", files.folder(of: app.path))] + (updateWords(app, ai.newest).map { [("Updates", $0)] } ?? []))
+                Facts([("Version", app.version ?? "Unknown"), ("Size", bytes(Double(app.size))), ("Last opened", app.opened.map(date) ?? unknown), ("Last change", date(app.changed)), ("Where", files.folder(of: app.path))] + (updateWords(app, ai.newest).map { [("Updates", $0)] } ?? []))
                 if app.newer(ai.newest) != nil { AppUpdate(path: app.path) }
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
                 FileButtons(url: URL(fileURLWithPath: app.path), missing: { files.forget([app.path]) }, remove: app.needsPassword ? nil : { remove(entry) })

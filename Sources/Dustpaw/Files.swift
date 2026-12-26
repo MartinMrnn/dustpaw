@@ -83,6 +83,11 @@ struct AppItem: Identifiable, Equatable, Codable, Sendable {
     /// From the App Store or an installer: only the Finder can ask for it.
     let needsPassword: Bool
     var id: String { path }
+
+    /// An update of macOS puts the apps back, all in the same minute: that day says nothing, and what they say of themselves tells more.
+    static func arrival(_ added: Date, among all: [Date], changed: Date, created: Date) -> Date {
+        max(changed, all.count { abs($0.timeIntervalSince(added)) < 60 } < 5 ? added : created)
+    }
 }
 
 /// What is in the home folder. Everything here reads, nothing writes.
@@ -249,11 +254,15 @@ struct HomeScan: Codable, Sendable {
             ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? [])
                 .filter { let v = try? $0.resourceValues(forKeys: keys); return v?.isDirectory == true && v?.isSymbolicLink != true }
         }
-        return folders.flatMap(inside).flatMap { $0.pathExtension == "app" ? [$0] : inside($0).filter { $0.pathExtension == "app" } }.map { app in
-            let known = MDItemCreateWithURL(nil, app as CFURL), days = try? app.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
+        let found = folders.flatMap(inside).flatMap { $0.pathExtension == "app" ? [$0] : inside($0).filter { $0.pathExtension == "app" } }.map { app in
+            (app, days: try? app.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey, .creationDateKey]))
+        }
+        let arrivals = found.compactMap { $0.days?.addedToDirectoryDate }
+        return found.map { app, days in
+            let known = MDItemCreateWithURL(nil, app as CFURL)
             return AppItem(path: app.path, version: Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String,
                            size: known.flatMap { MDItemCopyAttribute($0, "kMDItemPhysicalSize" as CFString) as? Int } ?? weight(of: app),
-                           changed: max(days?.addedToDirectoryDate ?? .distantPast, days?.contentModificationDate ?? .distantPast), opened: lastOpened(app.path),
+                           changed: AppItem.arrival(days?.addedToDirectoryDate ?? .distantPast, among: arrivals, changed: days?.contentModificationDate ?? .distantPast, created: days?.creationDate ?? .distantPast), opened: lastOpened(app.path),
                            needsPassword: ![app, app.deletingLastPathComponent()].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) })
         }.sorted { $0.size > $1.size }
     }
