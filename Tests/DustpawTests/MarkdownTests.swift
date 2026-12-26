@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Dustpaw
 
@@ -49,6 +49,33 @@ private func words(_ part: Markdown.Part) -> String { String(part.text.character
     #expect(words(page.parts[6]) == "<IMPORTANT>" && words(page.parts[7]) == "Never shout." && words(page.parts[9]) == "<b>\nsay hello")
     #expect(page.parts[10].rows.map { $0.map { String($0.characters) } } == [["Say", "Not"], ["use", "utilize"], ["now", ""]])
     #expect(page.parts[12].isQuote && !page.parts[1].isQuote && Set(page.parts.map(\.id)).count == page.parts.count)
+}
+
+/// With a long cell, the grid of macOS was drawn over what follows it: here a blue link, with nothing dark allowed under it.
+@MainActor @Test(arguments: [320.0, 600.0]) func nothingIsDrawnOverWhatFollowsATable(width: Double) async throws {
+    let long = String(repeating: "a long command, then its answer ", count: 20)
+    let page = Markdown("| Need | Command |\n|---|---|\n| Look for a page by its title | short |\n| Send a picture | \(long) |\n\n[████](https://example.com)")
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 1400), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let view = NSHostingView(rootView: ScrollView { PageText(page: page) }.frame(width: width, height: 1400).background(.white))
+    window.contentView = view
+    try await Task.sleep(for: .milliseconds(50))
+    view.layoutSubtreeIfNeeded()
+    let map = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: map)
+    let data = try #require(map.bitmapData), step = map.bitsPerPixel / 8
+    var blue = 0, dark = 0
+    for y in 0..<map.pixelsHigh {
+        for x in 0..<map.pixelsWide {
+            let dot = data + y * map.bytesPerRow + x * step
+            if dot[0] < 70, dot[2] > 180 { blue = y } else if dot[0] < 120, dot[2] < 120 { dark = y }
+        }
+    }
+    #expect(dark > 0 && blue > dark, "blue \(blue), dark \(dark)")
+}
+
+@Test func aNarrowColumnTakesWhatItNeeds() {
+    #expect(TableLayout.widths([120, 4000], in: 600) == [120, 600 - 120 - 18] && TableLayout.widths([100, 80], in: 600) == [100, 80] && TableLayout.widths([4000, 4000], in: 600) == [291, 291])
 }
 
 @Test func aLongTextIsCutAndNothingElseIsRead() throws {

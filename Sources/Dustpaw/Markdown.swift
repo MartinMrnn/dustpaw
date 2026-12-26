@@ -185,7 +185,7 @@ private struct PageSheet: View {
 }
 
 /// The text itself.
-private struct PageText: View {
+struct PageText: View {
     let page: Markdown
     /// For the small page: only what fits.
     var most = Int.max
@@ -224,16 +224,56 @@ private struct PageText: View {
         case .table: TableView(rows: part.rows)
         }
     }
-    private struct TableView: View {
-        let rows: [[AttributedString]]
-        var body: some View {
-            Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 8) {
-                ForEach(rows.indices, id: \.self) { row in
-                    if row > 0 { Theme.line.frame(height: 1).gridCellUnsizedAxes(.horizontal) }
-                    GridRow { ForEach(rows[row].indices, id: \.self) { Text(rows[row][$0]).fontWeight(row == 0 ? .semibold : nil).fixedSize(horizontal: false, vertical: true) } }
-                }
+}
+
+struct TableView: View {
+    let rows: [[AttributedString]]
+    var body: some View {
+        let cells = rows.flatMap { $0 }, columns = rows.first?.count ?? 0
+        TableLayout(columns: columns) {
+            ForEach(cells.indices, id: \.self) { Text(cells[$0]).fontWeight($0 < columns ? .semibold : nil) }
+            ForEach(0..<max(0, rows.count - 1), id: \.self) { _ in Theme.line }
+        }
+        .font(.system(size: 12.5)).padding(12).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
+    }
+}
+/// The cells, row by row, then the lines between the rows. Not a `Grid`: in a page that scrolls, a long cell was drawn over what follows.
+struct TableLayout: Layout {
+    let columns: Int
+    static let gap = CGSize(width: 18, height: 17)
+
+    /// A narrow column takes what it needs. The others share what is left.
+    static func widths(_ ideal: [Double], in width: Double) -> [Double] {
+        var widths = ideal, left = width - Double(gap.width) * Double(ideal.count - 1), wide = Set(ideal.indices)
+        while let narrow = wide.first(where: { ideal[$0] <= left / Double(wide.count) }) { left -= ideal[narrow]; wide.remove(narrow) }
+        for column in wide { widths[column] = max(0, left / Double(wide.count)) }
+        return widths
+    }
+    private func measure(_ subviews: Subviews, _ width: CGFloat?) -> (widths: [Double], heights: [Double]) {
+        guard columns > 0 else { return ([], []) }
+        let lines = (subviews.count + 1) / (columns + 1), cells = subviews.prefix(lines * columns)
+        var ideal = Array(repeating: 0.0, count: columns)
+        for (index, cell) in cells.enumerated() { ideal[index % columns] = max(ideal[index % columns], Double(cell.sizeThatFits(.unspecified).width.rounded(.up))) }
+        let widths = width.map { Self.widths(ideal, in: Double($0)) } ?? ideal
+        var heights = Array(repeating: 0.0, count: lines)
+        for (index, cell) in cells.enumerated() { heights[index / columns] = max(heights[index / columns], Double(cell.sizeThatFits(ProposedViewSize(width: widths[index % columns], height: nil)).height)) }
+        return (widths, heights)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (widths, heights) = measure(subviews, proposal.width)
+        return CGSize(width: widths.reduce(0, +) + Double(max(0, widths.count - 1)) * Double(Self.gap.width), height: heights.reduce(0, +) + Double(max(0, heights.count - 1)) * Double(Self.gap.height))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (widths, heights) = measure(subviews, bounds.width)
+        var y = Double(bounds.minY)
+        for row in heights.indices {
+            var x = Double(bounds.minX)
+            for column in 0..<columns {
+                subviews[row * columns + column].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: widths[column], height: heights[row]))
+                x += widths[column] + Double(Self.gap.width)
             }
-            .font(.system(size: 12.5)).padding(12).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
+            y += heights[row] + Double(Self.gap.height)
+            if row < heights.count - 1 { subviews[heights.count * columns + row].place(at: CGPoint(x: Double(bounds.minX), y: y - Double(Self.gap.height) / 2 - 0.5), proposal: ProposedViewSize(width: bounds.width, height: 1)) }
         }
     }
 }
