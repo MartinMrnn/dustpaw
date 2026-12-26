@@ -102,9 +102,21 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     #expect(map.root.trail(to: "/gone") == nil)
 }
 
-@Test func howMuchOfItIsOutOfSight() {
-    let shares: [(Int, String?)] = [(66, "Two thirds of it is"), (50, "Half of it is"), (100, "All of it is"), (10, nil)]
-    for (part, words) in shares { #expect(RoomMap.share(part, of: 100) == words) }
+/// What another page lists is a door to it, never a second list.
+@Test func aDoorLeadsToThePageThatListsIt() {
+    let things = [leftover(.project, "shop-app", 60, .inUse), leftover(.temporary, "/private/tmp/claude-501/shop/1", 9, .unused)]
+    let map = draw([file("Movies/trip.mov", 100, days: 500, .videos)], pieces: [piece(".models", .tool, 14), piece("Library/Application Support/Notes", .appData, 20), piece("shop-app", .project, 60)], leftovers: things)
+    let doors: [Room] = Room.allCases.filter { $0.door != nil }
+    #expect(doors == [.code, .temporary, .tools, .caches, .homebrew])
+    #expect(map.sizes == ["Movies": 100, "Code": 60, "Temporary": 9, "AI and tools": 14, "App data": 20], "a door says what is behind it")
+    #expect(map.inside.parts.map(\.id) == ["Movies", "App data", "AI and tools"], "and opens nothing here, but what no other page lists")
+    let folders = map.inside.opened(["AI and tools"])
+    #expect(folders == ["AI and tools", RoomMap.folders])
+    #expect(map.inside.steps(folders) == [[]], "one step back is the page of the places")
+    // The ways exist on the other page.
+    let tool = DevBlocks.Thing(id: "jq", bytes: 1, state: .inUse, owner: .unknown, family: .tools, group: .init(.tools, "Homebrew", "Homebrew", "tool", .terminalMenu))
+    let dev = DevBlocks.tree(DevBlocks.things(things, [], [], [], sizes: [:], owners: [:]) + [tool], .family)
+    for room in doors { if let door = room.door, door.page == .dev { #expect(dev.way(door.trail).count == door.trail.count + 1, "\(room)") } }
 }
 
 /// From the disk to the page, and to the file that remembers.

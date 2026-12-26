@@ -7,7 +7,9 @@ struct FilesView: View {
     var body: some View {
         VStack(spacing: 10) {
             RefusedLine()
-            if let blocks = files.blocks, blocks.count > 0 {
+            if files.cut == .place {
+                PlacesView()
+            } else if let blocks = files.blocks, blocks.count > 0 {
                 BlocksView(root: blocks, words: { _ in files.lens.words }) { block, state in
                     // Another way to look at the page is another list.
                     FilesList(block: block, state: state, lens: files.lens).id(files.lens)
@@ -37,14 +39,34 @@ struct RefusedLine: View {
 /// Next to the cat.
 struct FilesHead: View {
     @Environment(FilesModel.self) private var files
+    @Environment(AIModel.self) private var ai
+    @Environment(MapModel.self) private var rooms
     @Environment(Model.self) private var model
 
     var body: some View {
-        @Bindable var files = files
-        BlocksHead(page: .files, root: files.blocks, eyebrow: "What you keep on this Mac", summary: summary, words: { _ in files.lens.words }, read: read, again: files.readAgain) {
+        let isByPlace = files.cut == .place
+        BlocksHead(page: .files, root: isByPlace ? rooms.map?.inside : files.blocks, eyebrow: "What you keep on this Mac", summary: isByPlace ? places : summary, words: { isByPlace ? model.trail.isEmpty ? Self.words : Days.words($0) : files.lens.words },
+                   read: isByPlace ? lastReading(files, ai) : read, again: { files.readAgain(); if isByPlace { ai.reload() } }) {
             // Nobody has an app twice.
-            if files.lens == .year, files.blocks?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() } else { Choice(options: FileBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: $files.lens) }
+            if files.cut == .kind, files.blocks?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() } else {
+                Choice(options: FilesModel.Cut.allCases.map { ($0, $0.rawValue) }, chosen: Binding { files.cut } set: { cut in
+                    // A place is not a kind: the way down is not the same.
+                    if (cut == .place) != isByPlace { model.open([]) }
+                    files.cut = cut
+                })
+            }
         }
+    }
+    /// On the places themselves, only the blue stands for something.
+    private static let words = BlockWords(names: [.unused: FileBlocks.Lens.year.rawValue], labels: [:])
+
+    private func places(_ block: Block) -> [String] {
+        guard !model.trail.isEmpty else {
+            // The same figure as by kind.
+            return [files.blocks?.sizes[.unused].map { "\(brief($0)) was not opened for a year." } ?? "Where everything is."]
+        }
+        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal ? "was not opened for a year" : "is no longer used")." }
+        return [size] + [unused].compactMap { $0 }
     }
 
     private var read: LastReading {

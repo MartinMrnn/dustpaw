@@ -146,11 +146,11 @@ private final class Home {
     let home = try Home()
     try home.add("a.mov"); try home.add("b.mov")
     let files = FilesModel(home: home.url)
-    files.open(); files.lens = .twice
+    files.open(); files.cut = .twice
     for _ in 0..<500 where files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
     let date = files.scan!.date
     #expect(files.copies!.count == 1)
-    files.lens = .year; files.open(); try await Task.sleep(for: .milliseconds(100))
+    files.cut = .place; #expect(files.lens == .year); files.cut = .kind; files.open(); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
 }
 

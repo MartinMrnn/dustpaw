@@ -12,10 +12,9 @@ struct SidebarView: View {
             SidebarItem(page: .optimize, icon: .sliders)
             SidebarItem(page: .history, icon: .history)
             group("Your Mac")
-            SidebarItem(page: .calendar, icon: .calendar)
             SidebarItem(page: .files, icon: .folder)
             SidebarItem(page: .dev, icon: .toolbox)
-            SidebarItem(page: .map, icon: .map)
+            SidebarItem(page: .calendar, icon: .calendar)
             Spacer(minLength: 0)
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

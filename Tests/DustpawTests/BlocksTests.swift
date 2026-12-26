@@ -142,6 +142,24 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     model.open(["Videos"]); model.go(.clean); model.go(.files); #expect(model.trail.isEmpty)
 }
 
+@MainActor @Test func theWayBackGoesOutByTheDoor() {
+    let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
+    func page(_ ids: String...) -> Block { Block(id: "root", name: "root", parts: ids.map { Block(id: $0, name: $0, parts: [leaf("a", 1), leaf("b", 1)]) }) }
+    let files = page("Movies", "Music"), dev = page("Projects", "Command line")
+    model.go(.files); #expect(model.behind(files) == nil, "nowhere to go from the top")
+    model.open(["Movies"]); model.open(["Movies", "a"])
+    model.goBack(files); #expect(model.trail == ["Movies"], "one step at a time")
+    // From a place to another page, and further.
+    model.visit(.dev, ["Projects"], sought: "shop"); #expect(model.page == .dev && model.trail == ["Projects"] && model.sought == "shop")
+    model.open(["Projects", "a"]); model.goBack(dev); #expect(model.page == .dev && model.trail == ["Projects"])
+    model.goBack(dev); #expect(model.page == .files && model.trail == ["Movies"] && model.sought == nil, "where it came from")
+    model.goBack(files); #expect(model.trail.isEmpty && model.behind(files) == nil)
+    // To a page without blocks.
+    model.visit(.clean); model.goBack(nil); #expect(model.page == .files)
+    // The menu forgets the door.
+    model.visit(.dev); model.go(.dev); #expect(model.behind(dev) == nil)
+}
+
 /// Every hour, the files are read again while the page is open.
 @MainActor @Test func theSameFilesDrawNothingAgain() async throws {
     let place = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())")
