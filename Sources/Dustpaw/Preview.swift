@@ -19,7 +19,7 @@ struct FilePicture: View {
         let isElsewhere = url.isElsewhere
         ZStack {
             if let picture {
-                Button { QuickLook.shared.toggle() } label: { look(picture).overlay(alignment: .bottomTrailing) { if isHovered, !isElsewhere { hint } } }
+                Button { QuickLook.shared.toggle() } label: { look(picture).overlay(alignment: .bottomTrailing) { if isHovered, !isElsewhere { ExpandHint() } } }
                     .buttonStyle(.plain)
                     .onHover { isHovered = $0 }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { source.frame = $0 }
@@ -51,9 +51,9 @@ struct FilePicture: View {
                 .shadow(color: Theme.text.opacity(0.12), radius: 2, y: 1)
         }
     }
-    private var hint: some View {
-        IconView(.expand).frame(width: 24, height: 24).background(.white.opacity(0.92), in: .rect(cornerRadius: 7)).shadow(color: Theme.text.opacity(0.18), radius: 1.5, y: 1).padding(6)
-    }
+}
+struct ExpandHint: View {
+    var body: some View { IconView(.expand).frame(width: 24, height: 24).background(.white.opacity(0.92), in: .rect(cornerRadius: 7)).shadow(color: Theme.text.opacity(0.18), radius: 1.5, y: 1).padding(6) }
 }
 
 extension URL {
@@ -81,6 +81,8 @@ final class QuickLook: NSObject, @preconcurrency QLPreviewPanelDataSource, @prec
         var frame = CGRect.zero
         /// Called instead when the file is gone.
         var missing: () -> Void = {}
+        /// In place of the preview of macOS, that shows Markdown as it is typed.
+        var open: (() -> Void)?
     }
     private var source: Source?
     private var file: URL? { source?.url.flatMap { $0.isElsewhere ? nil : $0 } }
@@ -99,6 +101,7 @@ final class QuickLook: NSObject, @preconcurrency QLPreviewPanelDataSource, @prec
 
     /// False when there is nothing to open: the key is then left alone.
     @discardableResult func toggle() -> Bool {
+        if let open = source?.open { open(); return true }
         guard let source, let file, let panel = QLPreviewPanel.shared() else { return false }
         if panel.isVisible { panel.orderOut(nil) }
         else if !file.isThere { source.missing() }

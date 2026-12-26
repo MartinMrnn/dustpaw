@@ -79,7 +79,7 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows what your AI tools left behind
 
-**AI and dev** puts your projects, your command line tools, the languages your code needs, your conversations with AI tools, and your skills and connectors in five blocks. Point at one, or at a part of it, to read what it is. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI. While Dustpaw reads, each type already has its place, and shows “Reading…” until its size is known.
+**AI and dev** puts your projects, your command line tools, the languages your code needs, your conversations with AI tools, and your skills and connectors in five blocks. Point at one, or at a part of it, to read what it is. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI. While Dustpaw reads, each type already has its place, and shows “Reading…” until its size is known. Choose a skill, an agent or a file of instructions to see its text, laid out as a page. A click, or Space, opens all of it.
 
 ![AI and dev: projects, command line tools, languages, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
 
@@ -179,6 +179,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded. See `Files.swift`.
 - Previews are drawn by macOS, which keeps small copies for itself, as it does for the Finder. A file that stayed in iCloud shows its icon: a preview would download it. See `Preview.swift`.
+- Skills, agents and instructions are read from their Markdown file when you choose them, up to 200 KB. Pictures in them are never fetched, and a link opens your browser only when you click it. Connectors have no preview: their settings may hold keys. See `Markdown.swift`.
 
 </details>
 
