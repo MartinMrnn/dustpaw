@@ -10,7 +10,7 @@ struct DustpawApp: App {
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let files = FilesModel(home: home, places: Place.all(home: home), file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
+        let files = FilesModel(home: home, places: Place.all(home: home), apps: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")], file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
         _files = State(initialValue: files)
         _ai = State(initialValue: ai)
         _trash = State(initialValue: Trash(files: files, ai: ai))
@@ -67,7 +67,7 @@ struct RootView: View {
         Group {
             if model.hasMole {
                 GeometryReader { geo in
-                    let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21))
+                    let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21)), hero = model.page.hasBlocks ? 132 : height
                     let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), stage = model.isOnStage ? Stage(size: panel) : nil
                     HStack(spacing: 0) {
                         // The menu stays in sight while the page changes: its rings keep their moves.
@@ -76,13 +76,13 @@ struct RootView: View {
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isEditing)
                         VStack(spacing: 0) {
                             // Out of sight on the lists, not gone: the cat would load again on the way back.
-                            HeroView(height: height, isNarrow: geo.size.width < 1010, stage: stage)
-                                .frame(height: isList ? 0 : stage?.size.height ?? height, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
+                            HeroView(height: hero, isNarrow: geo.size.width < 1010, stage: stage)
+                                .frame(height: isList ? 0 : stage?.size.height ?? hero, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
                             ZStack { content }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
                                 // Next to the details, never over their buttons.
-                                .overlay(alignment: .bottomLeading) { if isList { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
+                                .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
                         .modifier(StageSet(stage: Stage(size: panel)))
                         // Over the cat too: the dimmed page has no edge.
@@ -140,7 +140,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
-        case .apps, .large, .old, .duplicates: FilesView(page: model.page).transition(.opacity)
+        case .files: FilesView().transition(.opacity)
         case .toolbox: ToolboxView().transition(.opacity)
         case .programs: ProgramsView().transition(.opacity)
         case .conversations: ConversationsView().transition(.opacity)

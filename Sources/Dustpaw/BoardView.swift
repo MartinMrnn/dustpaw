@@ -292,7 +292,7 @@ struct BoardView: View {
 
     private func arrange(_ board: Board, _ message: String) {
         // Putting it there is asking for it.
-        if model.board.places[.category] == nil, board.places[.category] != nil { files.open(.large) }
+        if model.board.places[.category] == nil, board.places[.category] != nil { files.read() }
         model.arrange(board)
         AccessibilityNotification.Announcement(message).post()
     }

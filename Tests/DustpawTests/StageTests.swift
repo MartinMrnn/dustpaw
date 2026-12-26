@@ -18,7 +18,7 @@ private extension Orbit {
 @MainActor @Test func theCatsPageIsNotMadeAgainOnStage() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: nil)
     defer { try? FileManager.default.removeItem(at: file) }
-    func hero(_ stage: Stage?) -> some View { HeroView(height: 160, isNarrow: false, stage: stage).environment(model).frame(width: 864, height: 754) }
+    func hero(_ stage: Stage?) -> some View { HeroView(height: 160, isNarrow: false, stage: stage).environment(model).environment(FilesModel()).frame(width: 864, height: 754) }
     let host = NSHostingView(rootView: hero(nil)); host.layoutSubtreeIfNeeded()
     func page(in view: NSView) -> CatWebView? { view as? CatWebView ?? view.subviews.lazy.compactMap(page).first }
     let page = try #require(page(in: host))
@@ -150,12 +150,13 @@ private extension Orbit {
     model.go(.clean)
     #expect(model.heading == .clean && model.page == .overview && !model.isOnStage, "the menu answers at once, the page waits")
     #expect(hide() == 1 && model.page == .clean && model.isOnStage)
-    model.go(.large); #expect(model.page == .clean && hide() == 1 && model.page == .large)
-    model.go(.old); #expect(model.page == .old && hidden.isEmpty, "the lists share one place")
-    model.go(.overview); model.go(.old); #expect(model.page == .old && hide() == 2 && model.page == .old && model.heading == .old, "the last click wins")
+    model.go(.programs); #expect(model.page == .clean && hide() == 1 && model.page == .programs)
+    model.go(.repos); #expect(model.page == .repos && hidden.isEmpty, "the lists share one place")
+    model.go(.files); #expect(model.page == .repos && hide() == 1 && model.page == .files, "the cat comes back")
+    model.go(.overview); model.go(.repos); #expect(model.page == .files && hide() == 2 && model.page == .repos && model.heading == .repos, "the last click wins")
 
     model.preview(.optimize)
-    #expect(model.page == .old && !model.isRunning && hide() == 1 && model.page == .optimize && model.isRunning)
+    #expect(model.page == .repos && !model.isRunning && hide() == 1 && model.page == .optimize && model.isRunning)
     model.cancel(); #expect(!model.isRunning && hidden.isEmpty, "the cat was on stage and stays there")
 
     // Cards take the place of the cat, and the other way round.

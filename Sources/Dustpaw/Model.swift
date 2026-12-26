@@ -58,9 +58,11 @@ struct Issue: Equatable {
 
 /// What the sidebar opens.
 enum Page: String, CaseIterable {
-    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", apps = "Apps", large = "Large files", old = "Old files", duplicates = "Duplicates", toolbox = "Toolbox", programs = "Command line", conversations = "Conversations", repos = "Projects"
+    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", files = "Files", toolbox = "Toolbox", programs = "Command line", conversations = "Conversations", repos = "Projects"
+    /// Blocks that open, under the cat.
+    var hasBlocks: Bool { self == .files }
     /// A list takes the whole page: no cat on top.
-    var isList: Bool { self != .overview && action == nil }
+    var isList: Bool { self != .overview && action == nil && !hasBlocks }
     var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }
 }
 extension Action { var page: Page { self == .clean ? .clean : .optimize } }
@@ -111,6 +113,11 @@ final class Model {
     private(set) var page = Page.overview
     /// Where the menu points: at once, when `page` waits for the old one to be out of sight.
     private(set) var heading = Page.overview
+    /// The blocks opened on this page, one inside the other.
+    private(set) var trail: [String] = []
+    /// The colour someone clicked: the list opens on it.
+    private(set) var state: Block.State?
+    func open(_ trail: [String], state: Block.State? = nil) { (self.state, self.trail) = (state, trail) }
     /// Hides the page, makes the change, shows it again. The window sets it: without one, there is nothing to hide.
     @ObservationIgnored var turn: (@escaping () -> Void) -> Void = { $0() }
     /// Finished while their page was closed: the cat tells about them on Overview.
@@ -200,6 +207,7 @@ final class Model {
             isPointing = false
             if page != .overview { isEditing = false }
             self.page = page
+            open([])
             if let action = page.action, !isOld {
                 news.removeAll { $0.action == action }
                 if pending(action) != nil { shown.insert(action) }
@@ -592,6 +600,8 @@ final class Model {
 
     var mood: Mood {
         if let reopened { return mood(of: reopened) }
+        // Its words are next to it: see `BlocksHead`.
+        if page.hasBlocks { return Mood(level: .good, act: .clean, title: page.rawValue, detail: "") }
         if let run, isRunning || page == .overview || run.action == page.action {
             if let failure { return Mood(level: .critical, act: .failed, title: "Something went wrong.", detail: failure) }
             // On its own page, the cat is at work too. Anywhere else, three dots.

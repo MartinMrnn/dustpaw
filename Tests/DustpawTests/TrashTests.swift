@@ -29,7 +29,7 @@ import Testing
     }
     func read() { files.scan = HomeScan.read(url); files.copies = HomeScan.copies(in: files.scan!.items) }
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: url.appending(path: path).path) }
-    var large: [String] { files.scan!.large.map { String($0.path.dropFirst(url.path.count + 1)) }.sorted() }
+    var there: [String] { files.scan!.items.map { String($0.path.dropFirst(url.path.count + 1)) }.sorted() }
 }
 
 @MainActor @Test func aFileGoesToTheTrashAndComesBack() throws {
@@ -37,12 +37,12 @@ import Testing
     try home.add("Desktop/film copy.mov")
     home.read()
     home.trash.move("film.mov", [film])
-    #expect(!home.exists("Movies/film.mov") && home.large == ["Desktop/film copy.mov"])
+    #expect(!home.exists("Movies/film.mov") && home.there == ["Desktop/film copy.mov"])
     #expect(home.files.copies!.isEmpty, "the other pages follow")
     #expect(home.trash.note?.text == "“film.mov” is in the Trash.")
     let undo = try #require(home.trash.note?.undo)
     undo()
-    #expect(home.exists("Movies/film.mov") && home.large.count == 2 && home.files.copies!.count == 1)
+    #expect(home.exists("Movies/film.mov") && home.there.count == 2 && home.files.copies!.count == 1)
     #expect(home.trash.note == nil)
 }
 
@@ -116,19 +116,20 @@ import Testing
     #expect(home.trash.note?.undo != nil, "the way back stays")
     try FileManager.default.removeItem(at: two)
     home.trash.move("two.mov", [two], risks: ["It is in use."])
-    #expect(home.trash.question == nil && home.large.isEmpty)
+    #expect(home.trash.question == nil && home.there.isEmpty)
 }
 
 @MainActor @Test func aListReadInTheMeantimeStays() throws {
-    let home = try Home(), app = try home.add("Applications/Paint.app/paint").deletingLastPathComponent()
-    try home.add("film.mov")
+    let home = try Home()
+    try home.add("Applications/Paint.app/paint"); try home.add("film.mov")
     home.files.apps = HomeScan.apps(in: [home.url.appending(path: "Applications")])
+    let app = URL(fileURLWithPath: try #require(home.files.apps?.first).path)
     home.trash.move("Paint", [app])
     #expect(home.files.apps!.isEmpty)
     home.read()
     let undo = try #require(home.trash.note?.undo)
     undo()
-    #expect(home.files.apps!.count == 1 && home.large == ["film.mov"], "not read yet when the app left")
+    #expect(home.files.apps!.count == 1 && home.there == ["film.mov"], "not read yet when the app left")
 }
 
 @MainActor @Test func theLastCopyStays() throws {

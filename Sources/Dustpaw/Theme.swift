@@ -21,6 +21,9 @@ enum Theme {
     /// Behind what is worth a look.
     static let caution = Color(hex: 0xFFF6E5)
 
+    /// What is still in use, next to the accent.
+    static let idle = Color(hex: 0xD5DBE3)
+
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)
 

@@ -90,14 +90,14 @@ private final class Mac {
     defer { defaults.removePersistentDomain(forName: name) }
     func model() -> FilesModel { FilesModel(home: mac.url, places: [place], file: file, defaults: defaults) }
     let first = model()
-    first.open(.large)
+    first.open()
     for _ in 0..<500 where !FileManager.default.fileExists(atPath: file.path) { try await Task.sleep(for: .milliseconds(10)) }
     let date = try #require(first.scan?.date)
     #expect(mac.words(first.scan!.pieces) == ["file a.mov", "file b.mov"] && mac.words(first.hidden!.pieces) == ["cache Library/Caches/web"])
     try FileManager.default.removeItem(at: mac.url.appending(path: "a.mov"))
     let second = model()
-    second.open(.large)
+    second.open()
     for _ in 0..<500 where second.scan == nil { try await Task.sleep(for: .milliseconds(10)) }
     #expect(abs(second.scan!.date.timeIntervalSince(date)) < 1, "read once")
-    #expect(second.scan!.large.count == 1 && second.scan!.pieces.count == 1 && second.hidden!.pieces.count == 1, "without what has gone")
+    #expect(second.scan!.items.count == 1 && second.scan!.pieces.count == 1 && second.hidden!.pieces.count == 1, "without what has gone")
 }
