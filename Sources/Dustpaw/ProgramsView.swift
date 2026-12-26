@@ -1,16 +1,16 @@
 import SwiftUI
 
 /// The tools that run by name in a terminal, and what keeps each one useful.
-struct ProgramsView: View {
+struct ProgramsList: View {
+    let block: Block
+    let state: Block.State?
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
 
     var body: some View {
-        BrowseView(listing, remove: remove) { entry in
+        BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
             if let program = ai.programs?.first(where: { $0.id == entry.id }) { ProgramDetails(program: program, remove: entry.canLeave ? { remove(entry) } : nil) }
         }
-        .onAppear { ai.open(.programs) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .programs) }
     }
 
     private func remove(_ entry: Entry) {
@@ -19,15 +19,12 @@ struct ProgramsView: View {
     }
 
     private var listing: Listing {
-        let all = (ai.programs ?? []).sorted { ($0.name, $0.id) < ($1.name, $1.id) }, sizes = all.compactMap { ai.sizes[$0.id] }
+        let wanted = Set(block.things)
         return Listing(
-            title: Page.programs.rawValue, summary: all.isEmpty ? "Tools without a window, that you or your AI run by name" : count(all.count, "tool") + (sizes.count == all.filter { $0.weighed != [] }.count ? ", \(total(sizes))" : ""),
-            value: "Last used", sort: .value, filters: ["Homebrew", "npm", "Python", "Others"].filter { name in all.contains { $0.filter == name } }, things: "tools",
-            empty: .init(icon: .terminalMenu, title: "No tools found", text: "Works with Homebrew, npm, pnpm, Bun, uv, pipx, pip, Rust and Go."),
-            progress: ai.programs == nil ? ("Looking for command line tools", "") : nil,
-            entries: all.map { one in
+            value: "Last used", sort: .value, filters: block.filters, things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
+            entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
                 Entry(id: one.id, name: one.name, detail: one.installer?.rawValue ?? "Installer unknown", value: one.use.words, order: one.use.order,
-                      size: ai.sizes[one.id].map(Double.init), filters: [one.filter], tools: one.tools, isFlagged: one.signal() != nil, canLeave: !one.items.isEmpty)
+                      size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters, tools: one.tools, canLeave: !one.items.isEmpty)
             })
     }
 }
@@ -49,7 +46,7 @@ private struct ProgramDetails: View {
         } else if remove == nil, program.neededBy.isEmpty {
             Text(program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
-        FileButtons(url: program.file, openTitle: nil, missing: { ai.reload(.programs) }, remove: remove)
+        FileButtons(url: program.file, openTitle: nil, missing: { ai.forgetMissing() }, remove: remove)
     }
 }
 

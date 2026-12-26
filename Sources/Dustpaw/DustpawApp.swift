@@ -141,10 +141,7 @@ struct RootView: View {
         switch model.page {
         case .overview: MetricsView().transition(.opacity)
         case .files: FilesView().transition(.opacity)
-        case .toolbox: ToolboxView().transition(.opacity)
-        case .programs: ProgramsView().transition(.opacity)
-        case .conversations: ConversationsView().transition(.opacity)
-        case .repos: ReposView().transition(.opacity)
+        case .dev: DevView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)
         case .clean, .optimize:
             if !model.isOnStage, let report = model.report {

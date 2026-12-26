@@ -153,15 +153,24 @@ private struct ColumnView: View, Equatable {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 13).fill(Theme.backdrop)
             HStack(spacing: 6) {
-                if let icon = block.icon, width >= 124 { IconView(icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32).background(Theme.selection, in: .rect(cornerRadius: 9)) }
+                if let owner = block.owner, width >= 124 { OwnerMark(owner: owner, size: 32) }
+                else if let icon = block.icon, width >= 124 { IconView(icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32).background(Theme.selection, in: .rect(cornerRadius: 9)) }
                 Text(brief(block.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().minimumScaleFactor(0.7).contentTransition(.numericText())
                     .frame(maxWidth: .infinity, alignment: width >= 124 ? .trailing : .leading)
             }
             .frame(height: 32).padding(.horizontal, 12).offset(y: 12)
             VStack(alignment: .leading, spacing: 3) {
-                Text(block.name).font(.system(size: 15, weight: .semibold)).minimumScaleFactor(0.8).lineLimit(1)
-                Text(block.line).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2)
+                // On two lines rather than cut, but never in the middle of a word.
+                ViewThatFits(in: .horizontal) {
+                    Text(block.name).fixedSize()
+                    Text(block.name).lineLimit(block.name.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
+                }
+                .font(.system(size: 15, weight: .semibold)).layoutPriority(1)
+                Text(block.line).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                OwnerMarks(marks: block.marks, size: 18).padding(.top, 3).padding(.leading, -1).layoutPriority(1)
             }
+            // What its name takes, the line under it gives.
+            .frame(maxWidth: .infinity, alignment: .leading).frame(maxHeight: (block.marks.isEmpty ? Shelf.head : Shelf.tall) - 57, alignment: .top).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12).offset(y: 55)
             ForEach(column.labels, id: \.state) { label in
                 ViewThatFits(in: .horizontal) {
@@ -173,7 +182,7 @@ private struct ColumnView: View, Equatable {
             ForEach(column.bars, id: \.slice.key) { bar in
                 Paint(state: bar.slice.state, radius: min(6, bar.frame.height / 2))
                     .overlay(alignment: .topLeading) {
-                        if bar.frame.height >= 20 { Text(bar.slice.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(bar.slice.state.ink).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 10).padding(.top, min(6, (bar.frame.height - 16) / 2)) }
+                        if bar.frame.height >= 20 { Text(bar.slice.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(bar.slice.state.ink).lineLimit(bar.frame.height >= 40 ? 2 : 1).minimumScaleFactor(0.85).padding(.horizontal, width < 124 ? 7 : 10).padding(.top, min(6, (bar.frame.height - 16) / 2)) }
                     }
                     .frame(width: max(0, bar.frame.width), height: bar.frame.height).offset(x: bar.frame.minX, y: bar.frame.minY)
             }
@@ -251,9 +260,9 @@ private struct Pointing: View {
     private func card(_ column: Shelf.Column, _ slice: Block.Slice?) -> HoverCard {
         let block = column.block
         guard let slice else {
-            return HoverCard(name: block.name, size: brief(block.bytes), facts: column.labels.map { .init(state: $0.state, text: "\(brief($0.bytes)) \(words.label($0.state))") })
+            return HoverCard(name: block.name, size: brief(block.bytes), marks: block.marks, facts: column.labels.map { .init(state: $0.state, text: "\(brief($0.bytes)) \(words.label($0.state))") })
         }
-        return HoverCard(name: block.parts.isEmpty ? block.name : slice.names.count > 3 ? slice.names.prefix(3).joined(separator: ", ") + " and \(slice.names.count - 3) more" : slice.names.formatted(.list(type: .and).locale(english)), size: brief(slice.bytes), facts: [.init(state: slice.state, text: "\(count(slice.count, block.noun)) \(words.label(slice.state))")])
+        return HoverCard(name: block.parts.isEmpty ? block.name : slice.names.count > 3 ? slice.names.prefix(3).joined(separator: ", ") + " and \(slice.names.count - 3) more" : slice.names.formatted(.list(type: .and).locale(english)), size: brief(slice.bytes), marks: slice.marks, facts: [.init(state: slice.state, text: "\(count(slice.count, slice.noun)) \(words.label(slice.state))")])
     }
 }
 

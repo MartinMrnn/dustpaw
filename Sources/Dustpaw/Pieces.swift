@@ -38,6 +38,10 @@ struct Cutter {
         ".build": ["Package.swift"], "target": ["Cargo.toml", "pom.xml"], "Pods": ["Podfile"], ".gradle": ["build.gradle", "build.gradle.kts"],
         "build": ["build.gradle", "build.gradle.kts", "CMakeLists.txt", "pubspec.yaml", "package.json"],
     ]
+    static func isBuild(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent, parent = (path as NSString).deletingLastPathComponent
+        return builds[name]?.contains { access("\(parent)/\($0)", F_OK) == 0 } == true || [".venv", "venv"].contains(name) && access(path + "/pyvenv.cfg", F_OK) == 0 || access(path + "/CACHEDIR.TAG", F_OK) == 0
+    }
     private var open: [Folder] = []
     /// Nothing in there is a piece of its own.
     private var closed: Int?
@@ -48,9 +52,9 @@ struct Cutter {
         let name = (path as NSString).lastPathComponent
         var folder = Folder(path: path, kind: kind, sort: sort, first: pieces.count)
         if closed == nil, !open.isEmpty {
-            func isThere(_ file: String) -> Bool { access((path as NSString).deletingLastPathComponent + "/" + file, F_OK) == 0 }
             if name == ".git" { open[open.count - 1].isProject = true }
-            folder.isBuild = Self.builds[name]?.contains(where: isThere) == true || [".venv", "venv"].contains(name) && access(path + "/pyvenv.cfg", F_OK) == 0
+            // CACHEDIR.TAG is met on the way.
+            folder.isBuild = (Self.builds[name] != nil || [".venv", "venv"].contains(name)) && Self.isBuild(path)
             if name == ".git" || kind == .file || folder.isBuild { closed = open.count }
         }
         open.append(folder)
