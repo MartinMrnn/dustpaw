@@ -102,12 +102,9 @@ struct RootView: View {
                             ZStack { content }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
-                                // Under the cat, that stands on the map.
-                                .zIndex(-1)
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
-                        .coordinateSpace(.named("page"))
                         .modifier(StageSet(stage: Stage(size: panel)))
                         // Over the cat too: the dimmed page has no edge.
                         .overlayPreferenceValue(CardFrames.self) { frames in

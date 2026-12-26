@@ -6,15 +6,13 @@ final class MapModel {
     /// Nil until the home folder has been read once.
     private(set) var map: RoomMap?
     private(set) var days = MapDays()
-    /// The room in the panel, and under the cat.
+    /// The room in the panel.
     var chosen: Room?
     var search = "" { didSet { if search != oldValue { look() } } }
     /// Nil without a search.
     private(set) var found: [RoomMap.Name]?
     /// What someone looked for: the list opens on it.
     var sought: String?
-    /// Where the cat stands, from the top left of the page.
-    var perch: CGPoint?
     /// The one to start with has the most to give back.
     var first: Room? { map?.root.parts.max { ($0.sizes[.unused] ?? 0, $1.name) < ($1.sizes[.unused] ?? 0, $0.name) }.flatMap { Room(rawValue: $0.id) } }
 
@@ -101,7 +99,7 @@ struct MapView: View {
         }
         .modifier(ReadsAll())
         .onAppear { QuickLook.shared.close(); if files.storage == nil { Task { await files.weigh(isWhole: false) } } }
-        .onDisappear { (rooms.search, rooms.perch) = ("", nil) }
+        .onDisappear { rooms.search = "" }
         .onChange(of: [files.blocks, ai.blocks], initial: true) { rooms.draw(files, ai) }
         .onChange(of: [files.scan?.date, files.hidden?.date, ai.date]) { rooms.draw(files, ai) }
         .onChange(of: model.trail.isEmpty) { if model.trail.isEmpty { rooms.sought = nil } }
@@ -176,18 +174,11 @@ private struct Plan: View {
             panel(chosen, system).frame(width: side).frame(maxHeight: .infinity).background(Theme.backdrop, in: .rect(cornerRadius: 13))
         }
         .padding(.horizontal, Self.margin).padding(.bottom, 18)
-        .onChange(of: chosen.flatMap { floor.rooms[$0] }, initial: true) { _, frame in perch(on: frame, geo.frame(in: .named("page"))) }
     }
     private func chosen(_ all: Set<Room>) -> Room? {
         if let found = rooms.found?.first { return found.room }
         if let chosen = rooms.chosen, all.contains(chosen) { return chosen }
         return rooms.first
-    }
-    /// On the edge of the room, out of the way of its name.
-    private func perch(on frame: CGRect?, _ page: CGRect) {
-        guard let frame else { rooms.perch = nil; return }
-        let x: CGFloat = page.minX + Self.margin + frame.maxX - 22, y: CGFloat = page.minY + frame.minY + 6
-        rooms.perch = CGPoint(x: x, y: y)
     }
 
     private func plan(_ floor: Floor, _ chosen: Room?, _ system: Int, isSmall: Bool) -> some View {

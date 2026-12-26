@@ -49,10 +49,12 @@ struct BlocksView<List: View>: View {
     @State private var turn = 0
 
     private static var margin: CGSize { CGSize(width: 24, height: 18) }
+    /// Room for the outline of a block that touches the top of the page.
+    private static var top: CGFloat { 4 }
 
     var body: some View {
         GeometryReader { geo in
-            let room = CGSize(width: geo.size.width - 2 * Self.margin.width, height: geo.size.height - Self.margin.height), levels = levels.isEmpty ? [model.trail] : levels
+            let room = CGSize(width: geo.size.width - 2 * Self.margin.width, height: geo.size.height - Self.margin.height - Self.top), levels = levels.isEmpty ? [model.trail] : levels
             ZStack {
                 ForEach(levels, id: \.self) { trail in
                     let isOver = trail == levels.last
@@ -88,7 +90,7 @@ struct BlocksView<List: View>: View {
                 }
             }
             .frame(width: room.width, height: room.height, alignment: .topLeading)
-            .padding(.horizontal, Self.margin.width).padding(.bottom, Self.margin.height)
+            .padding(.horizontal, Self.margin.width).padding(.top, Self.top).padding(.bottom, Self.margin.height)
         }
     }
 
@@ -98,7 +100,7 @@ struct BlocksView<List: View>: View {
 
     private func origin(of child: [String], in parent: [String], _ room: CGSize) -> CGRect? {
         guard child.starts(with: parent) else { return nil }
-        return Shelf(of: root.way(parent).last!, in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: 0)
+        return Shelf(of: root.way(parent).last!, in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: Self.top)
     }
 
     private func move(from old: [String], to new: [String]) {
@@ -263,10 +265,13 @@ private struct Pointing: View {
                     .background { RoundedRectangle(cornerRadius: aim.slice == nil ? 15 : min(8, frame.height / 2 + 2)).strokeBorder(.white, lineWidth: 1.5).padding(1.5) }
                     .frame(width: frame.width + 7, height: frame.height + 7).offset(x: frame.minX - 3.5, y: frame.minY - 3.5)
                     .allowsHitTesting(false)
-                if patience.isOpen, let column = shelf.column(aim) { card(column, aim.slice.map { column.bars[$0].slice }).modifier(Beside(place: frame, room: room)).id(aim).transition(.opacity) }
             }
+            // The card alone fades in, and leaves at once: the pointer may be on what it covers. An outline that slides from block to block is always one step behind.
+            ZStack(alignment: .topLeading) {
+                if patience.isOpen, let aim = patience.aim, let frame = shelf.frame(of: aim), let column = shelf.column(aim) { card(column, aim.slice.map { column.bars[$0].slice }).modifier(Beside(place: frame, room: room)).id(aim).transition(.asymmetric(insertion: .opacity, removal: .identity)) }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: patience.isOpen)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: patience.isOpen)
         .onContinuousHover { phase in if case .active(let point) = phase { move(to: shelf.aim(at: point)) } else { move(to: nil) } }
         .onTapGesture { point in if let aim = shelf.aim(at: point) { open(aim) } }
         .focusable().focused($isFocused).focusEffectDisabled()
