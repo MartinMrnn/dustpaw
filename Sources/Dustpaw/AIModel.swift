@@ -20,12 +20,15 @@ final class AIModel {
     var lens = DevBlocks.Lens.family { didSet { draw() } }
     /// The page itself.
     private(set) var blocks: Block?
+    /// What each thing could be updated to, when someone asked.
+    var newest: [String: Newest] = [:] { didSet { draw() } }
     /// Nil until everything has been read once.
     private(set) var date: Date?
     private(set) var isReading = false
 
     let home: URL, root: URL
     let disk: () -> Disk?
+    var starter: Starter { Starter(home: home.resolvingSymlinksInPath(), root: root) }
     @ObservationIgnored private var owners: [String: Owner] = [:]
     @ObservationIgnored private var traces = Traces()
     /// Found by the reading of the Files page, that weighs them too.
@@ -78,10 +81,11 @@ final class AIModel {
         draw()
     }
 
-    /// Command line tools and plugins that their installer deleted. What is left is read again: it may no longer be needed.
-    func forget(tools gone: Set<String>) {
-        programs?.removeAll { gone.contains($0.id) }
-        gear?.removeAll { gone.contains($0.id) }
+    /// An installer changed something: the tools as they are now, at once. Then all the rest: one may no longer be needed.
+    func renew() async {
+        let home = home, root = root, old = gear ?? []
+        let (gear, programs) = await Task.detached { let own = Toolbox(home: home).own().gear; return (own, Programs(home: home, root: root).all(own)) }.value
+        (self.gear, self.programs) = (gear + old.filter { $0.project != nil }, programs)
         draw()
         if date != nil { reload() }
     }
@@ -91,7 +95,7 @@ final class AIModel {
         let new = DevBlocks.tree(things, lens)
         if new != blocks { blocks = new }
     }
-    var things: [DevBlocks.Thing] { DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners) }
+    var things: [DevBlocks.Thing] { DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners, newest: newest) }
     /// Where they are: a file in there is already in one of them.
     var places: Set<String> { Set((leftovers ?? []).map(\.path) + (conversations ?? []).map(\.file.path) + (programs ?? []).flatMap { $0.weighed.map(\.path) }) }
 

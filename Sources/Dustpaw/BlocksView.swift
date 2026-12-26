@@ -171,7 +171,7 @@ private struct ColumnView: View, Equatable {
                     Text(block.name).lineLimit(block.name.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
                 }
                 .font(.system(size: 15, weight: .semibold)).layoutPriority(1)
-                Text(block.line).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                (Text(block.line) + Text(block.updates > 0 ? " \(count(block.updates, "update"))." : "").fontWeight(.medium).foregroundColor(Theme.accent)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
                 OwnerMarks(marks: block.marks, size: 18).padding(.top, 3).padding(.leading, -1).layoutPriority(1)
             }
             // What its name takes, the line under it gives.
@@ -390,10 +390,10 @@ private struct ReadLine: View {
 }
 
 /// "Read 2 hours ago".
-func ago(_ date: Date, now: Date = .now) -> String {
+func ago(_ date: Date, _ verb: String = "Read", now: Date = .now) -> String {
     let minutes = Int(now.timeIntervalSince(date) / 60)
-    if minutes < 1 { return "Read just now" }
-    return "Read \(minutes < 60 ? count(minutes, "minute") : minutes < 1440 ? count(minutes / 60, "hour") : count(minutes / 1440, "day")) ago"
+    if minutes < 1 { return "\(verb) just now" }
+    return "\(verb) \(minutes < 60 ? count(minutes, "minute") : minutes < 1440 ? count(minutes / 60, "hour") : count(minutes / 1440, "day")) ago"
 }
 
 /// One of a few ways to look at the same page.

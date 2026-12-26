@@ -19,6 +19,8 @@ struct Block: Identifiable, Equatable, Sendable {
     var owner: Owner?
     /// A fact is told about it, never a verdict: "not opened for a year".
     var isPersonal = false
+    /// How many have a newer version.
+    var updates = 0
     /// Its parts go in squares.
     var grid: Grid?
     private(set) var sizes: [State: Int] = [:]
@@ -42,6 +44,7 @@ struct Block: Identifiable, Equatable, Sendable {
     init(id: String, name: String, icon: Icon? = nil, noun: String = "file", line: String? = nil, parts: [Block]) {
         (self.id, self.name, self.icon, self.noun) = (id, name, icon, noun)
         self.parts = parts.filter { $0.count > 0 }
+        updates = self.parts.reduce(0) { $0 + $1.updates }
         for part in self.parts { sizes.merge(part.sizes, uniquingKeysWith: +); counts.merge(part.counts, uniquingKeysWith: +); marks.formUnion(part.marks.union([part.owner].compactMap { $0 })) }
         self.line = line ?? "\(Dustpaw.count(count, noun))."
     }

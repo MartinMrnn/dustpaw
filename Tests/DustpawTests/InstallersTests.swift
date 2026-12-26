@@ -10,7 +10,8 @@ extension ToolMac {
     }
     /// What the installers were asked, in order.
     var asked: [String] { ((try? String(contentsOf: at("~/asked"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
-    func removal(_ name: String) throws -> Removal { try one(name).removal(home: home, root: root) }
+    func removal(_ name: String) throws -> Way { try one(name).removal(starter) }
+    var starter: Starter { Starter(home: home, root: root) }
     func brew(_ then: String = "") throws { try installer("opt/homebrew/bin/brew", then) }
 }
 
@@ -53,7 +54,7 @@ extension ToolMac {
     // The second one would see the first one still at work.
     try mac.brew(#"[ -e "$HOME/busy" ] && echo together >> "$HOME/asked"; touch "$HOME/busy"; sleep 0.1; rm "$HOME/busy"; rm -r "$(dirname "$0")/../Cellar/$2""#)
     let (installers, trash) = desk(mac)
-    installers.ask(try ["jq", "site", "tree"].map(mac.one))
+    installers.remove(try ["jq", "site", "tree"].map(mac.one))
     let plan = try #require(installers.plan)
     #expect(plan.orders.map(\.name) == ["jq", "site", "tree"] && mac.asked.isEmpty, "nothing starts before the yes")
     await installers.go(plan)
@@ -66,7 +67,7 @@ extension ToolMac {
     for name in ["jq", "tree", "wget"] { try mac.formula(name, note: "{}") }
     try mac.brew(#"case $2 in jq) echo "Working…"; echo "Error: jq is in use" >&2; echo "Close it first." >&2; exit 1;; tree) echo "All good";; *) rm -r "$(dirname "$0")/../Cellar/$2";; esac"#)
     let (installers, trash) = desk(mac)
-    installers.ask(try ["jq", "tree", "wget"].map(mac.one))
+    installers.remove(try ["jq", "tree", "wget"].map(mac.one))
     await installers.go(try #require(installers.plan))
     let ids = try #require(installers.plan).orders.map(\.id)
     #expect(installers.steps[ids[0]] == .failed("Error: jq is in use\nClose it first."))
@@ -79,7 +80,7 @@ extension ToolMac {
     for name in ["jq", "tree"] { try mac.formula(name, note: "{}") }
     try mac.brew(#"sleep 0.4; rm -r "$(dirname "$0")/../Cellar/$2""#)
     let (installers, _) = desk(mac)
-    installers.ask(try ["jq", "tree"].map(mac.one))
+    installers.remove(try ["jq", "tree"].map(mac.one))
     let plan = try #require(installers.plan)
     async let end: Void = installers.go(plan)
     while !installers.isRunning { await Task.yield() }
@@ -96,7 +97,7 @@ extension ToolMac {
     }
     try mac.write("opt/homebrew/Cellar/x")
     let all = [tool("jq"), tool("used") { $0.use = .last(.now) }, tool("video") { ($0.neededBy, $0.command) = (["subtitles"], nil) }, tool("pillow", .pip) { $0.command = "/usr/bin/python3 -m pip uninstall pillow" }, tool("loose", nil) { ($0.items, $0.command) = ([$0.file], nil) }]
-    let plan = Installers.unused(all, sizes: [all[0].id: 5], home: mac.home, root: mac.root)
+    let plan = Installers.unused(all, sizes: [all[0].id: 5], mac.starter)
     #expect(plan.orders.map(\.name) == ["jq"] && plan.orders[0].bytes == 5)
     #expect(plan.stays.map { "\($0.name): \($0.why)" } == ["video: Needed by subtitles.", "pillow: Open it to copy its command.", "loose: Nobody knows what installed it."])
 }
@@ -108,8 +109,8 @@ extension ToolMac {
     try mac.write("~/.claude/plugins/installed_plugins.json", #"{"plugins":{"kit@shop":[{"scope":"user","installPath":"\#(path("kit"))"}],"team@shop":[{"scope":"project","installPath":"\#(path("team"))"}]}}"#)
     try mac.installer("~/.local/bin/claude")
     let gear = Toolbox(home: mac.home).own().gear.filter { $0.kind == .plugin }, kit = try #require(gear.first { $0.name == "kit" }), team = try #require(gear.first { $0.name == "team" })
-    #expect(kit.removal(home: mac.home, root: mac.root) == .run(mac.at("~/.local/bin/claude"), ["plugin", "uninstall", "--scope", "user", "kit@shop"]))
-    #expect(team.removal(home: mac.home, root: mac.root) == .never, "it belongs to a project")
+    #expect(kit.removal(mac.starter) == .run(mac.at("~/.local/bin/claude"), ["plugin", "uninstall", "--scope", "user", "kit@shop"]))
+    #expect(team.removal(mac.starter) == .never, "it belongs to a project")
 }
 
 private let real = ProcessInfo.processInfo.environment["DUSTPAW_REAL_TOOLS"]
@@ -120,7 +121,10 @@ private let real = ProcessInfo.processInfo.environment["DUSTPAW_REAL_TOOLS"]
     func found() -> [Program] { Programs(home: home).all().filter { wanted.contains($0.name) } }
     let tools = found()
     #expect(Set(tools.map(\.name)) == wanted)
-    installers.ask(tools)
+    // Only its installer goes online.
+    let answers = await Updates(starter: ai.starter, ask: { _ in throw URLError(.notConnectedToInternet) }).all(tools, [], [])
+    for one in tools { #expect(answers[one.key] == .version(one.version ?? ""), "\(one.name), just installed") }
+    installers.remove(tools)
     let plan = try #require(installers.plan)
     #expect(plan.orders.count == tools.count)
     await installers.go(plan)

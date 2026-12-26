@@ -25,6 +25,12 @@ struct Program: Identifiable, Sendable {
     var items: [URL] = []
     /// What its installer needs to delete it. It ends up in a terminal: nil unless each word is plain.
     var command: String?
+    /// The same, to update it. It is also its name for good.
+    var upgrade: String?
+    /// Its page on GitHub: "owner/name".
+    var site: String?
+    /// It does not come from the public shop of its installer: nobody else hears its name.
+    var isPrivate = false
     /// The program a link leads to is no longer there.
     var isGone = false
     /// The AI tools with a connector that starts it.
@@ -66,11 +72,13 @@ struct Programs: Sendable {
                 guard let (keg, note, time) = kegs.first else { return nil }
                 let programs = kegs.flatMap { inside($0.0.appending(path: "bin")) }
                 var one = Program(name: folder.lastPathComponent, installer: .homebrew, file: folder, version: keg.lastPathComponent)
-                one.about = text(keg.appending(path: ".brew/\(one.name).rb"))?.firstMatch(of: /\n\s*desc "((?:[^"\\]|\\.)*)"/).map { String($0.1.replacing(/\\(.)/) { $0.1 }) }
+                let recipe = text(keg.appending(path: ".brew/\(one.name).rb"))
+                one.site = Self.site(recipe)
+                one.about = recipe?.firstMatch(of: /\n\s*desc "((?:[^"\\]|\\.)*)"/).map { String($0.1.replacing(/\\(.)/) { $0.1 }) }
                 one.commands = Set(programs.map(\.lastPathComponent)).sorted()
                 one.installed = time > 0 ? Date(timeIntervalSince1970: time) : added(keg)
                 one.use = Self.use(of: programs)
-                one.command = Self.command("brew uninstall", [one.name])
+                (one.command, one.upgrade) = (Self.command("brew uninstall", [one.name]), Self.command("brew upgrade", [one.name]))
                 // Homebrew no longer writes the second one.
                 let asked = note["installed_on_request"] as? Bool ?? (note["installed_as_dependency"] as? Bool != true)
                 let needs = (note["runtime_dependencies"] as? [[String: Any]] ?? []).compactMap { ($0["full_name"] as? String)?.split(separator: "/").last.map(String.init) }
@@ -94,11 +102,13 @@ struct Programs: Sendable {
         return (own + inside(home.appending(path: ".nvm/versions/node"))).flatMap { place -> [Program] in
             let shelf = place.appending(path: "lib/node_modules")
             // Some belong to the administrator: npm stops there without a password.
-            let start = (FileManager.default.isWritableFile(atPath: shelf.path) ? "" : "sudo ") + "npm uninstall -g --prefix"
+            let start = (FileManager.default.isWritableFile(atPath: shelf.path) ? "" : "sudo ") + "npm"
+            let origins = json(shelf.appending(path: ".package-lock.json"))?["packages"] as? [String: [String: Any]] ?? [:]
             return inside(shelf).flatMap { $0.lastPathComponent.hasPrefix("@") ? inside($0) : [$0] }.compactMap { folder in
                 let scope = folder.deletingLastPathComponent().lastPathComponent, name = (scope.hasPrefix("@") ? scope + "/" : "") + folder.lastPathComponent
                 // They come with Node.
-                return ["npm", "corepack"].contains(name) ? nil : package(name, .npm, in: folder, delete: Self.command(start, [short(place), name]))
+                return ["npm", "corepack"].contains(name) ? nil : package(name, .npm, in: folder, delete: Self.command(start + " uninstall -g --prefix", [short(place), name]), update: Self.command(start + " install -g --prefix", [short(place), name + "@latest"]),
+                                                                          isPrivate: folder.resolvingSymlinksInPath().deletingLastPathComponent().path != folder.deletingLastPathComponent().resolvingSymlinksInPath().path || (origins["node_modules/\(name)"]?["resolved"] as? String).map { !$0.hasPrefix("http") } ?? false)
             }
         }
     }
@@ -106,13 +116,15 @@ struct Programs: Sendable {
     /// pnpm and Bun write what was asked for in a list of their own.
     private func global(_ path: String, _ installer: Program.Installer) -> [Program] {
         inside(home.appending(path: path)).flatMap { folder in
-            (json(folder.appending(path: "package.json"))?["dependencies"] as? [String: Any] ?? [:]).keys.sorted().compactMap { name in
-                package(name, installer, in: folder.appending(path: "node_modules/\(name)").resolvingSymlinksInPath(), delete: Self.command(installer == .bun ? "bun remove -g" : "pnpm remove -g", [name]))
+            (json(folder.appending(path: "package.json"))?["dependencies"] as? [String: Any] ?? [:]).sorted { $0.key < $1.key }.compactMap { name, version in
+                // "file:…", "github:…": not a number.
+                package(name, installer, in: folder.appending(path: "node_modules/\(name)").resolvingSymlinksInPath(), delete: Self.command(installer == .bun ? "bun remove -g" : "pnpm remove -g", [name]),
+                        update: Self.command(installer == .bun ? "bun add -g" : "pnpm add -g", [name + "@latest"]), isPrivate: (version as? String)?.contains(/[:\/]/) ?? true)
             }
         }
     }
 
-    private func package(_ name: String, _ installer: Program.Installer, in folder: URL, delete: String?) -> Program? {
+    private func package(_ name: String, _ installer: Program.Installer, in folder: URL, delete: String?, update: String?, isPrivate: Bool) -> Program? {
         guard let note = json(folder.appending(path: "package.json")) else { return nil }
         // One program can be written without its name.
         let programs = note["bin"] as? [String: String] ?? (note["bin"] as? String).map { [String(name.split(separator: "/").last ?? ""): $0] } ?? [:]
@@ -120,7 +132,8 @@ struct Programs: Sendable {
         one.commands = programs.keys.sorted()
         one.installed = added(folder)
         one.use = Self.use(of: programs.values.map { folder.appending(path: $0) })
-        one.command = delete
+        (one.command, one.upgrade, one.isPrivate) = (delete, update, isPrivate)
+        one.site = Self.site((note["repository"] as? [String: Any])?["url"] as? String ?? note["repository"] as? String)
         return one
     }
 
@@ -128,7 +141,7 @@ struct Programs: Sendable {
         inside(home.appending(path: ".local/share/uv/tools")).compactMap { folder in
             // Only the names: the rest can hold the address of a private shop.
             text(folder.appending(path: "uv-receipt.toml")).map { note in
-                python(folder, .uv, commands: note.matches(of: /name = "([^"]+)", install-path/).map { String($0.1) }, delete: "uv tool uninstall")
+                python(folder, .uv, commands: note.matches(of: /name = "([^"]+)", install-path/).map { String($0.1) }, delete: "uv tool uninstall", update: "uv tool upgrade", isPrivate: note.contains(/\b(?:git|url|path|directory|editable|index|index-url|extra-index-url|find-links)\s*=/))
             }
         }
     }
@@ -136,20 +149,21 @@ struct Programs: Sendable {
     private func pipx() -> [Program] {
         ["Library/Application Support/pipx", ".local/pipx", ".local/share/pipx"].flatMap { inside(home.appending(path: $0 + "/venvs")) }.compactMap { folder in
             json(folder.appending(path: "pipx_metadata.json")).map { note in
-                python(folder, .pipx, commands: (note["main_package"] as? [String: Any])?["apps"] as? [String] ?? [], delete: "pipx uninstall")
+                python(folder, .pipx, commands: (note["main_package"] as? [String: Any])?["apps"] as? [String] ?? [], delete: "pipx uninstall", update: "pipx upgrade", isPrivate: (note["main_package"] as? [String: Any])?["pip_args"] as? [String] ?? [] != [])
             }
         }
     }
 
     /// Each has a whole environment of its own.
-    private func python(_ folder: URL, _ installer: Program.Installer, commands: [String], delete: String) -> Program {
+    private func python(_ folder: URL, _ installer: Program.Installer, commands: [String], delete: String, update: String, isPrivate: Bool) -> Program {
         var one = Program(name: folder.lastPathComponent, installer: installer, file: folder)
         let own = inside(folder.appending(path: "lib")).flatMap { libraries(in: $0.appending(path: "site-packages")) }.first { Self.plain($0.name) == Self.plain(one.name) }
         (one.version, one.about) = (own?.version, own?.about)
         one.commands = commands.sorted()
         one.installed = added(folder)
         one.use = Self.use(of: commands.map { folder.appending(path: "bin/\($0)") })
-        one.command = Self.command(delete, [one.name])
+        (one.command, one.upgrade) = (Self.command(delete, [one.name]), Self.command(update, [one.name]))
+        (one.site, one.isPrivate) = (own?.site, isPrivate || own?.isPrivate ?? false)
         return one
     }
 
@@ -159,7 +173,8 @@ struct Programs: Sendable {
         var found = (json(home.appending(path: ".cargo/.crates2.json"))?["installs"] as? [String: [String: Any]] ?? [:]).sorted { $0.key < $1.key }.compactMap { key, note -> Program? in
             let words = key.split(separator: " ").map(String.init), commands = (note["bins"] as? [String] ?? []).sorted(), files = commands.map { bin.appending(path: $0) }.filter(\.isThere)
             guard words.count > 1, let file = files.first else { return nil }
-            return Program(name: words[0], installer: .rust, file: file, version: words[1], commands: commands, installed: added(file), use: Self.use(of: files), parts: files, command: Self.command("cargo uninstall", [words[0]]))
+            return Program(name: words[0], installer: .rust, file: file, version: words[1], commands: commands, installed: added(file), use: Self.use(of: files), parts: files, command: Self.command("cargo uninstall", [words[0]]),
+                           upgrade: Self.command("cargo install", [words[0]]), isPrivate: !key.contains("crates.io-index"))
         }
         let rustup = bin.appending(path: "rustup")
         if rustup.isThere {
@@ -186,17 +201,21 @@ struct Programs: Sendable {
             one.others = all.count - asked.count
             // The Python of the developer tools answers to another name.
             let own = "Library/Frameworks/Python.framework/Versions/\(version)/bin/python\(version)", apple = "Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/\(version)"
-            if root.appending(path: own).isThere { one.command = Self.command("/\(own) -m pip uninstall", names) } else if root.appending(path: apple).isThere { one.command = Self.command("/usr/bin/python3 -m pip uninstall", names) }
+            if let python = root.appending(path: own).isThere ? "/\(own)" : root.appending(path: apple).isThere ? "/usr/bin/python3" : nil {
+                // Which ones is for later: pip will say.
+                one.command = Self.command("\(python) -m pip uninstall", names)
+                one.upgrade = one.command.map { _ in "\(python) -m pip install --user --upgrade" }
+            }
             return one
         }
     }
 
-    private func libraries(in folder: URL) -> [(name: String, version: String?, about: String?, asked: Bool)] {
+    private func libraries(in folder: URL) -> [(name: String, version: String?, about: String?, asked: Bool, site: String?, isPrivate: Bool)] {
         inside(folder).filter { $0.pathExtension == "dist-info" }.compactMap { note in
             // Its fields come first, then an empty line and a long text.
             guard let fields = text(note.appending(path: "METADATA"))?.split(separator: /\r?\n\r?\n/, maxSplits: 1).first else { return nil }
             func field(_ name: String) -> String? { fields.split(whereSeparator: \.isNewline).first { $0.hasPrefix(name + ": ") }.map { String($0.dropFirst(name.count + 2)) } }
-            return field("Name").map { ($0, field("Version"), field("Summary"), note.appending(path: "REQUESTED").isThere) }
+            return field("Name").map { ($0, field("Version"), field("Summary"), note.appending(path: "REQUESTED").isThere, Self.site(String(fields)), note.appending(path: "direct_url.json").isThere) }
         }
     }
 
@@ -232,6 +251,8 @@ struct Programs: Sendable {
         words.allSatisfy { $0.wholeMatch(of: /(?:~\/)?[A-Za-z0-9@.\/_][A-Za-z0-9@.\/_+\-]*/) != nil } ? ([start] + words).joined(separator: " ") : nil
     }
 
+    /// The first one it names.
+    private static func site(_ text: String?) -> String? { text?.firstMatch(of: /github\.com[\/:]([\w\-]+\/[\w.\-]+)/).map { String($0.1.hasSuffix(".git") ? $0.1.dropLast(4) : $0.1) } }
     private static func plain(_ name: String) -> String { name.lowercased().replacing(/[-_.]+/, with: "-") }
 
     // MARK: files

@@ -83,7 +83,7 @@ AI tools like to work in copies of a project, and leave them there. When you ope
 
 ![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
-The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Remove a tool in one click, or all the ones nobody uses at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
+The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
 
 ### Remembers
 
@@ -133,7 +133,7 @@ Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
 - **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
-- **No account, no tracking.** Dustpaw itself never goes online.
+- **No account, no tracking.** Dustpaw goes online only when you check for updates, or update a tool. It sends the names of your tools to the sites they come from, and your country to the App Store. Nothing else.
 
 Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash. Like any cleaner, use it at your own risk and keep a backup.
 
@@ -154,6 +154,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The sorting by use and by risk is in `Report.swift` (`Category`).
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
+- The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
 
 </details>
 
@@ -183,6 +184,18 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 </details>
 
 <details>
+<summary>What Check for updates asks, and whom</summary>
+
+- Homebrew downloads its own list: no name leaves your Mac. npm, pnpm and pip are asked by themselves, with your settings. For uv and pipx, Dustpaw asks PyPI. For Cargo, crates.io.
+- Claude Code refreshes the shops of its plugins. A skill that is in a Git repository is compared with it, without your password: a private one says “Can’t tell”.
+- The App Store is asked about the apps that come from it. Other apps are asked at the address they give for their own updates. The button opens the App Store or the app: Dustpaw doesn’t update apps itself.
+- A tool that comes from a private address, or from a folder of yours, keeps its name on this Mac. It says “Can’t tell”, as do Bun, Go, and what left no note.
+- pip and Cargo give you a command to copy: updating a library can break the others, and Cargo builds each tool on your Mac.
+- Without an answer, the last one stays, with its date. See `Updates.swift`.
+
+</details>
+
+<details>
 <summary>What AI and dev reads, and when something turns blue</summary>
 
 - A copy made by an AI tool is blue when everything in it is committed, all of it is in the main branch, and no program works in it. A merge that made one commit out of many counts too: Dustpaw compares the files.
@@ -199,8 +212,9 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The connectors of your Claude account are kept online. Dustpaw shows the ones your last session had, with its date, and the ones Claude Code connected to before. It can’t see your chats on claude.ai or ChatGPT.
 - Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
 - Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
-- Command line reads the folders and the notes that each installer leaves. It runs an installer only after you confirm a removal. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
+- Command line reads the folders and the notes that each installer leaves. It runs an installer only when you click Check for updates, or confirm an update or a removal. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
 - To remove a tool, Dustpaw starts what installed it (Homebrew, npm, pnpm, Bun, uv, pipx, Cargo, or Claude Code for its plugins), one at a time. The tool doesn’t go to the Trash: you can install it again. It is called gone once it has left the disk, and if something fails, you read the message. What another tool needs stays. For pip and `rustup`, which can take more than one tool away, you get the command to copy. See `Installers.swift`.
+- To update one, the same installer does it, and the version is read again from the disk. A big step, such as from 1 to 2, is done alone, after you have opened what is new.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
 - A project is “With AI” when one of its last 1,000 commits is signed by an AI tool, when a conversation took place in it, or when it has a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. The details say which. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.

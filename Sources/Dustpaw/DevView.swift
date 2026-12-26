@@ -59,23 +59,23 @@ struct DevHead: View {
 
     var body: some View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
-            let tools = tools
-            if tools.isEmpty {
+            HStack(spacing: 8) {
+                let page = page, isRoot = model.trail.isEmpty, holdsMore = page.programs.isEmpty && page.gear.isEmpty || page.isMixed
                 // The way down is not the same.
-                Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } })
-            } else {
-                let unused = Installers.unused(tools, sizes: ai.sizes, home: ai.home, root: ai.root).orders.count
-                HStack { if unused > 0 { Button("Remove \(unused)…") { installers.askUnused(tools) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize().help("Remove the tools nobody uses") } }.frame(height: 34)
+                if isRoot || holdsMore { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } }) }
+                if isRoot || !holdsMore, ai.programs != nil { UpdateButton(programs: page.programs, gear: page.gear) }
+                let unused = holdsMore || page.programs.isEmpty ? 0 : Installers.unused(page.programs, sizes: ai.sizes, ai.starter).orders.count
+                if unused > 0 { Button("Remove \(unused)…") { installers.removeUnused(page.programs) }.buttonStyle(ActionButtonStyle()).fixedSize().help("Remove the tools nobody uses") }
             }
         }
     }
 
-    /// The command line tools of this page, when it holds nothing else.
-    private var tools: [Program] {
+    /// What can be updated on this page, and whether it holds other things.
+    private var page: (programs: [Program], gear: [Gear], isMixed: Bool) {
         func things(_ block: Block) -> [String] { block.parts.isEmpty ? block.things : block.parts.flatMap(things) }
-        guard let block = ai.blocks?.way(model.trail).last else { return [] }
-        let wanted = Set(things(block)), tools = (ai.programs ?? []).filter { wanted.contains($0.id) }
-        return tools.count == wanted.count ? tools : []
+        guard let block = ai.blocks?.way(model.trail).last else { return ([], [], false) }
+        let wanted = Set(things(block)), programs = (ai.programs ?? []).filter { wanted.contains($0.id) }, gear = (ai.gear ?? []).filter { wanted.contains($0.id) }
+        return (programs, gear, programs.count + gear.count < wanted.count || !programs.isEmpty && !gear.isEmpty)
     }
 
     private var read: LastReading {
