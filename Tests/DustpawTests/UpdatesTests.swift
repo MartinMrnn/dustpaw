@@ -124,6 +124,37 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     #expect(try mac.one("jq").update(to: "1.1", mac.starter) == .run(mac.at("opt/homebrew/bin/brew"), ["upgrade", "jq"]))
 }
 
+@Test func onlyWhatUpdatesHasAButton() throws {
+    let mac = try stocked()
+    #expect(try mac.one("jq").canUpdate && mac.one("rg").canUpdate && mac.one("Python 3.9 libraries").canUpdate)
+    #expect(try !mac.one("site").canUpdate, "Go keeps no list")
+    let file = mac.at("~/x")
+    for kind in Gear.Kind.allCases { #expect(!Gear(kind: kind, name: "a", file: file, readers: []).canUpdate, "\(kind)") }
+    var plugin = Gear(kind: .plugin, name: "a", file: file, readers: []); plugin.upgrade = "claude plugin update a@shop"
+    #expect(plugin.canUpdate)
+}
+
+@MainActor @Test func aBigStepIsReadOnceThenGoesWithTheOthers() async throws {
+    let mac = try stocked(), (ai, trash, _) = desk(mac, Net()), defaults = UserDefaults(suiteName: "news-\(UUID())")!
+    let installers = Installers(ai: ai, trash: trash, defaults: defaults), programs = mac.all(), node = try mac.one("node")
+    func late(_ version: String) { ai.newest = [node.key: Newest(version: version, date: .now), programs[0].key: Newest(version: "1.1", date: .now)] }
+    late("2.0")
+    installers.update(programs, [])
+    let first = try #require(installers.plan)
+    #expect(first.big.map(\.name) == ["node"] && !first.orders.contains { $0.name == "node" })
+    installers.join(first.big[0]); installers.join(first.big[0])
+    let joined = try #require(installers.plan)
+    #expect(joined.big.isEmpty && joined.orders.count { $0.name == "node" } == 1 && joined.id == first.id && mac.asked.isEmpty, "the same window, and nothing started")
+    // Another day, with a small step more.
+    late("2.1")
+    let later = Installers(ai: ai, trash: trash, defaults: defaults)
+    later.update(programs, [])
+    #expect(later.plan?.big.isEmpty == true)
+    late("3.0")
+    later.plan = nil; later.update(programs, [])
+    #expect(later.plan?.big.map(\.name) == ["node"], "another big step")
+}
+
 @MainActor private func desk(_ mac: ToolMac, _ net: Net) -> (ai: AIModel, trash: Trash, updates: () -> UpdatesModel) {
     let ai = AIModel(home: mac.home, root: mac.root), files = FilesModel(home: mac.home, places: [], apps: []), trash = Trash(files: files, ai: ai) { $0 }
     return (ai, trash, { UpdatesModel(ai: ai, files: files, trash: trash, file: mac.at("~/kept/updates.json"), ask: net.ask) })

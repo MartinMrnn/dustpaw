@@ -49,14 +49,17 @@ final class Installers {
         var from: String?, to: String?
         /// Where to read what is new.
         var news: URL?
+        /// The same from 2.0 to 2.1: it was read already.
+        var step: String { "\(command ?? id) \(to?.trimmingPrefix("v").prefix { $0.isNumber } ?? "")" }
     }
-    /// All that is about to happen, and what is left aside with why: to read before saying yes.
+    /// All that is about to happen: to read before saying yes.
     struct Plan: Identifiable {
         let id = UUID()
         var isUpdate = false
         var orders: [Order] = []
-        /// From 1 to 2: one at a time, once its news were opened.
+        /// From 1 to 2: they join the others once their news were opened.
         var big: [Order] = []
+        /// Not for Dustpaw to update, and why.
         var stays: [(name: String, why: String)] = []
     }
     enum Step: Equatable { case waiting, going, done, failed(String) }
@@ -67,8 +70,13 @@ final class Installers {
     private(set) var isRunning = false
     private(set) var isStopping = false
 
-    private let ai: AIModel, trash: Trash
-    init(ai: AIModel, trash: Trash) { (self.ai, self.trash) = (ai, trash) }
+    private let ai: AIModel, trash: Trash, defaults: UserDefaults
+    /// The big steps whose news were opened, today or another day.
+    private var read: Set<String> { didSet { defaults.set(read.sorted(), forKey: "readNews") } }
+    init(ai: AIModel, trash: Trash, defaults: UserDefaults = .standard) {
+        (self.ai, self.trash, self.defaults) = (ai, trash, defaults)
+        read = Set(defaults.stringArray(forKey: "readNews") ?? [])
+    }
 
     private func show(_ plan: Plan) { if !isRunning, !(plan.orders + plan.big).isEmpty || !plan.stays.isEmpty { (steps, self.plan) = ([:], plan) } }
 
@@ -78,23 +86,6 @@ final class Installers {
     func remove(_ gear: Gear) {
         let way = gear.removal(ai.starter)
         if case .run = way { show(Plan(orders: [Order(id: gear.id, name: gear.name, by: Tool.claude.rawValue, bytes: gear.bytes, command: gear.command, way: way)])) }
-    }
-    /// All those of a page that nobody uses.
-    func removeUnused(_ programs: [Program]) { show(Self.unused(programs, sizes: ai.sizes, ai.starter)) }
-
-    nonisolated static func unused(_ programs: [Program], sizes: [String: Int], _ starter: Starter) -> Plan {
-        var plan = Plan()
-        for one in programs {
-            // Without what needs it, would it be one of them?
-            var alone = one; alone.neededBy = []
-            guard alone.signal() != nil else { continue }
-            if !one.neededBy.isEmpty { plan.stays.append((one.name, "Needed by \(one.neededBy.formatted(.list(type: .and).locale(english))).")) }
-            else if !one.risks.isEmpty { plan.stays.append((one.name, "Nobody knows what installed it.")) }
-            else if let order = removal(one, sizes, starter) { plan.orders.append(order) }
-            else { plan.stays.append((one.name, one.command == nil ? "Dustpaw can’t say how to delete it safely." : "Open it to copy its command.")) }
-        }
-        plan.orders.sort { ($0.bytes ?? 0, $1.name) > ($1.bytes ?? 0, $0.name) }
-        return plan
     }
     /// Nil when it is not for Dustpaw to do.
     private nonisolated static func removal(_ one: Program, _ sizes: [String: Int], _ starter: Starter) -> Order? {
@@ -107,11 +98,18 @@ final class Installers {
     // MARK: updating
 
     /// What can be updated in one go, and what can't.
-    func update(_ programs: [Program], _ gear: [Gear]) { show(Self.late(programs, gear, ai.newest, ai.starter)) }
+    func update(_ programs: [Program], _ gear: [Gear]) { show(Self.late(programs, gear, ai.newest, ai.starter, read: read)) }
+    /// Its news were opened: it goes with the others.
+    func join(_ order: Order) {
+        read.insert(order.step)
+        guard let place = plan?.big.firstIndex(where: { $0.id == order.id }) else { return }
+        plan?.big.remove(at: place)
+        plan?.orders.append(order)
+    }
 
-    nonisolated static func late(_ programs: [Program], _ gear: [Gear], _ newest: [String: Newest], _ starter: Starter) -> Plan {
+    nonisolated static func late(_ programs: [Program], _ gear: [Gear], _ newest: [String: Newest], _ starter: Starter, read: Set<String> = []) -> Plan {
         var plan = Plan(isUpdate: true)
-        func add(_ order: Order) { if Newest.isBig(order.to ?? "", from: order.from ?? "") { plan.big.append(order) } else { plan.orders.append(order) } }
+        func add(_ order: Order) { if !read.contains(order.step), Newest.isBig(order.to ?? "", from: order.from ?? "") { plan.big.append(order) } else { plan.orders.append(order) } }
         for one in programs {
             guard let version = one.newer(newest) else { continue }
             let way = one.update(to: version, starter)

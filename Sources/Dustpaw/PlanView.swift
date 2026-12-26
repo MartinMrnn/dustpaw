@@ -6,8 +6,6 @@ struct PlanView: View {
     @Environment(Installers.self) private var installers
     @Environment(UpdatesModel.self) private var updates
     @Environment(\.openURL) private var openURL
-    /// The big steps whose news were opened.
-    @State private var read: Set<String> = []
 
     private var isAsking: Bool { installers.steps.isEmpty }
     private var isOver: Bool { !isAsking && !installers.isRunning }
@@ -77,10 +75,10 @@ struct PlanView: View {
             // The Trash comes last.
             let hands = orders.reduce(into: [String?]()) { if !$0.contains($1.by) { $0.append($1.by) } }.sorted { ($0 == nil ? 1 : 0) < ($1 == nil ? 1 : 0) }
             ForEach(hands, id: \.self) { hand in
-                group(heading(hand), hand == nil ? .trash : plan.isUpdate ? .refresh : .circleXSolid, hand == nil || plan.isUpdate && !isOver ? Theme.secondary : Mood.Level.critical.fill, orders.filter { $0.by == hand }.map(Line.init))
+                group(heading(hand), hand == nil ? .trash : plan.isUpdate ? .refresh : .circleXSolid, hand == nil || plan.isUpdate && !isOver ? Theme.secondary : Mood.Level.critical.fill, orders.filter { $0.by == hand }.map { Line($0) })
             }
-            if isAsking, !plan.big.isEmpty { group(plan.big.count == 1 ? "A big step: read what is new first" : "Big steps, one at a time: read what is new first", .warningSolid, Mood.Level.warning.fill, plan.big.map(Line.init)) }
-            if isAsking, !plan.stays.isEmpty { group(plan.isUpdate ? "Yours to update" : plan.stays.count == 1 ? "One stays" : "\(plan.stays.count) stay", plan.isUpdate ? .person : .circleCheckSolid, plan.isUpdate ? Theme.secondary : Mood.Level.good.fill, plan.stays.enumerated().map { Line(id: "\($0)", name: $1.name, why: $1.why) }) }
+            if isAsking, !plan.big.isEmpty { group(plan.big.count == 1 ? "A big step: read what is new first" : "Big steps: read what is new first", .warningSolid, Mood.Level.warning.fill, plan.big.map { Line($0, isBig: true) }) }
+            if isAsking, !plan.stays.isEmpty { group("Yours to update", .person, Theme.secondary, plan.stays.enumerated().map { Line(id: "\($0)", name: $1.name, why: $1.why) }) }
         }
     }
     private func heading(_ hand: String?) -> String {
@@ -133,20 +131,19 @@ struct PlanView: View {
             if isAsking, let order = line.big { next(order) }
         }
     }
-    /// Its news, then its update.
+    /// Its news, then it goes with the others.
     private func next(_ order: Installers.Order) -> some View {
-        let isRead = read.contains(order.id) || order.news == nil
-        return Button(isRead ? "Update" : "What’s new") {
-            if !isRead, let news = order.news { openURL(news); read.insert(order.id) } else { Task { await installers.go(.init(isUpdate: true, orders: [order])) } }
+        Button(order.news == nil ? "Add" : "What’s new") {
+            if let news = order.news { openURL(news) }
+            withAnimation(.easeOut(duration: 0.2)) { installers.join(order) }
         }
         .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
-        .accessibilityLabel(isRead ? "Update \(order.name)" : "What is new in \(order.name)")
+        .accessibilityLabel(order.news == nil ? "Add \(order.name)" : "What is new in \(order.name)")
     }
 }
 
 private extension PlanView.Line {
-    init(_ order: Installers.Order) {
-        let isBig = order.to.map { Newest.isBig($0, from: order.from ?? "") } ?? false
+    init(_ order: Installers.Order, isBig: Bool = false) {
         self.init(id: order.id, name: order.name, value: order.to.map { "\(order.from ?? "") → \($0)" } ?? order.bytes.map(brief), command: order.command, big: isBig ? order : nil)
     }
 }
