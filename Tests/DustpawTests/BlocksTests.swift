@@ -181,7 +181,8 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 
 @Test func twoFingersToTheRightGoBackAndAScrollStaysAScroll() {
     func take(_ moves: (NSEvent.Phase, Double, Double)...) -> [Swipe.Step?] { var swipe = Swipe(); return moves.map { swipe.take($0.0, x: $0.1, y: $0.2) } }
-    #expect(take((.began, 30, 1), (.changed, 120, 0), (.changed, 2, 0), (.ended, 0, 0)) == [.start, .move(0.5), .move(152 / 300), .end(isBack: true)])
+    let far: [Swipe.Step?] = [.start, .move(0.5), .move(152.0 / 300.0), .end(isBack: true)]
+    #expect(take((.began, 30, 1), (.changed, 120, 0), (.changed, 2, 0), (.ended, 0, 0)) == far)
     #expect(take((.began, 30, 0), (.changed, 3, 0), (.ended, 0, 0)).last == .end(isBack: false), "not far enough: the page stays")
     #expect(take((.began, 10, 0), (.changed, 20, 0), (.ended, 0, 0)).last == .end(isBack: true), "short, but fast")
     #expect(take((.began, 30, 0), (.changed, 200, 0), (.cancelled, 0, 0)).last == .end(isBack: false))
