@@ -3,7 +3,7 @@ import Security
 
 /// One tool that runs by its name in a terminal, or the libraries of one Python.
 struct Program: Identifiable, Sendable {
-    enum Installer: String, Sendable { case homebrew = "Homebrew", npm, pnpm, bun = "Bun", uv, pipx, rust = "Rust", go = "Go", pip, rustup, nvm, fnm, pyenv, rbenv, mise, asdf, sdkman = "SDKMAN", apple = "Apple" }
+    enum Installer: String, Sendable { case homebrew = "Homebrew", npm, pnpm, bun = "Bun", uv, pipx, rust = "Rust", go = "Go", pip, rustup, nvm, fnm, pyenv, rbenv, mise, asdf, sdkman = "SDKMAN" }
     enum Use: Equatable, Sendable { case unknown, never, last(Date) }
 
     let name: String

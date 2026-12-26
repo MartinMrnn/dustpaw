@@ -71,14 +71,13 @@ private let uv = "~/.local/share/uv/python/"
     #expect(one.weighed.map { $0.path.dropFirst(one.file.path.count) } == ["/bin", "/lib/node_modules/npm"], "each byte is counted once")
 }
 
-@Test func whatComesFromAppleStays() throws {
+/// Without them, git, Homebrew and many scripts stop: nobody should think of deleting one.
+@Test func whatComesFromAppleIsNotShown() throws {
     let mac = try ToolMac(), tools = "Library/Developer/CommandLineTools"
-    try mac.program(tools + "/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3"); try mac.program(tools + "/usr/bin/swift-frontend"); try mac.write(tools + "/usr/bin/git"); try mac.write(tools + "/usr/lib/swift/x")
-    try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": "3.9.6"], format: .xml, options: 0).write(to: { try mac.write($0); return mac.at($0) }(tools + "/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Info.plist"))
-    try mac.write(tools + "/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/arm64.swiftinterface", "// swift-compiler-version: Apple Swift version 6.4.4 effective-5.10 (x)\n")
-    #expect(mac.languages().map(\.title).sorted() == ["Python 3.9.6", "Swift 6.4.4"])
-    for one in mac.languages() { #expect(one.installer == .apple && one.state() == .inUse && one.removal(mac.starter) == .never && !one.canUpdate) }
-    #expect(try mac.language("Swift 6.4.4").weighed.map(\.lastPathComponent) == ["swift", "swift-frontend"], "the rest is not Swift")
+    try mac.program(tools + "/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3"); try mac.program(tools + "/usr/bin/swift-frontend"); try mac.program("usr/bin/python3"); try mac.program("usr/bin/ruby")
+    #expect(mac.languages().isEmpty)
+    try mac.program("~/Library/Developer/Toolchains/swift-6.0.xctoolchain/usr/bin/swift-frontend"); try mac.write("~/Library/Developer/Toolchains/swift-6.0.xctoolchain/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/arm64.swiftinterface", "// swift-compiler-version: Swift version 6.0.1 effective-5.10 (x)\n")
+    #expect(mac.languages().map(\.title) == ["Swift 6.0.1"], "one that somebody added is")
 }
 
 /// From 3.13.11 to 3.13.12, never to 3.14: a project may count on it.

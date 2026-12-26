@@ -58,7 +58,7 @@ private struct ProgramDetails: View {
                 CommandToCopy(command: command).id(command)
             }
         } else if remove == nil, program.neededBy != ["Dustpaw"] {
-            Text(program.installer == .apple ? "It comes and goes with Apple’s developer tools." : !program.neededBy.isEmpty ? "To delete it, first remove what needs it." : program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)
+            Text(!program.neededBy.isEmpty ? "To delete it, first remove what needs it." : program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
         FileButtons(url: program.file, openTitle: nil, missing: { ai.forgetMissing() }, remove: remove, removeTitle: removal.title)
     }

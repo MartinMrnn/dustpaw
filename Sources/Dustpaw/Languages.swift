@@ -55,21 +55,18 @@ extension Program {
     var title: String { language.map { [$0.rawValue, version.map { String($0.prefix { $0 != "_" }) }].compactMap { $0 }.joined(separator: " ") } ?? name }
 }
 
-/// The versions of each language. They are read from folders and notes: none of them is run.
+/// The versions of each language. They are read from folders and notes: none of them is run. The ones of Apple’s developer tools stay out: git, Homebrew and many scripts count on those tools.
 extension Programs {
     /// What may count on one of them: the environments of Python, and the projects.
     struct Users: Sendable { var environments: [String] = [], projects: [(name: String, folder: URL)] = [] }
 
     func languages(_ gear: [Gear] = [], for users: Users = Users()) -> [Program] {
-        let packages = npm(), apple = root.appending(path: "Library/Developer/CommandLineTools")
+        let packages = npm()
         var found = homebrew().filter { $0.language != nil } + shelves.flatMap { shelf in inside(shelf.folder).compactMap { version(of: shelf.language, at: $0, by: shelf.installer, delete: shelf.delete) } }
-        found += [version(of: .go, at: root.appending(path: "usr/local/go"), by: nil), version(of: .swift, at: apple, by: .apple), nodeFromItsSite()].compactMap { $0 }
+        found += [version(of: .go, at: root.appending(path: "usr/local/go"), by: nil), nodeFromItsSite()].compactMap { $0 }
         for index in found.indices {
             let one = found[index]
             switch one.installer {
-            case .apple:
-                found[index].neededBy = ["Apple’s developer tools"]
-                if one.language == .swift { found[index].parts = [apple.appending(path: "usr/lib/swift")] + inside(apple.appending(path: "usr/bin")).filter { $0.lastPathComponent.hasPrefix("swift") } }
             case .nvm:
                 // They are in the list of tools, with their weight. They would leave with it.
                 let own = packages.filter { $0.file.path.hasPrefix(one.file.path + "/") }.map(\.name)
@@ -97,13 +94,11 @@ extension Programs {
             (".nvm/versions/node", .nvm, .node, "nvm uninstall "), (".local/share/fnm/node-versions", .fnm, .node, "fnm uninstall "), ("Library/Application Support/fnm/node-versions", .fnm, .node, "fnm uninstall "), (".sdkman/candidates/java", .sdkman, .java, "sdk uninstall java "),
             ("Library/Java/JavaVirtualMachines", nil, .java, nil), ("Library/Developer/Toolchains", nil, .swift, nil),
         ]
-        let system: [(String, Program.Installer?, Language)] = [
-            ("Library/Frameworks/Python.framework/Versions", nil, .python), ("Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions", .apple, .python), ("Library/Java/JavaVirtualMachines", nil, .java), ("Library/Developer/Toolchains", nil, .swift),
-        ]
+        let system: [(String, Language)] = [("Library/Frameworks/Python.framework/Versions", .python), ("Library/Java/JavaVirtualMachines", .java), ("Library/Developer/Toolchains", .swift)]
         // These two keep all of them, one folder for each language.
         let shared: [(String, Program.Installer, String, String)] = [(".local/share/mise/installs", .mise, "mise uninstall ", "@"), (".asdf/installs", .asdf, "asdf uninstall ", " ")]
         var all: [Shelf] = own.map { (home.appending(path: $0), $1, $2, $3) }
-        for (path, installer, language) in system { all.append((root.appending(path: path), installer, language, nil)) }
+        for (path, language) in system { all.append((root.appending(path: path), nil, language, nil)) }
         for (path, installer, start, end) in shared {
             for folder in inside(home.appending(path: path)) { if let language = Language(known: folder.lastPathComponent) { all.append((folder, installer, language, start + folder.lastPathComponent + end)) } }
         }
