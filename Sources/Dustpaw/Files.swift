@@ -4,7 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// What a file is for, as in the storage settings of macOS.
-enum FileKind: String, Sendable {
+enum FileKind: String, Codable, Sendable {
     case documents = "Documents", photos = "Photos", music = "Music", videos = "Videos", developer = "Developer"
 
     init(_ ending: String, size: Int) {
@@ -67,6 +67,8 @@ struct HomeScan: Sendable {
     var kinds: [FileKind: Int] = [:]
     /// The biggest folder of many Macs, and macOS keeps it to itself.
     var hidesPhotos: Bool { refused.contains { $0.path.hasSuffix(".photoslibrary") } }
+    /// The same things, cut the way someone thinks of them.
+    var pieces: [Piece] = []
     var date = Date.now
 
     struct Refusal: Hashable, Sendable { let path: String; let isProtected: Bool }
@@ -90,13 +92,16 @@ struct HomeScan: Sendable {
         func isHidden(_ path: String) -> Bool { path.dropFirst(root.count).contains("/.") }
         // Asking macOS what an ending means is slow: once each.
         var known: [String: FileKind] = [:]
-        func count(_ path: String, _ size: Int, _ isHidden: Bool) {
-            if isHidden { return scan.kinds[.developer, default: 0] += size }
+        func kind(_ path: String, _ size: Int) -> FileKind {
             let ending = (path as NSString).pathExtension.lowercased(), kind = known[ending] ?? FileKind(ending, size: size)
             // The size decides for these two.
             if !["ts", "mts"].contains(ending) { known[ending] = kind }
-            scan.kinds[kind, default: 0] += size
+            return kind
         }
+        func count(_ path: String, _ size: Int, _ isHidden: Bool) { scan.kinds[isHidden ? .developer : kind(path, size), default: 0] += size }
+        var cutter = Cutter()
+        /// In `node_modules` and `.git`, a file is not worth a line: only the weight of the whole counts.
+        var skipped: Int16?
 
         // fts brings the size and dates along: much faster than FileManager on a whole home folder.
         var roots: [UnsafeMutablePointer<CChar>?] = [strdup(root), nil]
@@ -108,32 +113,44 @@ struct HomeScan: Sendable {
             let level = entry.pointee.fts_level
             switch Int32(entry.pointee.fts_info) {
             // A folder that stayed in iCloud takes nothing here: it is not a refusal.
-            case FTS_DNR where entry.pointee.fts_errno == EDEADLK: continue
+            case FTS_DNR where entry.pointee.fts_errno == EDEADLK: cutter.leave()
             case FTS_DNR:
+                // It takes the place of FTS_DP.
+                cutter.leave()
+                if skipped == level { skipped = nil }
                 let path = String(cString: entry.pointee.fts_path)
                 scan.refused.append(Refusal(path: package?.item.path ?? path, isProtected: entry.pointee.fts_errno == EPERM))
                 // Better named as missing than listed with a size that is too small.
                 package?.isWhole = false
                 if package?.level == level { package = nil }
             case FTS_DP:
+                cutter.leave()
+                if skipped == level { skipped = nil }
                 if let done = package, done.level == level {
                     if done.isWhole, done.item.size >= floor { scan.items.append(done.item) }
                     count(done.item.path, done.item.size, done.item.isHidden)
                     package = nil
                 }
             case FTS_D:
-                guard level > 0, package == nil, let info = entry.pointee.fts_statp?.pointee else { continue }
                 let path = String(cString: entry.pointee.fts_path), name = (path as NSString).lastPathComponent
-                if ["node_modules", ".git"].contains(name) || level == 1 && ["Library", "Applications", ".Trash"].contains(name) {
-                    fts_set(tree, entry, FTS_SKIP)
+                if level == 1, ["Library", "Applications", ".Trash"].contains(name) { fts_set(tree, entry, FTS_SKIP); cutter.enter(path); continue }
+                var isPackage = false
+                defer { cutter.enter(path, as: isPackage ? .file : level == 1 && name.hasPrefix(".") ? .tool : nil, sort: isPackage ? kind(path, 0) : nil) }
+                guard level > 0, package == nil, skipped == nil, let info = entry.pointee.fts_statp?.pointee else { continue }
+                if ["node_modules", ".git"].contains(name) {
+                    skipped = level
                 } else if name.dropFirst().contains("."), (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true {
                     package = (FileItem(path: path, size: 0, length: 0, changed: info.latest, inode: info.st_ino, isPackage: true, isHidden: isHidden(path)), level, true)
+                    isPackage = true
                 }
             case FTS_F:
                 seen += 1
                 if seen.isMultiple(of: 5000) { progress(seen) }
                 guard let info = entry.pointee.fts_statp?.pointee else { continue }
                 let size = Int(info.st_blocks) * 512
+                let name = UnsafeRawPointer(entry).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)
+                cutter.add(name, size, info.latest) { let path = String(cString: entry.pointee.fts_path); return (path, kind(path, size)) }
+                if skipped != nil { continue }
                 if package != nil {
                     package!.item.size += size
                     package!.item.changed = max(package!.item.changed, info.latest)
@@ -145,6 +162,7 @@ struct HomeScan: Sendable {
             default: continue
             }
         }
+        scan.pieces = cutter.pieces
         scan.items.sort { $0.size > $1.size }
         scan.large = Array(scan.items.prefix(100))
         let limit = Calendar.current.date(byAdding: .month, value: -6, to: now)!
@@ -234,7 +252,7 @@ struct HomeScan: Sendable {
     }
 }
 
-private extension stat {
+extension stat {
     /// The last time something happened to it.
     var latest: Date { Date(timeIntervalSince1970: Double(max(st_mtimespec.tv_sec, st_birthtimespec.tv_sec))) }
 }
