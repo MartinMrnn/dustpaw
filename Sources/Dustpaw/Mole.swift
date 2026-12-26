@@ -9,10 +9,11 @@ struct Snapshot: Decodable {
     struct Network: Decodable { let rxRateMbs: Double; let txRateMbs: Double }
     struct Battery: Decodable {
         let percent: Double; let status: String; let timeLeft: String; let capacity: Int; let cycleCount: Int?
+        var health: String?
         /// Apple plans 1000 cycles for every MacBook this app runs on: that makes a life of 80 years.
         var humanYears: Int? { cycleCount.map { Int((Double($0) * 80 / 1000).rounded()) } }
     }
-    struct Thermal: Decodable { let batteryPower: Double? }
+    struct Thermal: Decodable { let batteryPower: Double?; let cpuTemp: Double? }
     struct Proc: Decodable, Identifiable {
         let pid: Int; let name: String; let cpu: Double; let memoryBytes: Double
         var id: Int { pid }
@@ -39,6 +40,7 @@ struct Snapshot: Decodable {
     let diskIo: DiskIO?
     let bluetooth: [Bluetooth]?
     let uptime: String?
+    let uptimeSeconds: Double?
     let procs: Int?
 
     /// Mole's own grade: "Good: Disk Almost Full".

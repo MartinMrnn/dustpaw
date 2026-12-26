@@ -11,7 +11,7 @@ A small native macOS app on top of <a href="https://github.com/tw93/Mole">Mole</
 
 ### Shows your Mac’s health at a glance
 
-The age of your Mac, its disk, battery, memory, temperature and processor, live, on one screen.
+The age of your Mac, its disk, battery, memory, temperature and processor, live, on one screen. Point at the health score to see what takes points away, and what to do about it.
 
 ### Lets you choose what you see
 

@@ -37,7 +37,7 @@ struct HeroView: View {
             }
             .fixedSize().padding(.top, stage == nil ? 0 : 16)
             if stage != nil, model.current == nil, model.report == nil, let last = model.last { LastRun(report: last).padding(.top, 14) }
-            if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel).padding(.leading, 8) }
+            if model.page == .overview, let snapshot = model.snapshot { ScoreRing(score: snapshot.healthScore, level: snapshot.healthLevel, losses: snapshot.losses).padding(.leading, 8) }
         }
         .padding(.leading, stage == nil ? 12 : 24).padding(.trailing, 24).padding(.top, stage.map { $0.cat.y - cat / 2 } ?? 8)
         .frame(maxWidth: .infinity)
@@ -180,10 +180,26 @@ private struct LastRun: View {
     }
 }
 
+/// The score. Point at it to see what takes points away.
 private struct ScoreRing: View {
     let score: Int
     let level: Mood.Level
+    let losses: [Loss]
+    @State private var isOpen = false
+    @State private var wait: Task<Void, Never>?
     var body: some View {
+        Button { wait?.cancel(); isOpen.toggle() } label: { ring }.buttonStyle(.plain)
+            .onHover { isInside in
+                wait?.cancel()
+                guard isInside else { isOpen = false; return }
+                // Not when the pointer only goes by.
+                wait = Task { try? await Task.sleep(for: .seconds(0.3)); if !Task.isCancelled { isOpen = true } }
+            }
+            .popover(isPresented: $isOpen, arrowEdge: .bottom) { LossesView(score: score, losses: losses) }
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Mole health score").accessibilityValue((["\(score) out of 100."] + losses.map { "\($0.name), \($0.value). \($0.advice)" }).joined(separator: " "))
+    }
+    private var ring: some View {
         ZStack {
             Circle().stroke(Theme.track, lineWidth: 9)
             Circle().trim(from: 0, to: Double(min(100, max(0, score))) / 100)
@@ -194,9 +210,30 @@ private struct ScoreRing: View {
                 Text("out of 100").font(Theme.axis).foregroundStyle(Theme.secondary)
             }
         }
-        .frame(width: 88, height: 88)
-        .help("Health score")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Mole health score").accessibilityValue("\(score) out of 100")
+        .frame(width: 88, height: 88).contentShape(.circle)
+    }
+}
+
+/// Each reason, what it costs, and what to do about it.
+struct LossesView: View {
+    let score: Int
+    let losses: [Loss]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { Text("Health score"); Spacer(); Text("\(score) out of 100").monospacedDigit() }.font(.system(size: 13, weight: .semibold))
+            ForEach(losses, id: \.name) { loss in
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(loss.name).font(Theme.label)
+                        Text(loss.value).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
+                        Spacer(minLength: 0)
+                        if let points = loss.points { Text("−\(points)").font(Theme.label).monospacedDigit() }
+                    }
+                    Text(loss.advice).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if losses.isEmpty { Text(score < 100 ? "Mole doesn’t say what takes points away." : "Nothing takes points away.").font(Theme.caption).foregroundStyle(Theme.secondary) }
+        }
+        .foregroundStyle(Theme.text).padding(16).frame(width: 290)
     }
 }
