@@ -14,7 +14,7 @@ final class Trash {
     var question: Question?
 
     private let files: FilesModel
-    private let ai: AIModel
+    let ai: AIModel
     /// Returns where the item is now.
     private let put: (URL) throws -> URL
 
@@ -24,23 +24,25 @@ final class Trash {
         self.put = put
     }
 
-    /// Everything or nothing: half a conversation is of no use.
-    func move(_ name: String, _ items: [URL], risks: [String] = []) {
-        guard items.allSatisfy(\.isThere) else { return forgetMissing(items) }
+    /// Everything or nothing: half a conversation is of no use. False when nothing moved, or not yet.
+    @discardableResult func move(_ name: String, _ items: [URL], risks: [String] = [], says: String? = nil) -> Bool {
+        guard items.allSatisfy(\.isThere) else { forgetMissing(items); return false }
         guard risks.isEmpty else {
             question = Question(name: name, risks: risks) { [weak self] in self?.move(name, items) }
-            return
+            return false
         }
         let lists = [files.keep(), ai.keep()]
         var moved: [(from: URL, to: URL)] = []
         do {
             for item in items { moved.append((item, try put(item))) }
-            say("“\(name)” is in the Trash.") { [weak self, moved] in self?.bringBack(name, moved, lists) }
+            say(says ?? "“\(name)” is in the Trash.") { [weak self, moved] in self?.bringBack(name, moved, lists) }
         } catch {
             for one in moved.reversed() { try? FileManager.default.moveItem(at: one.to, to: one.from) }
             say(error.localizedDescription)
+            moved = []
         }
         forgetMissing(items)
+        return !moved.isEmpty
     }
 
     /// Why something stays where it is.

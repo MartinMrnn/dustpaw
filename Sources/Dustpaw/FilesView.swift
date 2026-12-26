@@ -211,7 +211,11 @@ let english = Locale(identifier: "en_US")
 private let unknown = "Unknown"
 private func name(_ path: String) -> String { (path as NSString).lastPathComponent }
 func total(_ sizes: [Int]) -> String { bytes(Double(sizes.reduce(0, +))) }
-func count(_ n: Int, _ thing: String) -> String { "\(n.formatted(.number.locale(english))) \(thing)\(n == 1 ? "" : "s")" }
+func count(_ n: Int, _ thing: String) -> String {
+    // "1 copy", "2 copies", but "2 days".
+    let isY = n != 1 && thing.hasSuffix("y") && !"aeiou".contains(thing.dropLast().last ?? "a")
+    return "\(n.formatted(.number.locale(english))) \(isY ? thing.dropLast() + "ies" : n == 1 ? thing : thing + "s")"
+}
 func date(_ date: Date) -> String { date.formatted(.dateTime.day().month().year().locale(english)) }
 /// Short enough for a column; the year only when it is another one.
 func shortDay(_ day: Date, now: Date = .now) -> String {

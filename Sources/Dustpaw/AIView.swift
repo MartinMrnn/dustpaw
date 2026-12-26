@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Every conversation the AI tools kept on this Mac.
-struct ConversationsView: View {
+/// The conversations of one block.
+struct ConversationsList: View {
+    let block: Block
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
 
@@ -9,8 +10,6 @@ struct ConversationsView: View {
         BrowseView(listing, remove: remove) { entry in
             if let conversation = ai.conversations?.first(where: { $0.id == entry.id }) { ConversationDetails(conversation: conversation) { remove(entry) }.id(entry.id) }
         }
-        .onAppear { ai.open(.conversations) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .conversations) }
     }
 
     private func remove(_ entry: Entry) {
@@ -20,12 +19,10 @@ struct ConversationsView: View {
     }
 
     private var listing: Listing {
-        let all = ai.conversations ?? [], tools = Tool.allCases.filter { tool in all.contains { $0.tool == tool } }
+        let wanted = Set(block.things), all = (ai.conversations ?? []).filter { wanted.contains($0.id) }, tools = Tool.allCases.filter { tool in all.contains { $0.tool == tool } }
         return Listing(
-            title: Page.conversations.rawValue, summary: all.isEmpty ? "Your conversations with AI tools" : "\(count(all.count, "conversation")) in \(count(tools.count, "tool")), \(total(all.map(\.bytes)))",
-            value: "Last used", sort: .value, filters: tools.count > 1 ? tools.map(\.rawValue) : [], notice: notice,
-            empty: .init(icon: .messages, title: "No conversations found", text: "Works with Claude Code, Codex, Grok Build and Antigravity."),
-            progress: ai.conversations == nil ? ("Looking for your conversations", "") : nil,
+            value: "Last used", sort: .value, filters: tools.count > 1 ? tools.map(\.rawValue) : [], things: "conversations", notice: notice,
+            empty: .init(icon: .messages, title: "No conversations left"),
             entries: all.map { one in
                 Entry(id: one.id, name: one.title, detail: one.subtitle(home: ai.home), value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
                       size: Double(one.bytes), filters: [one.tool.rawValue], tools: [one.tool], canLeave: one.tool.ownsItsFiles)
@@ -60,21 +57,21 @@ private struct ConversationDetails: View {
         }
         if opener == nil { Text("\(conversation.tool.app.name) isn’t installed.").font(Theme.caption).foregroundStyle(Theme.secondary) }
         if !conversation.tool.ownsItsFiles { HowToDelete(where: conversation.tool.rawValue) }
-        FileButtons(url: conversation.file, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.conversations) }, remove: conversation.tool.ownsItsFiles ? remove : nil)
+        FileButtons(url: conversation.file, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.forgetMissing() }, remove: conversation.tool.ownsItsFiles ? remove : nil)
     }
 }
 
-/// Every project on this Mac, and what waits in it.
-struct ReposView: View {
+/// The projects, or the copies, of one block.
+struct ReposList: View {
+    let block: Block
+    let state: Block.State?
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
 
     var body: some View {
-        BrowseView(listing, remove: remove) { entry in
+        BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
             if let repo = ai.repos?.first(where: { $0.id == entry.id }) { RepoDetails(repo: repo, remove: entry.canLeave ? { remove(entry) } : nil).id(entry.id) }
         }
-        .onAppear { ai.open(.repos) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack(to: .repos) }
     }
 
     private func remove(_ entry: Entry) {
@@ -83,17 +80,54 @@ struct ReposView: View {
     }
 
     private var listing: Listing {
-        let all = ai.repos ?? [], sizes = all.compactMap { ai.sizes[$0.id] }, isMixed = all.contains(where: \.hasGit) && all.contains(where: \.hasAI)
+        let wanted = Set(block.things), all = (ai.repos ?? []).filter { wanted.contains($0.id) }, states = Dictionary((ai.leftovers ?? []).map { ($0.id, $0.state) }) { first, _ in first }
         return Listing(
-            title: Page.repos.rawValue, summary: all.isEmpty ? "Your Git repos, and what AI tools made" : count(all.count, "project") + (sizes.count == all.count ? ", \(total(sizes))" : ""),
-            value: "Last change", sort: .value, filters: isMixed ? ["With Git", "With AI"] : [], notice: .init(refused: ai.refused, home: ai.home),
-            empty: .init(icon: .folderGit, title: "No projects found", text: "Dustpaw looks in your home folder."),
-            progress: ai.repos == nil ? ("Looking for projects", "") : nil,
+            value: "Last change", sort: .value, filters: block.filters, things: "projects", notice: .init(refused: ai.refused, home: ai.home),
+            empty: .init(icon: .folderGit, title: "No projects left"),
             entries: all.map { one in
                 Entry(id: one.id, name: one.name, detail: one.subtitle(home: ai.home), value: one.last.map { shortDay($0) } ?? "–", order: one.last?.timeIntervalSince1970 ?? -.infinity,
-                      size: ai.sizes[one.id].map(Double.init), filters: Set((one.hasGit ? ["With Git"] : []) + (one.hasAI ? ["With AI"] : [])), tools: one.tools, isFlagged: !one.hasGit, canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
+                      size: ai.sizes[one.id].map(Double.init), filters: states[one.id].filters, tools: one.tools, canLeave: !one.holds(ai.home.resolvingSymlinksInPath()))
             })
     }
+}
+
+/// The build files, or the temporary folders, of one block.
+struct LeftoversList: View {
+    let block: Block
+    let state: Block.State?
+    @Environment(AIModel.self) private var ai
+    @Environment(Trash.self) private var trash
+
+    var body: some View {
+        BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
+            if let one = ai.leftovers?.first(where: { $0.id == entry.id }) {
+                Facts([(one.kind == .build ? "Project" : "Conversation", one.name), ("Size", bytes(Double(one.bytes))), ("Added", date(one.added)), ("Last change", date(one.changed)), ("Where", place(of: one.path, in: ai.home.resolvingSymlinksInPath()))])
+                if one.state == .inUse { Text(one.kind == .build ? "An app is working in this project." : "Something in it is still in use, or exists nowhere else.").font(Theme.caption).foregroundStyle(Theme.secondary) }
+                FileButtons(url: URL(fileURLWithPath: one.path), openTitle: nil, missing: { ai.forgetMissing() }, remove: entry.canLeave ? { remove(entry) } : nil)
+            }
+        }
+    }
+
+    private func remove(_ entry: Entry) {
+        guard let one = ai.leftovers?.first(where: { $0.id == entry.id }) else { return }
+        if let dossier = Dossier([one]) { trash.ask(dossier) } else { trash.move(entry.name, [URL(fileURLWithPath: one.path)], risks: ["Dustpaw can’t tell whether something in it exists only here."]) }
+    }
+
+    private var listing: Listing {
+        let wanted = Set(block.things)
+        return Listing(value: "Last change", filters: block.filters, things: "folders", empty: .init(icon: .folderOpen, title: "Nothing left here"), entries: (ai.leftovers ?? []).filter { wanted.contains($0.id) }.map { one in
+            Entry(id: one.id, name: one.kind == .build ? (one.path as NSString).lastPathComponent : one.name, detail: one.kind == .build ? one.name : place(of: one.path, in: ai.home.resolvingSymlinksInPath()), value: shortDay(one.changed), order: one.changed.timeIntervalSince1970,
+                  size: Double(one.bytes), filters: Optional(one.state).filters, canLeave: one.state != .inUse)
+        })
+    }
+}
+
+extension Block {
+    /// The filters of its list, when there is something to choose.
+    var filters: [String] { let all = State.allCases.filter { counts[$0] != nil }.compactMap { DevBlocks.words.names[$0] }; return all.count > 1 ? all : [] }
+}
+extension Block.State? {
+    var filters: Set<String> { flatMap { DevBlocks.words.names[$0] }.map { [$0] } ?? [] }
 }
 
 private struct RepoDetails: View {
@@ -113,7 +147,7 @@ private struct RepoDetails: View {
             SmallTitle("Conversations")
             if repo.talks.isEmpty { Text("None").font(Theme.caption) } else { Facts(Tool.allCases.compactMap { tool in repo.talks[tool].map { (tool.rawValue, "\($0)") } }) }
         }
-        FileButtons(url: repo.folder, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.reload(.repos) }, remove: remove)
+        FileButtons(url: repo.folder, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.forgetMissing() }, remove: remove)
     }
 }
 

@@ -58,9 +58,9 @@ struct Issue: Equatable {
 
 /// What the sidebar opens.
 enum Page: String, CaseIterable {
-    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", files = "Files", toolbox = "Toolbox", programs = "Command line", conversations = "Conversations", repos = "Projects"
+    case overview = "Overview", clean = "Clean", optimize = "Optimize", history = "History", files = "Files", dev = "AI and dev"
     /// Blocks that open, under the cat.
-    var hasBlocks: Bool { self == .files }
+    var hasBlocks: Bool { self == .files || self == .dev }
     /// A list takes the whole page: no cat on top.
     var isList: Bool { self != .overview && action == nil && !hasBlocks }
     var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }
@@ -195,8 +195,8 @@ final class Model {
         let isTurning = heading != self.page
         // An older report is still the history.
         heading = report == nil ? page : .history
-        // The lists share one place: they only cross-fade.
-        change(unseen: isTurning || report != nil || (page == self.page ? isCelebrating || isOld : !(page.isList && self.page.isList))) { [self] in
+        // The pages of blocks share one place: they only cross-fade.
+        change(unseen: isTurning || report != nil || (page == self.page ? isCelebrating || isOld : !(page.hasBlocks && self.page.hasBlocks))) { [self] in
             // A failure has been read once its page is left.
             if failure != nil, page != self.page, current != nil { run = nil; failure = nil }
             // A run going on still needs the report it comes from.

@@ -169,7 +169,8 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
     let host = NSHostingView(rootView: BlocksView(root: root, words: FileBlocks.Lens.year.words) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
-    // The best of many: the other tests run at the same time. One frame, for a build that is not optimized.
-    let best = (0..<50).map { _ in ContinuousClock().measure { _ = Shelf(root.shown(12), in: CGSize(width: 1350, height: 580)) } }.min()!
-    #expect(best < .milliseconds(16), "\(best) for a layout of 6,000 things")
+    // The other tests run at the same time: only its own work counts, not its wait for the processor. One frame, for a build that is not optimized.
+    func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
+    let best = (0..<50).map { _ in let start = now(); _ = Shelf(root.shown(12), in: CGSize(width: 1350, height: 580)); return now() - start }.min()!
+    #expect(best < 16_000_000, "\(best / 1000) µs for a layout of 6,000 things")
 }

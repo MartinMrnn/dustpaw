@@ -13,11 +13,7 @@ struct SidebarView: View {
             SidebarItem(page: .history, icon: .history)
             group("Your Mac")
             SidebarItem(page: .files, icon: .folder)
-            group("AI")
-            SidebarItem(page: .toolbox, icon: .briefcase, selected: .briefcaseSolid)
-            SidebarItem(page: .programs, icon: .terminalMenu, selected: .terminalMenuSolid)
-            SidebarItem(page: .conversations, icon: .messages, selected: .messagesSolid)
-            SidebarItem(page: .repos, icon: .folderGit, selected: .folderGitSolid)
+            SidebarItem(page: .dev, icon: .toolbox)
             Spacer(minLength: 0)
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

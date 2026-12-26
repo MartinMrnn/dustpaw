@@ -126,12 +126,30 @@ struct Conversations: Sendable {
     }
 
     /// Claude Code would write the rest of it in a new file. It notes each session that runs.
-    func isOpen(_ conversation: Conversation) -> Bool {
-        conversation.tool == .claude && children(home.appending(path: ".claude/sessions")).contains { file in
-            guard let data = try? Data(contentsOf: file), let session = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  session["sessionId"] as? String == conversation.key, let process = session["pid"] as? Int32 else { return false }
-            return kill(process, 0) == 0
+    func isOpen(_ conversation: Conversation) -> Bool { conversation.tool == .claude && running()?.contains(conversation.key) == true }
+    /// Nil without its notes about them.
+    func running() -> Set<String>? {
+        let folder = home.appending(path: ".claude/sessions")
+        guard folder.isThere else { return nil }
+        return Set(children(folder).compactMap { file in
+            guard let data = try? Data(contentsOf: file), let session = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let process = session["pid"] as? Int32 else { return nil }
+            return kill(process, 0) == 0 ? session["sessionId"] as? String : nil
+        })
+    }
+
+    /// What it installed, copied or cloned. Its subagents write in files of their own.
+    func traces() -> Traces {
+        var traces = Traces()
+        for file in children(home.appending(path: ".claude/projects")).flatMap(children).flatMap({ $0.pathExtension == "jsonl" ? [$0] : children($0.appending(path: "subagents")) }) {
+            eachLine(file, containing: "\"tool_use\"", and: Traces.hints) { line in
+                guard let date = date(line["timestamp"]) else { return true }
+                for part in (line["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? [] where part["name"] as? String == "Bash" {
+                    if let command = (part["input"] as? [String: Any])?["command"] as? String { traces.read(command, in: line["cwd"] as? String, on: date) }
+                }
+                return true
+            }
         }
+        return traces
     }
 
     private func claudeFirst(_ file: URL) -> String? {
@@ -289,12 +307,13 @@ struct Conversations: Sendable {
         data.split(separator: 10).compactMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
     /// Line by line, since a conversation can weigh over 100 MB. `body` returns false to stop.
-    private func eachLine(_ file: URL, containing word: String, _ body: ([String: Any]) -> Bool) {
+    private func eachLine(_ file: URL, containing word: String, and others: [String] = [], _ body: ([String: Any]) -> Bool) {
         guard let stream = fopen(file.path, "r") else { return }
         var line: UnsafeMutablePointer<CChar>?, room = 0
         defer { free(line); fclose(stream) }
         while case let count = getline(&line, &room, stream), count > 0, let line {
-            guard memmem(line, count, word, word.utf8.count) != nil else { continue }
+            func holds(_ word: String) -> Bool { memmem(line, count, word, word.utf8.count) != nil }
+            guard holds(word), others.isEmpty || others.contains(where: holds) else { continue }
             let goesOn = autoreleasepool {
                 guard let object = try? JSONSerialization.jsonObject(with: Data(bytesNoCopy: line, count: count, deallocator: .none)) as? [String: Any] else { return true }
                 return body(object)
