@@ -65,7 +65,7 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for a year in blue](docs/files.png)
 
-Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too, and ⌘↑ goes back up. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
+Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow at the top left, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
 ### Shows when things arrived
 

@@ -178,3 +178,21 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let (few, many) = (best(100), best(800))
     #expect(many < few * 24, "\(few / 1000) µs for 1,200 things, \(many / 1000) µs for 9,600")
 }
+
+@Test func twoFingersToTheRightGoBackAndAScrollStaysAScroll() {
+    func take(_ moves: (NSEvent.Phase, Double, Double)...) -> [Swipe.Step?] { var swipe = Swipe(); return moves.map { swipe.take($0.0, x: $0.1, y: $0.2) } }
+    #expect(take((.began, 30, 1), (.changed, 120, 0), (.changed, 2, 0), (.ended, 0, 0)) == [.start, .move(0.5), .move(152 / 300), .end(isBack: true)])
+    #expect(take((.began, 30, 0), (.changed, 3, 0), (.ended, 0, 0)).last == .end(isBack: false), "not far enough: the page stays")
+    #expect(take((.began, 10, 0), (.changed, 20, 0), (.ended, 0, 0)).last == .end(isBack: true), "short, but fast")
+    #expect(take((.began, 30, 0), (.changed, 200, 0), (.cancelled, 0, 0)).last == .end(isBack: false))
+    #expect(take((.began, 0, 0), (.changed, 4, -1)) == [nil, .start], "the first event may not have moved yet")
+    #expect(take((.began, 1, 5), (.changed, 90, 0), (.ended, 0, 0)) == [nil, nil, nil], "it started as a scroll")
+    #expect(take((.began, -4, 0), (.changed, 90, 0)) == [nil, nil], "there is no way forward")
+    #expect(take(([], 90, 0)) == [nil], "a mouse wheel has no fingers")
+
+    var swipe = Swipe()
+    _ = swipe.take(.began, x: 30, y: 0); _ = swipe.take(.ended, x: 0, y: 0)
+    #expect(swipe.take([], x: 9, y: 9, isMomentum: true) == .rest, "the list under it does not move on its own")
+    _ = swipe.take(.began, x: 0, y: 5)
+    #expect(swipe.take([], x: 0, y: 9, isMomentum: true) == nil)
+}

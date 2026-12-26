@@ -65,8 +65,25 @@ struct BlocksView<List: View>: View {
             .clipped()
         }
         .onChange(of: model.trail) { move(from: $0, to: $1) }
+        // The page goes back into its block under the fingers.
+        .modifier(SwipesBack {
+            guard levels.count < 2, let above = root.steps(model.trail).last else { return false }
+            (levels, progress) = ([above, model.trail], 1)
+            return true
+        } move: { far in
+            if levels.count == 2 { progress = 1 - far }
+        } end: { isBack in
+            guard levels.count == 2 else { return }
+            if isBack { model.open(levels[0]) } else { settle(on: levels[1], at: 1) }
+        })
         // Above any list: the arrows alone belong to it.
-        .background { Button("Go up") { if let above = root.steps(model.trail).last { model.open(above) } }.keyboardShortcut(.upArrow, modifiers: .command).opacity(0).accessibilityHidden(true) }
+        .background {
+            // Both here: on the arrow of the page, that changes as it is used, ⌘[ went up twice.
+            ForEach([KeyEquivalent.upArrow, "["], id: \.character) { key in
+                Button("Go up") { if let above = root.steps(model.trail).last { model.open(above) } }.keyboardShortcut(key, modifiers: .command)
+            }
+            .opacity(0).accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder private func page(_ trail: [String], _ room: CGSize) -> some View {
@@ -104,13 +121,17 @@ struct BlocksView<List: View>: View {
     }
 
     private func move(from old: [String], to new: [String]) {
+        let isUp = old.starts(with: new), both = isUp ? [new, old] : [old, new]
+        // Two fingers may already have brought it part of the way.
+        if levels != both { (levels, progress) = (both, isUp ? 1 : 0) }
+        settle(on: new, at: isUp ? 0 : 1)
+    }
+    private func settle(on trail: [String], at end: Double) {
         turn += 1
-        let now = turn, isUp = old.starts(with: new)
-        levels = isUp ? [new, old] : [old, new]
-        progress = isUp ? 1 : 0
-        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.45)) { progress = isUp ? 0 : 1 } completion: {
+        let now = turn
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.45)) { progress = end } completion: {
             guard now == turn else { return }
-            levels = [new]; progress = 1
+            levels = [trail]; progress = 1
         }
     }
 }

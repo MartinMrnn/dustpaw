@@ -43,6 +43,7 @@ struct HeroView: View {
         .padding(.leading, stage == nil ? 12 : 24).padding(.trailing, 24).padding(.top, stage.map { $0.cat.y - cat / 2 } ?? 8)
         .frame(maxWidth: .infinity)
         .frame(height: stage?.size.height ?? height, alignment: stage == nil ? .center : .top)
+        .overlay(alignment: .topLeading) { BackButton().padding(.leading, 14).padding(.top, 14) }
         .onChange(of: mood.title) { AccessibilityNotification.Announcement("\(mood.title) \(mood.detail)").post() }
         .confirmationDialog("Apply the improvements?", isPresented: Binding { isConfirming && model.page == .optimize } set: { isConfirming = $0 }) {
             Button("Apply") { isConfirmed = true }

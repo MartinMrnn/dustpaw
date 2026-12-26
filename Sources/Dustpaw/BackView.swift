@@ -1,0 +1,88 @@
+import SwiftUI
+
+/// The way back, always in the same corner of the page.
+struct BackButton: View {
+    @Environment(Model.self) private var model
+    @Environment(FilesModel.self) private var files
+    @Environment(AIModel.self) private var ai
+    @Environment(DaysModel.self) private var days
+    @Environment(MapModel.self) private var rooms
+    @State private var isHovered = false
+
+    private var root: Block? {
+        switch model.page { case .files: files.blocks; case .dev: ai.blocks; case .calendar: days.root; case .map: rooms.map?.root; default: nil }
+    }
+
+    var body: some View {
+        ZStack {
+            if let root, let above = root.steps(model.trail).last {
+                Button { model.open(above) } label: {
+                    IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: 30, height: 30)
+                        .background(isHovered ? Theme.backdrop : .white, in: .rect(cornerRadius: 8))
+                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge) }.contentShape(.rect)
+                }
+                .buttonStyle(.plain).onHover { isHovered = $0 }
+                .help("Back (⌘[), or two fingers to the right")
+                .accessibilityLabel("Back to \(root.way(above).last!.name)").transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.trail.isEmpty)
+    }
+}
+
+/// Two fingers to the right, as in a browser. A scroll that started up or down stays one, wherever it goes next.
+struct Swipe {
+    enum Step: Equatable { case start, move(Double), end(isBack: Bool), rest }
+    /// To go all the way, in points.
+    static let whole = 300.0
+    private var isFresh = false, isMine = false, far: Double?, last = 0.0
+    init() {}
+
+    /// Nil for a scroll like any other.
+    mutating func take(_ phase: NSEvent.Phase, x: Double, y: Double, isMomentum: Bool = false) -> Step? {
+        // What a trackpad still sends once the fingers have left.
+        if isMomentum { return isMine ? .rest : nil }
+        if phase == .began { (isFresh, isMine, far) = (true, false, nil) }
+        if let far {
+            if phase == .ended || phase == .cancelled { self.far = nil; return .end(isBack: phase == .ended && (far > Self.whole / 3 || last > 12)) }
+            (self.far, last) = (max(0, far + x), x)
+            return .move(min(1, self.far! / Self.whole))
+        }
+        // The first event may not have moved yet.
+        guard isFresh, phase == .began || phase == .changed, x != 0 || y != 0 else { return nil }
+        isFresh = false
+        guard x > abs(y) else { return nil }
+        (isMine, far, last) = (true, x, x)
+        return .start
+    }
+    /// There is nowhere to go back to: a scroll after all.
+    mutating func give() { (isMine, far) = (false, nil) }
+}
+
+struct SwipesBack: ViewModifier {
+    /// False when there is nowhere to go.
+    let start: () -> Bool
+    /// How far the fingers are, from 0 to 1.
+    let move: (Double) -> Void
+    let end: (_ isBack: Bool) -> Void
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            var swipe = Swipe()
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+                // "Swipe between pages", in the settings of macOS.
+                guard NSEvent.isSwipeTrackingFromScrollEventsEnabled, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil,
+                      let step = swipe.take(event.phase, x: event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
+                switch step {
+                case .start: if !start() { swipe.give(); return event }
+                case .move(let far): move(far)
+                case .end(let isBack): end(isBack)
+                case .rest: break
+                }
+                return nil
+            }
+        }
+        .onDisappear { monitor.map(NSEvent.removeMonitor); monitor = nil }
+    }
+}
