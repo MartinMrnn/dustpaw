@@ -109,7 +109,7 @@ private struct Plan: View {
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wait: Task<Void, Never>?
-    @State private var pointed: Room?
+    @State private var dash = Dash()
     @FocusState private var isFocused: Bool
     /// Not a Double: next to the sizes of a page, Swift 6.0 no longer knows which + to take.
     private static let margin: CGFloat = 24
@@ -147,6 +147,7 @@ private struct Plan: View {
             ForEach(Room.allCases.filter { floor.rooms[$0] != nil }, id: \.self) { room in button(room, floor.rooms[room]!, chosen, system) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onContinuousHover { point($0, floor) }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: rooms.found)
         .focusable().focused($isFocused).focusEffectDisabled()
         .onMoveCommand { move($0, floor, chosen) }
@@ -157,9 +158,8 @@ private struct Plan: View {
         let label: String = room.door.map { "\(room.rawValue), \(brief(bytes)), opens \($0.page.rawValue)" } ?? block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked"
         return Button { go(room) } label: { RoomCard(room: room, block: block, bytes: bytes, faces: map.faces[room] ?? [], size: frame.size).equatable() }
             .buttonStyle(.plain)
-            .overlay { ring(room == chosen, room == pointed, room.isHidden) }
+            .overlay { if room == chosen { RoundedRectangle(cornerRadius: 12).strokeBorder(room.isHidden ? .white : Theme.accent, lineWidth: 2.5).padding(-3.5) } }
             .opacity(isFound ? 1 : 0.35)
-            .onHover { point(room, $0) }
             .accessibilityLabel(label)
             .accessibilityAddTraits(room == chosen ? .isSelected : [])
             .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
@@ -170,12 +170,15 @@ private struct Plan: View {
         if let next = floor.next(from: chosen, arrow) { rooms.chosen = next }
     }
 
-    /// Once the pointer is still. The panel then stays: the way to its buttons goes over other rooms.
-    private func point(_ room: Room, _ isIn: Bool) {
+    /// At once. Only the way to the buttons of the panel, that goes over other rooms, changes nothing.
+    private func point(_ phase: HoverPhase, _ floor: Floor) {
         wait?.cancel()
-        pointed = isIn ? room : pointed == room ? nil : pointed
-        guard isIn, room != rooms.chosen else { return }
-        wait = Task { try? await Task.sleep(for: .seconds(0.5)); if !Task.isCancelled { rooms.chosen = room } }
+        guard case .active(let point) = phase else { return dash = Dash() }
+        let isOnItsWay = dash.move(to: point, at: ProcessInfo.processInfo.systemUptime)
+        guard let room = floor.rooms.first(where: { $0.value.contains(point) })?.key, room != rooms.chosen else { return }
+        guard isOnItsWay else { return rooms.chosen = room }
+        // It stopped here after all.
+        wait = Task { try? await Task.sleep(for: .seconds(0.1)); if !Task.isCancelled { rooms.chosen = room } }
     }
     private func go(_ room: Room) {
         rooms.chosen = room
@@ -191,11 +194,6 @@ private struct Plan: View {
         RoundedRectangle(cornerRadius: 14).fill(isDark ? Color(hex: 0x1F2730) : Color(hex: 0xE6EFFC))
             .overlay(alignment: .topLeading) { Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text).padding(.leading, 14).padding(.top, 8).accessibilityAddTraits(.isHeader) }
             .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
-    }
-    @ViewBuilder private func ring(_ isChosen: Bool, _ isPointed: Bool, _ isHidden: Bool) -> some View {
-        if isChosen || isPointed {
-            RoundedRectangle(cornerRadius: 12).strokeBorder(isHidden ? .white : Theme.accent, lineWidth: isChosen ? 2.5 : 1.5).padding(-3.5)
-        }
     }
 
     // MARK: the panel
