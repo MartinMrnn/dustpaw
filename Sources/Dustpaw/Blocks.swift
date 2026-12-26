@@ -146,7 +146,9 @@ struct Shelf: Equatable {
         let slices = blocks.map { block in Block.State.allCases.map { block.slices($0) }.filter { !$0.isEmpty } }
         /// What the labels, the gaps and the thinnest bars take, whatever the sizes.
         func fixed(_ groups: [[Block.Slice]]) -> Double { groups.reduce(-Self.between) { $0 + Self.label + Double($1.count) * (Self.thinnest + Self.between) } + Double(max(0, groups.count - 1)) * 4 }
-        let scale = zip(blocks, slices).filter { $0.0.bytes > 0 }.map { max(0, room - fixed($0.1)) / Double($0.0.bytes) }.min() ?? 0
+        var scale = Double.infinity
+        for (block, groups) in zip(blocks, slices) where block.bytes > 0 { scale = min(scale, max(0, room - fixed(groups)) / Double(block.bytes)) }
+        if !scale.isFinite { scale = 0 }
         columns = zip(blocks, slices).enumerated().map { index, pair in
             let (block, groups) = pair
             var y = size.height - Self.inset - fixed(groups) - Double(block.bytes) * scale, labels: [Label] = [], bars: [Bar] = []
