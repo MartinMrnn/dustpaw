@@ -81,7 +81,7 @@ private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemove
     defer { try? FileManager.default.removeItem(at: file) }
     var hidden = 0; model.turn = { hidden += 1; $0() }
     // It ended while another page was open: it waits there.
-    model.go(.large); model.finish(done(cleaned)); hidden = 0
+    model.go(.files); model.finish(done(cleaned)); hidden = 0
     model.go(.clean); #expect(model.report?.total == "9.06\u{00A0}GB" && !model.isOnStage && hidden == 1)
     model.go(.clean); #expect(model.report != nil && hidden == 1, "a click on the open page changes nothing")
     if withDone { model.close() } else { model.go(.overview); model.go(.clean) }

@@ -26,7 +26,7 @@ final class Trash {
 
     /// Everything or nothing: half a conversation is of no use.
     func move(_ name: String, _ items: [URL], risks: [String] = []) {
-        guard items.allSatisfy(\.isThere) else { return forgetMissing() }
+        guard items.allSatisfy(\.isThere) else { return forgetMissing(items) }
         guard risks.isEmpty else {
             question = Question(name: name, risks: risks) { [weak self] in self?.move(name, items) }
             return
@@ -40,7 +40,7 @@ final class Trash {
             for one in moved.reversed() { try? FileManager.default.moveItem(at: one.to, to: one.from) }
             say(error.localizedDescription)
         }
-        forgetMissing()
+        forgetMissing(items)
     }
 
     /// Why something stays where it is.
@@ -54,9 +54,10 @@ final class Trash {
         } catch { say(error.localizedDescription) }
         // Without what is still in the Trash.
         for putBack in lists { putBack() }
+        forgetMissing(moved.map(\.from))
     }
 
-    private func forgetMissing() { files.forgetMissing(); ai.forgetMissing() }
+    private func forgetMissing(_ items: [URL]) { files.forget(items.filter { !$0.isThere }.map(\.path)); ai.forgetMissing() }
 
     private func say(_ text: String, undo: (() -> Void)? = nil) {
         let note = Note(text: text, undo: undo)

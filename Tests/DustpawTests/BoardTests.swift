@@ -265,10 +265,9 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
     defer { defaults.removePersistentDomain(forName: name) }
     let files = FilesModel(home: home, defaults: defaults) { Storage(sources: [:], shares: ["home": $1 ? 1 : 0], isWhole: $1) }
     await files.weigh(isWhole: false)
-    files.open(.apps)
     #expect(files.scan == nil && files.storage?.shares == ["home": 0] && !files.isAllowed, "macOS has nothing to ask")
     // The button in the widget. What was read without the home folder is read again at once.
-    files.open(.large)
+    files.read()
     #expect(files.isAllowed && FilesModel(home: home, defaults: defaults).isAllowed, "remembered")
     await files.weigh(isWhole: true)
     let first = try #require(files.storage?.date)

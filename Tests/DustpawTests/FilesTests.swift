@@ -39,24 +39,20 @@ private final class Home {
     #expect(HomeScan.copies(in: scan.items).isEmpty)
 }
 
-@Test func theBiggestHundredComeFirst() throws {
+@Test func theBiggestComeFirst() throws {
     let home = try Home()
     for n in 0..<105 { try home.add("f\(n)", 1_000_000 + n * 8192) }
     let scan = HomeScan.read(home.url)
-    #expect(scan.items.count == 105 && scan.large.count == 100)
-    #expect(home.names(Array(scan.large.prefix(2))) == ["f104", "f103"])
+    #expect(scan.items.count == 105 && home.names(Array(scan.items.prefix(2))) == ["f104", "f103"])
 }
 
-@Test func oldMeansNothingHappenedForSixMonths() throws {
+@Test func anUnzippedFileIsNotOld() throws {
     let home = try Home()
     let file = try home.add("unzipped.pdf"), long = Date.now - 900 * 86400
     try FileManager.default.setAttributes([.modificationDate: long, .creationDate: long], ofItemAtPath: file.path)
-    #expect(HomeScan.read(home.url).old.isEmpty, "it arrived today, whatever its author's date")
-    let later = Calendar.current.date(byAdding: .month, value: 7, to: .now)!
-    let scan = HomeScan.read(home.url, now: later)
-    #expect(home.names(scan.old) == ["unzipped.pdf"])
-    #expect(abs(scan.old[0].untouched!.timeIntervalSinceNow) < 60, "and that is the date to show")
-    #expect(abs(scan.old[0].changed.timeIntervalSince(long)) < 60, "but it was not changed then")
+    let item = try #require(HomeScan.read(home.url).items.first)
+    #expect(abs(item.used.timeIntervalSinceNow) < 60, "it arrived today, whatever its author's date")
+    #expect(abs(item.changed.timeIntervalSince(long)) < 60, "but it was not changed then")
 }
 
 @Test func aRefusedFolderIsNamedAndTheRestIsListed() throws {
@@ -139,22 +135,22 @@ private final class Home {
     let first = try home.add("a.mov"), files = FilesModel(home: home.url)
     try home.add("b/a copy.mov")
     files.scan = HomeScan.read(home.url); files.copies = HomeScan.copies(in: files.scan!.items)
-    #expect(files.scan!.large.count == 2 && files.copies!.count == 1)
+    #expect(files.scan!.items.count == 2 && files.copies!.count == 1)
     try FileManager.default.removeItem(at: first)
-    files.forgetMissing()
-    #expect(home.names(files.scan!.large) == ["b/a copy.mov"] && files.copies!.isEmpty)
-    #expect(files.folder(of: files.scan!.large[0].path) == "b" && files.folder(of: first.path) == "Home folder")
+    files.forget([first.path])
+    #expect(home.names(files.scan!.items) == ["b/a copy.mov"] && files.copies!.isEmpty)
+    #expect(files.folder(of: files.scan!.items[0].path) == "b" && files.folder(of: first.path) == "Home folder")
 }
 
-@MainActor @Test func theModelReadsOnceForThreePages() async throws {
+@MainActor @Test func theFilesAreReadOnceForBothQuestions() async throws {
     let home = try Home()
     try home.add("a.mov"); try home.add("b.mov")
     let files = FilesModel(home: home.url)
-    files.open(.large); files.open(.duplicates)
-    while files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
+    files.open(); files.lens = .twice
+    for _ in 0..<500 where files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
     let date = files.scan!.date
     #expect(files.copies!.count == 1)
-    files.open(.old); try await Task.sleep(for: .milliseconds(100))
+    files.lens = .year; files.open(); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
 }
 
@@ -164,11 +160,11 @@ private final class Home {
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder)
     let files = FilesModel(home: home.url)
     files.scan = HomeScan.read(home.url)
-    files.comeBack(to: .large); #expect(files.scan!.large.isEmpty && files.scan!.refused.count == 1)
+    files.comeBack(); #expect(files.scan!.items.isEmpty && files.scan!.refused.count == 1)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
-    files.comeBack(to: .large)
-    for _ in 0..<500 where files.scan!.large.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(files.scan!.large.count == 1 && files.scan!.refused.isEmpty)
+    files.comeBack()
+    for _ in 0..<500 where files.scan!.items.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(files.scan!.items.count == 1 && files.scan!.refused.isEmpty)
 }
 
 @Test func aHomeFolderBehindALinkIsRead() throws {

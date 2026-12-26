@@ -79,7 +79,7 @@ struct WidgetCard: View {
                 // Too thin to say it itself.
                 header(.pieChart) { figures(free / disk.total < 0.15 ? "\(bytes(free)) free of \(bytes(disk.total))" : "\(bytes(disk.total)) in all") }
                 DiskTiles(parts: files.storage?.categories(used: Int(disk.used), scan: files.scan, home: files.home), used: disk.used, free: free, isWide: isWide,
-                          unread: !files.isAllowed ? "not read yet" : files.scan == nil ? "being read" : "blocked by macOS", read: files.isAllowed ? nil : { files.open(.large) })
+                          unread: !files.isAllowed ? "not read yet" : files.scan == nil ? "being read" : "blocked by macOS", read: files.isAllowed ? nil : { files.read() })
             }
         case .sources:
             sources

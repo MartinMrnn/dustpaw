@@ -61,9 +61,11 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan: your apps, your 100 biggest files, what has not changed for 6 months, and the files you have more than once. Pick one to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
+**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year, or what is there **Twice**. Grey is still in use, and stripes mean that nobody can tell.
 
-![Large files: the biggest files of the home folder, a preview of one of them with its details, and the button that moves it to the Trash](docs/files.png)
+![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for a year in blue](docs/files.png)
+
+Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too, and ⌘↑ goes back up. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
 ### Shows what your AI tools keep
 
@@ -147,19 +149,20 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - After: Mole’s own log of deletions, so what was really removed.
 - The sorting by use and by risk is in `Report.swift` (`Category`).
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
-- The last look at your files (names, sizes and dates) is kept next to it, in `reading.json`, so that the pages open at once. It never leaves your Mac.
+- The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 
 </details>
 
 <details>
-<summary>What the Files pages read</summary>
+<summary>What the Files page reads</summary>
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads. The page names what it could not read.
 - Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. No page shows them yet. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
-- A file is old when it was changed, created and added to its folder more than 6 months ago. When macOS knows that it was opened since, it is not old.
-- Only files over 1 MB are listed.
+- A file is blue when it was changed, created and added to its folder more than a year ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
+- Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder, or in “Your projects”.
+- Only files over 1 MB count. A list shows the 500 biggest of its block.
 - Duplicates have the same content, compared in full, whatever their names.
-- Files that stayed in iCloud are not downloaded, and nothing is saved. See `Files.swift`.
+- Files that stayed in iCloud are not downloaded. See `Files.swift`.
 - Previews are drawn by macOS, which keeps small copies for itself, as it does for the Finder. A file that stayed in iCloud shows its icon: a preview would download it. See `Preview.swift`.
 
 </details>

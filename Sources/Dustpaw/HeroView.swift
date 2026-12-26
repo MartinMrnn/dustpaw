@@ -7,27 +7,30 @@ struct HeroView: View {
     let isNarrow: Bool
     let stage: Stage?
     @Environment(Model.self) private var model
+    @Environment(FilesModel.self) private var files
     @Environment(\.controlActiveState) private var activeState
     @State private var isConfirming = false
     @State private var isConfirmed = false
 
     var body: some View {
         let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
+        // It looks around while it reads for the first time.
+        let act = model.page == .files && files.scan == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: mood.act, framesPerSecond: model.page.isList ? 2 : mood.act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
+            CatView(act: act, framesPerSecond: model.page.isList ? 2 : act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
                     // Contact shadow: puts the cat on the ground.
                     Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058)
                         // The three dots and the "!" float.
-                        .opacity(mood.act == .busy || mood.act == .failed ? 0 : 1)
+                        .opacity(act == .busy || act == .failed ? 0 : 1)
                 }
                 .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
-            Words(scale: stage?.scale, isNarrow: isNarrow)
-            if stage == nil { Spacer(minLength: 0) }
+            if model.page == .files { FilesHead() } else { Words(scale: stage?.scale, isNarrow: isNarrow) }
+            if stage == nil, !model.page.hasBlocks { Spacer(minLength: 0) }
             (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if stage != nil, model.isRunning, let run = model.current { Clock(run: run, last: run.isPreview ? model.lastTime(run.action) : nil) }
                 NextStep(isConfirming: $isConfirming)

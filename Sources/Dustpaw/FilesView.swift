@@ -1,94 +1,125 @@
 import SwiftUI
 
-/// Apps, Large files, Old files and Duplicates: what each one puts in the shared list.
+/// What you keep, in blocks that open down to a list.
 struct FilesView: View {
-    let page: Page
+    @Environment(FilesModel.self) private var files
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let scan = files.scan, let notice = Listing.Notice(refused: scan.refused, home: files.home) {
+                NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.horizontal, 24)
+            }
+            if let blocks = files.blocks, blocks.count > 0 {
+                BlocksView(root: blocks, words: files.lens.words) { block, state in
+                    // Another way to look at the page is another list.
+                    FilesList(block: block, state: state).id(files.lens)
+                }
+            } else if files.scan == nil || files.isReading {
+                Color.clear
+            } else {
+                Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.folderOpen) }
+            }
+        }
+        .onAppear { QuickLook.shared.close(); files.open() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack() }
+    }
+}
+
+/// Next to the cat.
+struct FilesHead: View {
+    @Environment(FilesModel.self) private var files
+
+    var body: some View {
+        @Bindable var files = files
+        BlocksHead(page: .files, root: files.blocks, eyebrow: "What you keep on this Mac", summary: summary, words: files.lens.words, read: read, again: files.readAgain) {
+            Choice(options: FileBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: $files.lens)
+        }
+    }
+
+    private var read: LastReading {
+        if files.isComparing { return .going("Comparing \(count(files.compared, "file"))") }
+        if files.isReading { return .going(files.scan == nil ? "\(count(files.seen, "file")) read" : "Reading") }
+        return files.scan.map { .done($0.date) } ?? .never
+    }
+
+    /// "191 GB in 5 kinds. 106 GB was not opened for a year."
+    private func summary(_ block: Block) -> [String] {
+        guard files.scan != nil else { return ["Looking at your files, from 1 MB up."] }
+        let size = brief(block.bytes), whole = block == files.blocks ? "\(size) in \(count(block.parts.count, "kind"))." : "\(count(block.count, block.noun)), \(size)."
+        switch files.lens {
+        case .year: return [whole] + (block.sizes[.unused].map { ["\(brief($0)) was not opened for a year."] } ?? [])
+        case .twice: return files.copies == nil || files.isComparing ? [whole] : [whole, block.sizes[.unused].map { "\(brief($0)) is there more than once." } ?? "Nothing is there twice."]
+        }
+    }
+}
+
+/// The last page: the files, the apps or the copies of one block.
+private struct FilesList: View {
+    let block: Block
+    let state: Block.State?
     @Environment(FilesModel.self) private var files
     @Environment(Trash.self) private var trash
 
+    private var isApps: Bool { block.id == FileBlocks.apps }
+    private var isTwice: Bool { files.lens == .twice }
+
     var body: some View {
-        BrowseView(listing, remove: remove) { entry in
-            if let app = files.apps?.first(where: { $0.path == entry.id }), page == .apps {
+        BrowseView(listing, filter: isTwice ? nil : state.flatMap { files.lens.words.names[$0] }, remove: remove) { entry in
+            if isTwice {
+                if let group = files.copies?.first(where: { $0[0].group == entry.id }) { CopiesView(group: group).id(entry.id) }
+            } else if isApps, let app = files.apps?.first(where: { $0.path == entry.id }) {
                 Facts([("Version", app.version ?? "Unknown"), ("Size", bytes(Double(app.size))), ("Last opened", app.opened.map(date) ?? unknown), ("Added", added(app.path)), ("Where", files.folder(of: app.path))])
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
-                FileButtons(url: URL(fileURLWithPath: app.path), missing: files.forgetMissing, remove: app.needsPassword ? nil : { remove(entry) })
-            } else if let group = files.copies?.first(where: { $0[0].group == entry.id }), page == .duplicates {
-                CopiesView(group: group).id(entry.id)
-            } else if let item = (page == .large ? files.scan?.large : files.scan?.old)?.first(where: { $0.path == entry.id }) {
-                Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size))), ("Last change", date(item.changed)), ("Last opened", HomeScan.lastOpened(item.path).map(date) ?? unknown), ("Added", added(item.path)), ("Where", files.folder(of: item.path))])
+                FileButtons(url: URL(fileURLWithPath: app.path), missing: { files.forget([app.path]) }, remove: app.needsPassword ? nil : { remove(entry) })
+            } else if let item = files.scan?.items.first(where: { $0.path == entry.id }) {
+                Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size))), ("Last change", date(item.changed)), ("Last opened", HomeScan.lastOpened(item.path).map(date) ?? unknown), ("Added", added(item.path)), ("Where", files.folder(of: item.path))]
+                    + (item.origin.flatMap { origin in if case .site(let name) = origin { [("From", name)] } else { nil } } ?? []))
                 if item.isHidden { HiddenNote() }
-                FileButtons(url: URL(fileURLWithPath: item.path), openTitle: HomeScan.canOpen(item.path) ? "Open" : nil, missing: files.forgetMissing) { remove(entry) }
+                FileButtons(url: URL(fileURLWithPath: item.path), openTitle: HomeScan.canOpen(item.path) ? "Open" : nil, missing: { files.forget([item.path]) }) { remove(entry) }
             }
         }
-        .id(page)
-        // Not onAppear: from one Files page to another, this view stays.
-        .onChange(of: page, initial: true) { QuickLook.shared.close(); files.open(page) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack(to: page) }
     }
 
-    /// Not for the duplicates: there, one copy leaves, never the line.
+    /// Not for the copies: there, one of them leaves, never the line.
     private func remove(_ entry: Entry) {
         let url = URL(fileURLWithPath: entry.id)
-        if page == .apps, NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == entry.id }) {
+        if isApps, NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == entry.id }) {
             trash.refuse("“\(entry.name)” is open. Quit it first.")
         } else {
-            trash.move(entry.name, [url], risks: entry.filters.contains("Hidden") ? [hiddenRisk] : [])
+            trash.move(entry.name, [url], risks: files.scan?.items.first { $0.path == entry.id }?.isHidden == true ? [hiddenRisk] : [])
         }
     }
 
-    // MARK: the four lists
+    // MARK: the lists
 
-    private static let places = ["Visible", "Hidden"]
+    /// shortcut: the biggest 500 of a block, all of them when someone asks for a longer list.
+    private static let most = 500
     private var listing: Listing {
-        switch page {
-        case .apps:
-            let apps = files.apps ?? []
-            return Listing(
-                title: page.rawValue, summary: files.apps == nil ? "The apps on your Mac" : "\(count(apps.count, "app")), \(total(apps.map(\.size)))", value: "Last opened",
-                empty: .init(icon: .appWindow, title: "No apps found"),
-                progress: files.apps == nil ? ("Looking for your apps", "") : nil,
-                entries: apps.map { app in
-                    Entry(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, detail: app.version.map { "Version \($0)" } ?? "",
-                          value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), app: app.path, canLeave: !app.needsPassword)
-                })
-        case .old:
-            let old = files.scan?.old ?? []
-            return Listing(
-                title: page.rawValue, summary: old.isEmpty ? "Files not used for 6 months" : "\(count(old.count, "file")) not used for 6 months, \(total(old.map(\.size)))",
-                value: "Last used", sort: .value, isAscending: true, filters: Self.places, notice: notice,
-                empty: .init(icon: .clock, title: "No old files", text: "Files under 1 MB are not listed."),
-                progress: reading("old files"), entries: old.map(entry))
-        case .duplicates:
-            let groups = files.copies ?? []
-            return Listing(
-                title: page.rawValue, summary: groups.isEmpty ? "Files you have more than once" : "\(count(groups.count, "file")) you have more than once",
-                value: "Copies", filters: Self.places, notice: notice,
-                empty: .init(icon: .copy, title: "No duplicates", text: "Files under 1 MB are not compared."),
-                progress: reading("duplicates") ?? (files.copies == nil ? ("Looking for duplicates", "Comparing \(count(files.compared, "file"))") : nil),
-                entries: groups.map { group in
-                    var places: [String] = []
-                    for place in group.map({ files.folder(of: $0.path) }) where !places.contains(place) { places.append(place) }
-                    return Entry(id: group[0].group, name: name(group[0].path), detail: places.joined(separator: ", "), value: "\(group.count)", order: Double(group.count),
-                                 size: Double(group[0].length), filters: [group.allSatisfy(\.isHidden) ? "Hidden" : "Visible"], file: group[0].path)
-                })
-        default:
-            let large = files.scan?.large ?? []
-            return Listing(
-                title: page.rawValue, summary: large.isEmpty ? "The biggest files in your home folder" : "Your \(count(large.count, "biggest file")), \(total(large.map(\.size)))", value: "Last change", filters: Self.places, notice: notice,
-                empty: .init(icon: .hardDriveMenu, title: "No large files", text: "Files under 1 MB are not listed."),
-                progress: reading("large files"), entries: large.map(entry))
+        let limit = FileBlocks.limit(), names = files.lens.words.names
+        let wanted = Set(isTwice ? block.things : Array(block.things.prefix(Self.most)))
+        let filters = Block.State.allCases.filter { block.counts[$0] != nil }.compactMap { names[$0] }
+        if isTwice {
+            let groups = (files.copies ?? []).filter { $0.contains { wanted.contains($0.path) } }
+            return Listing(value: "Copies", empty: .init(icon: .copy, title: "Nothing is here twice", text: "Files under 1 MB are not compared."),
+                           progress: files.copies == nil || files.isComparing && groups.isEmpty ? ("Looking for copies", "Comparing \(count(files.compared, "file"))") : nil,
+                           entries: groups.map { group in
+                               var places: [String] = []
+                               for place in group.map({ files.folder(of: $0.path) }) where !places.contains(place) { places.append(place) }
+                               return Entry(id: group[0].group, name: name(group[0].path), detail: places.joined(separator: ", "), value: "\(group.count)", order: Double(group.count), size: Double(group[0].length), file: group[0].path)
+                           })
         }
+        if isApps {
+            return Listing(value: "Last opened", filters: filters.count > 1 ? filters : [], things: "apps", empty: .init(icon: .appWindow, title: "No apps found"), entries: (files.apps ?? []).filter { wanted.contains($0.path) }.map { app in
+                Entry(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, detail: app.version.map { "Version \($0)" } ?? "",
+                             value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), filters: names[app.state(limit)].map { [$0] } ?? [], app: app.path, canLeave: !app.needsPassword)
+            })
+        }
+        return Listing(value: "Last used", filters: filters.count > 1 ? filters : [], empty: .init(icon: .folderOpen, title: "Nothing left here"), entries: (files.scan?.items ?? []).filter { wanted.contains($0.path) }.map { item in
+            Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(item.used), order: item.used.timeIntervalSince1970, size: Double(item.size),
+                  filters: names[item.state(limit)].map { [$0] } ?? [], file: item.path, canLeave: true)
+        })
     }
-    private func entry(_ item: FileItem) -> Entry {
-        let day = item.untouched ?? item.changed
-        return Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(day), order: day.timeIntervalSince1970,
-              size: Double(item.size), filters: [item.isHidden ? "Hidden" : "Visible"], file: item.path, canLeave: true)
-    }
-    private func reading(_ things: String) -> (title: String, text: String)? {
-        files.scan == nil ? ("Looking for \(things)", "\(count(files.seen, "file")) checked") : nil
-    }
-
-    private var notice: Listing.Notice? { files.scan.flatMap { .init(refused: $0.refused, home: files.home) } }
 }
 
 extension Listing.Notice {
@@ -120,13 +151,13 @@ private struct CopiesView: View {
             }
         }
         if copy.isHidden { HiddenNote() }
-        FileButtons(url: URL(fileURLWithPath: copy.path), openTitle: HomeScan.canOpen(copy.path) ? "Open" : nil, missing: files.forgetMissing) { remove(copy) }
+        FileButtons(url: URL(fileURLWithPath: copy.path), openTitle: HomeScan.canOpen(copy.path) ? "Open" : nil, missing: { files.forget([copy.path]) }) { remove(copy) }
     }
 
     private func remove(_ copy: FileItem) {
         guard copy.hasTwin(in: group) else {
             trash.refuse("“\(name(copy.path))” may be the last one: a copy has changed.")
-            return files.compareAgain()
+            return files.readAgain()
         }
         trash.move(name(copy.path), [URL(fileURLWithPath: copy.path)], risks: copy.isHidden ? [hiddenRisk] : [])
     }
