@@ -7,6 +7,7 @@ struct GearList: View {
     let state: Block.State?
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
+    @Environment(Installers.self) private var installers
 
     var body: some View {
         BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
@@ -16,7 +17,7 @@ struct GearList: View {
 
     private func remove(_ entry: Entry) {
         guard let gear = ai.gear?.first(where: { $0.id == entry.id }) else { return }
-        trash.move(gear.name, gear.items)
+        if gear.items.isEmpty { installers.ask(gear) } else { trash.move(gear.name, gear.items) }
     }
 
     private var listing: Listing {
@@ -27,8 +28,9 @@ struct GearList: View {
     }
     private func entry(_ one: Gear, among all: [Gear]) -> Entry {
         let detail = [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · ")
+        let removal = one.removal(home: ai.home, root: ai.root)
         return Entry(id: one.id, name: one.name, detail: detail, value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters, tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: !one.items.isEmpty)
+                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters, tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: removal.isOurs, leaving: removal.title)
     }
     private var notice: Listing.Notice? {
         if let refused = Listing.Notice(refused: ai.refused, home: ai.home) { return refused }
@@ -47,9 +49,10 @@ private struct GearDetails: View {
         if let words = gear.signal(among: all)?.words(for: gear, among: all, home: ai.home) { Caution(title: words.title, text: words.text) }
         Facts(gear.facts(home: ai.home))
         if gear.kind == .connector, gear.origin == .account { Text("This Mac may miss some: the full list is on claude.ai.").font(Theme.caption).foregroundStyle(Theme.secondary) }
-        if let place = gear.manager { HowToDelete(where: place) }
+        let removal = gear.removal(home: ai.home, root: ai.root)
+        if !removal.isOurs, let place = gear.manager { HowToDelete(where: place) }
         // Settings hold keys: they are shown in the Finder, never opened from here. The connectors of an account have no file.
-        if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.forgetMissing() }, remove: remove) }
+        if gear.kind != .connector || gear.origin != .account { FileButtons(url: gear.file, openTitle: remove == nil || gear.isGone ? nil : "Open", open: { _ in NSWorkspace.shared.open(gear.text) }, missing: { ai.forgetMissing() }, remove: remove, removeTitle: removal.title) }
     }
 }
 

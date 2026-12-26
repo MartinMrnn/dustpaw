@@ -21,8 +21,9 @@ struct Entry: Identifiable, Equatable {
     var tools: [Tool] = []
     /// Something here is worth a look.
     var isFlagged = false
-    /// Whether its line has a way to the Trash.
+    /// Whether its line has a way out, and what it is called.
     var canLeave = false
+    var leaving = "Move to Trash"
 
     /// What it says, logos included.
     var words: [String] { [name, detail] + tools.map(\.rawValue) }
@@ -305,15 +306,15 @@ private struct EntryRow: View, Equatable {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).focusable(false)
-        .overlay(alignment: .trailing) { if isHovered, entry.canLeave { TrashIcon(action: leave).padding(.trailing, 12) } }
+        .overlay(alignment: .trailing) { if isHovered, entry.canLeave { TrashIcon(title: entry.leaving, action: leave).padding(.trailing, 12) } }
         .onHover { isHovered = $0 }
-        .contextMenu { if entry.canLeave { Button("Move to Trash", action: leave) } }
+        .contextMenu { if entry.canLeave { Button(entry.leaving, action: leave) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((entry.words + [entry.isFlagged ? "worth a look" : ""]).filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue("\(value): \(entry.value), \(entry.size.map { bytes($0) } ?? "size not known yet")")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose() }
-        .accessibilityActions { if entry.canLeave { Button("Move to Trash", action: leave) } }
+        .accessibilityActions { if entry.canLeave { Button(entry.leaving, action: leave) } }
     }
 }
 
@@ -392,6 +393,7 @@ struct FileButtons: View {
     var missing: () -> Void = {}
     /// Nil when it must stay.
     var remove: (() -> Void)?
+    var removeTitle = "Move to Trash"
     @Environment(\.isTyping) private var isTyping
 
     var body: some View {
@@ -399,7 +401,7 @@ struct FileButtons: View {
             if let openTitle { button(openTitle, .externalLink, open) }
             button("Show in Finder", .folderOpen) { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
             // What the key really sends: a button does not hear it with `.delete`.
-            if let remove { button("Move to Trash", .trash, kind: .danger) { _ in remove() }.keyboardShortcut(isTyping ? nil : KeyboardShortcut("\u{7F}")).help("Move to Trash (⌘⌫)") }
+            if let remove { button(removeTitle, .trash, kind: .danger) { _ in remove() }.keyboardShortcut(isTyping ? nil : KeyboardShortcut("\u{7F}")).help("\(removeTitle) (⌘⌫)") }
         }
     }
     private func button(_ title: String, _ icon: Icon, kind: ActionButtonStyle.Kind = .plain, _ action: @escaping (URL) -> Void) -> some View {
