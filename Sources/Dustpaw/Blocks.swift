@@ -32,6 +32,13 @@ struct Block: Identifiable, Equatable, Sendable {
     /// What the list shows, biggest first.
     private(set) var things: [String] = []
 
+    /// One thing, with its name and its hour.
+    struct Line: Identifiable, Equatable, Sendable { let id: String, name: String, place: String, date: Date, bytes: Int, state: State }
+    /// The biggest ones it holds, on the parts of a day.
+    var lines: [Line] = []
+    /// A day tells what came: a drawing of its types would not say it.
+    var isStory: Bool { parts.first?.lines.isEmpty == false }
+
     var bytes: Int { sizes.values.reduce(0, +) }
     var count: Int { counts.values.reduce(0, +) }
 
@@ -92,13 +99,13 @@ struct Block: Identifiable, Equatable, Sendable {
     /// A page with a single block says nothing: straight to what it holds.
     func opened(_ trail: [String]) -> [String] {
         var trail = trail, last = way(trail).last!
-        while last.parts.count == 1 { last = last.parts[0]; trail.append(last.id) }
+        while last.parts.count == 1, !last.isStory { last = last.parts[0]; trail.append(last.id) }
         return trail
     }
     /// The pages to go back to, from the top, that is always one. The ones that were skipped on the way in are skipped on the way out.
     func steps(_ trail: [String]) -> [[String]] {
         let way = way(trail)
-        return way.indices.dropLast().filter { $0 == 0 || way[$0].parts.count > 1 }.map { Array(trail.prefix($0)) }
+        return way.indices.dropLast().filter { $0 == 0 || way[$0].parts.count > 1 || way[$0].isStory }.map { Array(trail.prefix($0)) }
     }
 
     /// What a column shows of one of its colours.

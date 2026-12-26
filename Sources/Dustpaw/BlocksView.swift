@@ -37,7 +37,7 @@ struct Swatch: View {
 struct BlocksView<List: View>: View {
     let root: Block
     let words: (Block) -> BlockWords
-    /// For a block without parts, and the colour someone clicked.
+    /// For a block without parts or a day, and the colour someone clicked.
     @ViewBuilder let list: (Block, Block.State?) -> List
 
     @Environment(Model.self) private var model
@@ -82,7 +82,7 @@ struct BlocksView<List: View>: View {
 
     @ViewBuilder private func page(_ trail: [String], _ room: CGSize) -> some View {
         let block = root.way(trail).last!
-        if block.parts.isEmpty, block != root {
+        if block.parts.isEmpty || block.isStory, block != root {
             list(block, model.state)
         } else {
             let shelf = Shelf(of: block, in: room)
@@ -110,8 +110,9 @@ struct BlocksView<List: View>: View {
     }
 
     private func origin(of child: [String], in parent: [String], _ room: CGSize) -> CGRect? {
-        guard child.starts(with: parent) else { return nil }
-        return Shelf(of: root.way(parent).last!, in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: Self.top)
+        let above = root.way(parent).last!
+        guard child.starts(with: parent), !above.isStory else { return nil }
+        return Shelf(of: above, in: room).frame(of: child.dropFirst(parent.count))?.offsetBy(dx: Self.margin.width, dy: Self.top)
     }
 
     private func move(from old: [String], to new: [String]) {

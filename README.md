@@ -73,7 +73,7 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows when things arrived
 
-**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after.
+**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to read what came that day: a sentence first, such as “Mostly 12 apps”, then the apps that were added or updated, your films and downloads, and what your AI tools made, each with its name, its hour and its size. Point at a day to read the sentence without opening it. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after.
 
 ![December in the Calendar: a square for each day, with what is no longer used in blue, and three days filled by Claude Code](docs/calendar.png)
 
