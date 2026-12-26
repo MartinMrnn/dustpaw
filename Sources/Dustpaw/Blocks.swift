@@ -88,10 +88,12 @@ struct Block: Identifiable, Equatable, Sendable {
     func slices(_ state: State, most: Int = 4) -> [Slice] {
         guard let bytes = sizes[state], let count = counts[state] else { return [] }
         guard !parts.isEmpty else { return [Slice(part: nil, name: Dustpaw.count(count, noun), names: [name], state: state, bytes: bytes, count: count)] }
-        let all = parts.filter { $0.counts[state] != nil }.map { Slice(part: $0.id, name: $0.name, names: [$0.name], state: state, bytes: $0.sizes[state]!, count: $0.counts[state]!) }.sorted { $0.bytes > $1.bytes }
-        guard all.count > most else { return all }
+        // Asked at each change of size, for hundreds of parts: only the ones on screen are made.
+        let all = parts.indices.compactMap { index in parts[index].sizes[state].map { (index: index, bytes: $0) } }.sorted { $0.bytes > $1.bytes }
+        let shown = all.prefix(all.count > most ? most - 1 : most).map { one in let part = parts[one.index]; return Slice(part: part.id, name: part.name, names: [part.name], state: state, bytes: one.bytes, count: part.counts[state]!) }
+        guard all.count > most else { return shown }
         let rest = all.dropFirst(most - 1)
-        return all.prefix(most - 1) + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), state: state, bytes: rest.reduce(0) { $0 + $1.bytes }, count: rest.reduce(0) { $0 + $1.count })]
+        return shown + [Slice(part: nil, name: "\(rest.count) others", names: rest.map { parts[$0.index].name }, state: state, bytes: rest.reduce(0) { $0 + $1.bytes }, count: rest.reduce(0) { $0 + parts[$1.index].counts[state]! })]
     }
 }
 
