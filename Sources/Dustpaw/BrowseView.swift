@@ -137,7 +137,7 @@ struct BrowseView<Details: View>: View {
                     SideScroll {
                         VStack(alignment: .leading, spacing: 14) {
                             if let app = selected.app { AppIcon(path: app, size: 52) }
-                            if let file = selected.file { FilePicture(url: URL(fileURLWithPath: file)).id(file) }
+                            if let file = selected.file { let url = URL(fileURLWithPath: file); if url.isMarkdown { PagePicture(url: url).id(file) } else { FilePicture(url: url).id(file) } }
                             Text(selected.name).font(Theme.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                             details(selected).environment(\.isTyping, isTyping)
                         }

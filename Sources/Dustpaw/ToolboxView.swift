@@ -30,7 +30,7 @@ struct GearList: View {
         let detail = [one.project, one.origin == .tool ? one.holds : one.kind.rawValue].compactMap { $0 }.joined(separator: " · ")
         let removal = one.removal(ai.starter)
         return Entry(id: one.id, name: one.name, detail: detail, value: one.used.map { shortDay($0) } ?? "–", order: one.used?.timeIntervalSince1970 ?? -.infinity,
-                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: removal.isOurs, leaving: removal.title)
+                     size: one.bytes.map(Double.init), filters: Optional(one.state(among: all)).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), file: one.page?.path, tools: one.tools, isFlagged: one.signal(among: all) != nil && one.state(among: all) != .unused, canLeave: removal.isOurs, leaving: removal.title)
     }
     private var notice: Listing.Notice? {
         if let refused = Listing.Notice(refused: ai.refused, home: ai.home) { return refused }
