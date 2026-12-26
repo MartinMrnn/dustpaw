@@ -112,6 +112,16 @@ extension Program {
         case .pnpm, .bun, .rust, .go: "Others"
         }
     }
+    /// What is under its filter.
+    var filterAbout: String {
+        switch installer {
+        case .homebrew: "Installed by Homebrew, with what each one needs to run."
+        case .npm: "Written in JavaScript, and installed by npm."
+        case .uv, .pipx, .pip: "Written in Python, and installed by uv, pipx or pip."
+        case nil: "They came from a script or a download: no installer keeps track of them."
+        case .pnpm, .bun, .rust, .go: "Installed by pnpm, Bun, Rust or Go."
+        }
+    }
 
     func facts(home: URL) -> [(name: String, value: String)] {
         var facts = [("Installed by", installer?.rawValue ?? "A script or a download")]

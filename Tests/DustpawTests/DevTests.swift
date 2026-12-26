@@ -29,6 +29,26 @@ private func program(_ name: String, _ use: Program.Use, neededBy: [String] = []
     #expect(owners.parts[0].parts.map(\.name) == ["Copies made by AI", "Build files", "Temporary folders", "Command line"] && owners.parts[0].line == "2\u{A0}copies, 1\u{A0}folder.")
 }
 
+/// Whatever the pointer is on, a sentence says what it is: short enough for a small card.
+@Test func eachBlockSaysWhatItIs() {
+    let talks = Tool.allCases.map { Conversation(tool: $0, key: $0.rawValue, title: "Login", folder: nil, started: nil, used: .now, bytes: 7, file: home.appending(path: $0.rawValue)) }
+    let leftovers = [one(.copy, "/a/1", "shop", 500, .unused), one(.project, "/old", "old", 200, .unused, owner: .you), one(.project, "/shop", "shop", 50, .inUse, owner: .unknown), one(.project, "/alone", "alone", 20, .unknown),
+                     one(.build, "/shop/target", "shop", 400, .unused), one(.temporary, "/tmp/1", "Login", 10, .unknown)]
+    let ways: [Program.Installer?] = [.homebrew, .npm, .pnpm, .bun, .uv, .pipx, .rust, .go, .pip, nil]
+    let programs = ways.enumerated().map { Program(name: "tool\($0)", installer: $1, file: home.appending(path: "tool\($0)")) }
+    let gear = Gear.Kind.allCases.map { Gear(kind: $0, name: $0.rawValue, file: home.appending(path: $0.rawValue), readers: [.init(tool: .claude)]) }
+    let things = DevBlocks.things(leftovers, programs, talks, gear, sizes: [:], owners: [:])
+    func all(_ block: Block) -> [Block] { block.parts + block.parts.flatMap(all) }
+    for lens in DevBlocks.Lens.allCases {
+        for block in all(DevBlocks.tree(things, lens)) { #expect(block.about.hasSuffix(".") && block.about.count <= 100, "\(block.id): \(block.about)") }
+    }
+    let projects = DevBlocks.tree(things, .family).parts[0]
+    #expect(projects.slices(.inUse).map(\.about) == [projects.parts.first { $0.id == "projects" }?.about], "a slice says what it stands for")
+    #expect(projects.slices(.unused, most: 2).map(\.about.isEmpty) == [false, true], "but not for several at once")
+    let copies = projects.parts.first { $0.id == "copies" }?.parts.first
+    #expect(copies?.slices(.unused).map(\.about) == ["Copies of shop."])
+}
+
 @Test func whatIsStillUsefulIsNotBlue() {
     #expect(program("a", .last(.now - 100 * 86_400), neededBy: ["b"]).state() == .inUse && program("a", .never).state() == .unused && program("a", .unknown).state() == .unknown)
 }
