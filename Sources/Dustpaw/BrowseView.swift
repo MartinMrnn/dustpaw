@@ -34,8 +34,9 @@ struct Listing {
     struct Notice { let text: String; var link: String?; var url: URL? }
     struct Empty { let icon: Icon; let title: String; var text = "" }
 
-    let title: String
-    let summary: String
+    /// Empty when the page says it already.
+    var title = ""
+    var summary = ""
     /// Name of the middle column.
     let value: String
     var sort = Column.size
@@ -90,10 +91,11 @@ struct BrowseView<Details: View>: View {
     /// The chosen line gets an outline as soon as the arrows are used.
     @State private var usesKeys = false
 
-    init(_ listing: Listing, remove: @escaping (Entry) -> Void = { _ in }, @ViewBuilder details: @escaping (Entry) -> Details) {
+    init(_ listing: Listing, filter: String? = nil, remove: @escaping (Entry) -> Void = { _ in }, @ViewBuilder details: @escaping (Entry) -> Details) {
         self.listing = listing
         self.remove = remove
         self.details = details
+        _filter = State(initialValue: filter)
         _column = State(initialValue: listing.sort)
         _isAscending = State(initialValue: listing.isAscending)
     }
@@ -107,9 +109,12 @@ struct BrowseView<Details: View>: View {
         let selected = shown.first { $0.id == selection } ?? shown.first
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(listing.title).font(.system(size: 22, weight: .semibold)).padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
-                Text(listing.summary).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.top, 2)
-                if !isEmpty { tools.padding(.top, 14) }
+                // Under the cat, both are next to it already.
+                if !listing.title.isEmpty {
+                    Text(listing.title).font(.system(size: 22, weight: .semibold)).padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
+                    Text(listing.summary).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.top, 2)
+                }
+                if !isEmpty { tools.padding(.top, listing.title.isEmpty ? 0 : 14) }
                 if let notice = listing.notice { NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.top, 10) }
                 if !isEmpty, flagged > 0 { worthALook.padding(.top, 10) }
                 if let progress = listing.progress {
@@ -144,7 +149,7 @@ struct BrowseView<Details: View>: View {
             }
         }
         // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
-        .padding(.leading, 14).padding([.top, .trailing, .bottom], 20)
+        .padding(.leading, 14).padding([.trailing, .bottom], 20).padding(.top, listing.title.isEmpty ? 0 : 20)
         .onAppear { isListFocused = true }
         .onChange(of: shown) { follow($0, $1) }
         // Without its last line, a filter goes away: it must not keep the page empty.
@@ -312,7 +317,7 @@ private struct EntryRow: View, Equatable {
     }
 }
 
-private struct Message<Mark: View>: View {
+struct Message<Mark: View>: View {
     let title: String
     let text: String
     @ViewBuilder let mark: Mark
@@ -328,7 +333,7 @@ private struct Message<Mark: View>: View {
     }
 }
 
-private struct NoticeLine: View {
+struct NoticeLine: View {
     let text: String
     let link: String?
     let action: () -> Void

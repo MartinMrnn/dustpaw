@@ -26,8 +26,11 @@ struct FileItem: Identifiable, Equatable, Codable, Sendable {
     /// What it holds: identical files share it, whatever they take on the disk.
     let length: Int
     var changed: Date
-    /// Old files only: the last time it was changed, added to its folder or opened.
-    var untouched: Date?
+    /// The last time it was changed, added to its folder or opened.
+    var used = Date.distantPast
+    /// What it says of where it comes from.
+    var origin: Origin?
+    let kind: FileKind
     let inode: UInt64
     let isPackage: Bool
     let isHidden: Bool
@@ -44,10 +47,35 @@ struct FileItem: Identifiable, Equatable, Codable, Sendable {
     func hasTwin(in group: [FileItem]) -> Bool { isAsRead && group.contains { $0 != self && $0.isAsRead } }
 }
 
-struct AppItem: Identifiable, Equatable, Sendable {
+/// Where a file comes from, when macOS or a camera wrote it in the file.
+enum Origin: Hashable, Codable, Sendable {
+    case screen, camera(String), site(String)
+
+    /// The notes macOS leaves on a file, then what a camera says of itself.
+    init?(_ path: String, kind: FileKind) {
+        if Self.note("kMDItemIsScreenCapture", on: path) as? Bool == true { self = .screen; return }
+        // The page comes after the address of the file itself.
+        if let from = Self.note("kMDItemWhereFroms", on: path) as? [String], let host = from.reversed().lazy.compactMap({ URL(string: $0) }).filter({ $0.scheme?.hasPrefix("http") == true }).compactMap({ $0.host() }).first {
+            self = .site(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host); return
+        }
+        guard kind == .videos || kind == .photos, let known = MDItemCreate(nil, path as CFString), let model = MDItemCopyAttribute(known, kMDItemAcquisitionModel) as? String, !model.isEmpty else { return nil }
+        self = .camera(model)
+    }
+    private static func note(_ name: String, on path: String) -> Any? {
+        let name = "com.apple.metadata:" + name, size = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
+        guard size > 0, size < 1 << 20 else { return nil }
+        var data = Data(count: size)
+        guard data.withUnsafeMutableBytes({ getxattr(path, name, $0.baseAddress, size, 0, XATTR_NOFOLLOW) }) == size else { return nil }
+        return try? PropertyListSerialization.propertyList(from: data, format: nil)
+    }
+}
+
+struct AppItem: Identifiable, Equatable, Codable, Sendable {
     let path: String
     let version: String?
     let size: Int
+    /// The day it was added or updated.
+    let changed: Date
     /// macOS only knows it for some apps.
     let opened: Date?
     /// From the App Store or an installer: only the Finder can ask for it.
@@ -59,8 +87,6 @@ struct AppItem: Identifiable, Equatable, Sendable {
 struct HomeScan: Codable, Sendable {
     /// Everything from 1 MB up.
     var items: [FileItem] = []
-    var large: [FileItem] = []
-    var old: [FileItem] = []
     /// The folders that could not be read, and whether macOS is the one that said no.
     var refused: [Refusal] = []
     /// What everything weighs, small files too. In a home folder, what is hidden belongs to developer tools.
@@ -81,8 +107,8 @@ struct HomeScan: Codable, Sendable {
         return policy
     }
 
-    /// `progress` gets the number of files seen so far.
-    static func read(_ home: URL, now: Date = .now, progress: (Int) -> Void = { _ in }) -> HomeScan {
+    /// `progress` gets the number of files seen so far, and the ones to show.
+    static func read(_ home: URL, progress: (Int, [FileItem]) -> Void = { _, _ in }) -> HomeScan {
         let policy = stopDownloads()
         defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
 
@@ -140,12 +166,12 @@ struct HomeScan: Codable, Sendable {
                 if ["node_modules", ".git"].contains(name) {
                     skipped = level
                 } else if name.dropFirst().contains("."), (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isPackageKey]))?.isPackage == true {
-                    package = (FileItem(path: path, size: 0, length: 0, changed: info.latest, inode: info.st_ino, isPackage: true, isHidden: isHidden(path)), level, true)
+                    package = (FileItem(path: path, size: 0, length: 0, changed: info.latest, kind: kind(path, 0), inode: info.st_ino, isPackage: true, isHidden: isHidden(path)), level, true)
                     isPackage = true
                 }
             case FTS_F:
                 seen += 1
-                if seen.isMultiple(of: 5000) { progress(seen) }
+                if seen.isMultiple(of: 5000) { progress(seen, scan.items) }
                 guard let info = entry.pointee.fts_statp?.pointee else { continue }
                 let size = Int(info.st_blocks) * 512
                 let name = UnsafeRawPointer(entry).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)
@@ -157,23 +183,22 @@ struct HomeScan: Codable, Sendable {
                 } else {
                     let path = String(cString: entry.pointee.fts_path), isHidden = isHidden(path)
                     count(path, size, isHidden)
-                    if size >= floor { scan.items.append(FileItem(path: path, size: size, length: Int(info.st_size), changed: info.latest, inode: info.st_ino, isPackage: false, isHidden: isHidden)) }
+                    if size >= floor { scan.items.append(FileItem(path: path, size: size, length: Int(info.st_size), changed: info.latest, kind: kind(path, size), inode: info.st_ino, isPackage: false, isHidden: isHidden)) }
                 }
             default: continue
             }
         }
         scan.pieces = cutter.pieces
         scan.items.sort { $0.size > $1.size }
-        scan.large = Array(scan.items.prefix(100))
-        let limit = Calendar.current.date(byAdding: .month, value: -6, to: now)!
-        // An unzipped file keeps the date of its author: when it arrived here counts too, and when it was opened, if known.
-        scan.old = scan.items.filter { $0.changed < limit }.compactMap { item in
+        for index in scan.items.indices {
+            let item = scan.items[index]
+            // What an app put out of sight says nothing of use, and there may be thousands.
+            guard !item.isHidden else { scan.items[index].used = item.changed; continue }
+            // An unzipped file keeps the date of its author: when it arrived here counts too, and when it was opened, if known.
             let added = (try? URL(fileURLWithPath: item.path).resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
-            var item = item
-            let last = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
-            item.untouched = last
-            return last < limit ? item : nil
-        }.sorted { $0.untouched! < $1.untouched! }
+            scan.items[index].used = max(item.changed, added ?? item.changed, lastOpened(item.path) ?? item.changed)
+            scan.items[index].origin = Origin(item.path, kind: item.kind)
+        }
         scan.refused = Array(Set(scan.refused)).sorted { $0.path < $1.path }
         return scan
     }
@@ -223,10 +248,10 @@ struct HomeScan: Codable, Sendable {
                 .filter { let v = try? $0.resourceValues(forKeys: keys); return v?.isDirectory == true && v?.isSymbolicLink != true }
         }
         return folders.flatMap(inside).flatMap { $0.pathExtension == "app" ? [$0] : inside($0).filter { $0.pathExtension == "app" } }.map { app in
-            let known = MDItemCreateWithURL(nil, app as CFURL)
+            let known = MDItemCreateWithURL(nil, app as CFURL), days = try? app.resourceValues(forKeys: [.addedToDirectoryDateKey, .contentModificationDateKey])
             return AppItem(path: app.path, version: Bundle(url: app)?.infoDictionary?["CFBundleShortVersionString"] as? String,
                            size: known.flatMap { MDItemCopyAttribute($0, "kMDItemPhysicalSize" as CFString) as? Int } ?? weight(of: app),
-                           opened: lastOpened(app.path),
+                           changed: max(days?.addedToDirectoryDate ?? .distantPast, days?.contentModificationDate ?? .distantPast), opened: lastOpened(app.path),
                            needsPassword: ![app, app.deletingLastPathComponent()].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) })
         }.sorted { $0.size > $1.size }
     }
