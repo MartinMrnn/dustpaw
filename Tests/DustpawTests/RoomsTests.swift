@@ -20,8 +20,9 @@ private func draw(_ files: [FileItem] = [], apps: [AppItem] = [], pieces: [Piece
 private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWithValues: root.parts.map { ($0.id, $0.bytes / MB) }) } }
 
 @Test func eachPlaceHasItsRoom() {
-    for (path, room) in [("Movies/trip.mov", Room.movies), ("Documents/a/b.pdf", .documents), ("Downloads/x.zip", .downloads), ("Desktop/x.png", .desktop), ("Games/save.dat", .home), ("film.mov", .home), (".npm/x", .tools),
-                         ("Library/Caches/com.example.app", .caches), ("Library/Application Support/Notes", .appData), ("Library/Developer/Xcode", .tools), ("/private/tmp/claude-501/shop", .temporary), ("/private/var/folders/ab/cd/T/x", .temporary), ("/private/var/folders/ab/cd/C/x", .caches), ("/opt/homebrew/Cellar/jq", .homebrew), ("/usr/local/bin/tool", .tools)] {
+    let places: [(String, Room)] = [("Movies/trip.mov", .movies), ("Documents/a/b.pdf", .documents), ("Downloads/x.zip", .downloads), ("Desktop/x.png", .desktop), ("Games/save.dat", .home), ("film.mov", .home), (".npm/x", .tools),
+                         ("Library/Caches/com.example.app", .caches), ("Library/Application Support/Notes", .appData), ("Library/Developer/Xcode", .tools), ("/private/tmp/claude-501/shop", .temporary), ("/private/var/folders/ab/cd/T/x", .temporary), ("/private/var/folders/ab/cd/C/x", .caches), ("/opt/homebrew/Cellar/jq", .homebrew), ("/usr/local/bin/tool", .tools)]
+    for (path, room) in places {
         #expect(Room(path.hasPrefix("/") ? path : "/Users/ada/" + path, home: home) == room, "\(path)")
     }
     // Wherever it is, as long as the Finder shows it.
@@ -58,10 +59,11 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     // One that is empty leaves its place to the ones next to it.
     let without = Floor(all.subtracting([.pictures, .home]), in: CGSize(width: 900, height: 800))
     #expect(without.rooms[.pictures] == nil && without.rooms[.documents]!.maxX == large.rooms[.pictures]!.maxX && without.rooms[.movies]!.width == large.rooms[.movies]!.width)
-    #expect(large.next(from: .movies, .right) == .applications && large.next(from: .documents, .down) == .code && large.next(from: .appData, .up) == .home && large.next(from: .home, .up) == .movies && large.next(from: .macOS, .down) == nil && large.next(from: nil, .down) == .movies)
+    let ways: [(Room?, Shelf.Arrow, Room?)] = [(.movies, .right, .applications), (.documents, .down, .code), (.appData, .up, .home), (.home, .up, .movies), (.macOS, .down, nil), (nil, .down, .movies)]
+    for (from, arrow, to) in ways { #expect(large.next(from: from, arrow) == to) }
 }
 
-@Test func aRoomGrewOnlyAfterTwoReadings() {
+@Test func aRoomGrewOnlyAfterTwoReadings() throws {
     func map(_ mb: Int) -> RoomMap { draw([file("Movies/trip.mov", mb, .videos)]) }
     var days = MapDays()
     #expect(days.grown(.movies, map(500), now: now) == nil)
@@ -74,7 +76,8 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     days.keep(map(700), on: now + 9 * 86400)
     let later = days.grown(.movies, map(900), now: now + 10 * 86400)
     #expect(later?.bytes == 400 * MB && later.map { Calendar.current.isDate($0.since, inSameDayAs: now) } == true)
-    #expect(try! JSONDecoder().decode(MapDays.self, from: JSONEncoder().encode(days)) == days)
+    let kept = try JSONDecoder().decode(MapDays.self, from: JSONEncoder().encode(days))
+    #expect(kept == days)
 }
 
 @Test func findingOnTheMap() {

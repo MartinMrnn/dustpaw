@@ -157,46 +157,64 @@ private struct Plan: View {
     static let margin = 24.0
 
     var body: some View {
-        GeometryReader { geo in
-            let system = files.storage?.shares["macOS"] ?? 0
-            let all = Set(map.root.parts.compactMap { Room(rawValue: $0.id) } + (system > 0 ? [.macOS] : []))
-            let isSmall = geo.size.width < 860, panel = isSmall ? 204.0 : 232
-            let floor = Floor(all, in: CGSize(width: geo.size.width - 2 * Self.margin - panel - 16, height: geo.size.height - 18)), chosen = rooms.found?.first?.room ?? rooms.chosen.flatMap { all.contains($0) ? $0 : nil } ?? rooms.first
-            HStack(alignment: .top, spacing: 16) {
-                ZStack(alignment: .topLeading) {
-                    block(floor.blocks[0], isSmall ? "In the Finder" : "What the Finder shows", isDark: false)
-                    block(floor.blocks[1], "What stays hidden", isDark: true)
-                    ForEach(Room.allCases.filter { floor.rooms[$0] != nil }, id: \.self) { room in
-                        let frame = floor.rooms[room]!, isFound = rooms.found.map { $0.contains { $0.room == room } } ?? true
-                        Button { go(room) } label: { RoomCard(room: room, block: map.block(room), bytes: map.block(room)?.bytes ?? system, faces: map.faces[room] ?? [], size: frame.size).equatable() }
-                            .buttonStyle(.plain)
-                            .overlay { ring(room == chosen, room == pointed, room.isHidden) }
-                            .opacity(isFound ? 1 : 0.35)
-                            .onHover { point(room, $0) }
-                            .accessibilityLabel(map.block(room).map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked")
-                            .accessibilityAddTraits(room == chosen ? .isSelected : [])
-                            .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: rooms.found)
-                .focusable().focused($isFocused).focusEffectDisabled()
-                .onMoveCommand { direction in
-                    guard let arrow: Shelf.Arrow = [.left: .left, .right: .right, .up: .up, .down: .down][direction], let next = floor.next(from: chosen, arrow) else { return }
-                    rooms.chosen = next
-                }
-                .onKeyPress(.return) { chosen.map(go); return .handled }
-                self.panel(chosen, system).frame(width: panel).frame(maxHeight: .infinity).background(Theme.backdrop, in: .rect(cornerRadius: 13))
-            }
-            .padding(.horizontal, Self.margin).padding(.bottom, 18)
-            .onChange(of: chosen.flatMap { floor.rooms[$0] }, initial: true) { _, frame in
-                let page = geo.frame(in: .named("page"))
-                // On the edge of the room, out of the way of its name.
-                rooms.perch = frame.map { CGPoint(x: page.minX + Self.margin + $0.maxX - 22, y: page.minY + $0.minY + 6) }
-            }
+        GeometryReader { geo in page(geo) }
+            .onAppear { isFocused = true }
+            .onDisappear { wait?.cancel() }
+    }
+
+    // In small parts: Swift 6.0 gives up on a long one.
+    private func page(_ geo: GeometryProxy) -> some View {
+        let system: Int = files.storage?.shares["macOS"] ?? 0
+        var all: Set<Room> = Set(map.root.parts.compactMap { Room(rawValue: $0.id) })
+        if system > 0 { all.insert(.macOS) }
+        let isSmall = geo.size.width < 860, side: Double = isSmall ? 204 : 232
+        let size = CGSize(width: geo.size.width - 2 * Self.margin - side - 16, height: geo.size.height - 18)
+        let floor = Floor(all, in: size), chosen = self.chosen(all)
+        return HStack(alignment: .top, spacing: 16) {
+            plan(floor, chosen, system, isSmall: isSmall)
+            panel(chosen, system).frame(width: side).frame(maxHeight: .infinity).background(Theme.backdrop, in: .rect(cornerRadius: 13))
         }
-        .onAppear { isFocused = true }
-        .onDisappear { wait?.cancel() }
+        .padding(.horizontal, Self.margin).padding(.bottom, 18)
+        .onChange(of: chosen.flatMap { floor.rooms[$0] }, initial: true) { _, frame in perch(on: frame, geo.frame(in: .named("page"))) }
+    }
+    private func chosen(_ all: Set<Room>) -> Room? {
+        if let found = rooms.found?.first { return found.room }
+        if let chosen = rooms.chosen, all.contains(chosen) { return chosen }
+        return rooms.first
+    }
+    /// On the edge of the room, out of the way of its name.
+    private func perch(on frame: CGRect?, _ page: CGRect) {
+        rooms.perch = frame.map { CGPoint(x: page.minX + Self.margin + $0.maxX - 22, y: page.minY + $0.minY + 6) }
+    }
+
+    private func plan(_ floor: Floor, _ chosen: Room?, _ system: Int, isSmall: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            block(floor.blocks[0], isSmall ? "In the Finder" : "What the Finder shows", isDark: false)
+            block(floor.blocks[1], "What stays hidden", isDark: true)
+            ForEach(Room.allCases.filter { floor.rooms[$0] != nil }, id: \.self) { room in button(room, floor.rooms[room]!, chosen, system) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: rooms.found)
+        .focusable().focused($isFocused).focusEffectDisabled()
+        .onMoveCommand { move($0, floor, chosen) }
+        .onKeyPress(.return) { chosen.map(go); return .handled }
+    }
+    private func button(_ room: Room, _ frame: CGRect, _ chosen: Room?, _ system: Int) -> some View {
+        let block = map.block(room), bytes: Int = block?.bytes ?? system, isFound: Bool = rooms.found.map { $0.contains { $0.room == room } } ?? true
+        let label: String = block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked"
+        return Button { go(room) } label: { RoomCard(room: room, block: block, bytes: bytes, faces: map.faces[room] ?? [], size: frame.size).equatable() }
+            .buttonStyle(.plain)
+            .overlay { ring(room == chosen, room == pointed, room.isHidden) }
+            .opacity(isFound ? 1 : 0.35)
+            .onHover { point(room, $0) }
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(room == chosen ? .isSelected : [])
+            .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+    }
+    private func move(_ direction: MoveCommandDirection, _ floor: Floor, _ chosen: Room?) {
+        let arrow: Shelf.Arrow
+        switch direction { case .left: arrow = .left; case .right: arrow = .right; case .up: arrow = .up; case .down: arrow = .down; @unknown default: return }
+        if let next = floor.next(from: chosen, arrow) { rooms.chosen = next }
     }
 
     /// Once the pointer is still. The panel then stays: the way to its buttons goes over other rooms.
