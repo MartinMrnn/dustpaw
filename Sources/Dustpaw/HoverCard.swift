@@ -31,11 +31,12 @@ struct Dash {
     }
 }
 
-/// A name, a size and a sentence, next to what the pointer is on.
+/// A name, a size and a few words, next to what the pointer is on.
 struct HoverCard: View {
     struct Fact: Equatable { let state: Block.State; let text: String }
     let name: String
     let size: String
+    var about = ""
     var marks: Set<Owner> = []
     let facts: [Fact]
     static let width: CGFloat = 224
@@ -47,6 +48,7 @@ struct HoverCard: View {
                 Spacer(minLength: 0)
                 Text(size).font(.system(size: 13, weight: .semibold)).monospacedDigit().fixedSize()
             }
+            if !about.isEmpty { Text(about).font(Theme.caption).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 3) }
             ForEach(facts, id: \.state) { fact in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Swatch(state: fact.state).alignmentGuide(.firstTextBaseline) { $0.height - 0.5 }

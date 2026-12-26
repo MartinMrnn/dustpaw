@@ -114,7 +114,7 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     #expect(folders == ["AI and tools", RoomMap.folders])
     #expect(map.inside.steps(folders) == [[]], "one step back is the page of the places")
     // The ways exist on the other page.
-    let tool = DevBlocks.Thing(id: "jq", bytes: 1, state: .inUse, owner: .unknown, family: .tools, group: .init(.tools, "Homebrew", "Homebrew", "tool", .terminalMenu))
+    let tool = DevBlocks.Thing(id: "jq", bytes: 1, state: .inUse, owner: .unknown, family: .tools, group: .init(.tools, "Homebrew", "Homebrew", "tool", .terminalMenu, ""))
     let dev = DevBlocks.tree(DevBlocks.things(things, [], [], [], sizes: [:], owners: [:]) + [tool], .family)
     for room in doors { if let door = room.door, door.page == .dev { #expect(dev.way(door.trail).count == door.trail.count + 1, "\(room)") } }
 }

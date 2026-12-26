@@ -212,7 +212,7 @@ private struct ColumnView: View, Equatable {
         // Not when the window changes size: the bars would run after it.
         .animation(.smooth(duration: 0.35), value: block)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spoken(block, words))
+        .accessibilityLabel(Self.spoken(block, words)).accessibilityHint(block.about)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open(nil) }
         .accessibilityActions { ForEach(column.bars.filter { $0.slice.part != nil }, id: \.slice.key) { bar in Button("Open \(bar.slice.name), \(words.names[bar.slice.state] ?? "")") { open(bar.slice) } } }
@@ -314,9 +314,9 @@ private struct Pointing: View {
     private func card(_ column: Shelf.Column, _ slice: Block.Slice?) -> HoverCard {
         let block = column.block, words = words(block)
         guard let slice else {
-            return HoverCard(name: block.name, size: brief(block.bytes), marks: block.marks, facts: Block.State.allCases.compactMap { state in block.sizes[state].map { .init(state: state, text: "\(brief($0)) \(words.label(state))") } })
+            return HoverCard(name: block.name, size: brief(block.bytes), about: block.about, marks: block.marks, facts: Block.State.allCases.compactMap { state in block.sizes[state].map { .init(state: state, text: "\(brief($0)) \(words.label(state))") } })
         }
-        return HoverCard(name: block.parts.isEmpty ? block.name : slice.names.count > 3 ? slice.names.prefix(3).joined(separator: ", ") + " and \(slice.names.count - 3) more" : slice.names.formatted(.list(type: .and).locale(english)), size: brief(slice.bytes), marks: slice.marks, facts: [.init(state: slice.state, text: "\(count(slice.count, slice.noun)) \(words.label(slice.state))")])
+        return HoverCard(name: block.parts.isEmpty ? block.name : slice.names.count > 3 ? slice.names.prefix(3).joined(separator: ", ") + " and \(slice.names.count - 3) more" : slice.names.formatted(.list(type: .and).locale(english)), size: brief(slice.bytes), about: slice.about, marks: slice.marks, facts: [.init(state: slice.state, text: "\(count(slice.count, slice.noun)) \(words.label(slice.state))")])
     }
 }
 

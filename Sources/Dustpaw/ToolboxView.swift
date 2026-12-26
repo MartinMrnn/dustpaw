@@ -182,6 +182,14 @@ extension Gear.Kind {
         case .instructions: "Instructions"
         }
     }
+    var about: String {
+        switch self {
+        case .skill, .plugin: "What teaches an AI tool to do something, alone or in a plugin."
+        case .connector: "Links between an AI tool and other apps, such as a calendar."
+        case .agent: "Helpers that an AI tool gives a part of its work to."
+        case .instructions: "Your rules, such as CLAUDE.md. An AI tool reads them each time it starts."
+        }
+    }
 }
 
 extension Gear {
