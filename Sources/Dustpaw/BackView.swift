@@ -39,7 +39,7 @@ struct BackKey: View {
 
     var body: some View {
         Button("Back") {
-            let root: Block? = switch model.page { case .files: files.cut == .twice ? nil : rooms.map?.inside; case .dev: ai.blocks; case .calendar: days.root; default: nil }
+            let root: Block? = switch model.page { case .files: files.root(rooms); case .dev: ai.blocks; case .calendar: days.root; default: nil }
             model.goBack(root)
         }
         .keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true)

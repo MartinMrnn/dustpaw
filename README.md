@@ -67,13 +67,13 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 Click a place to go inside: your videos, documents, photos and music are in blocks, that open by camera, by site or by folder, then as a list. Grey is still in use, and stripes mean that nobody can tell. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow in front of the path, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview, when it was created, changed and opened, then open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back.
 
-**Duplicates** lists the files that are there more than once, wherever they are. The last copy always stays.
+**Large** keeps the files of 100 MB or more, wherever they are, in blocks by type. **Duplicates** does the same with the files that are there more than once: a block weighs what the extra copies take, and the last copy always stays.
 
 A place with a dashed edge is a door: what it holds is listed on another page, **AI and dev** or **Clean**, and the arrow at the top left brings you back. **Find anything** looks for a file, an app, a project, a tool or a conversation by its name, and opens the list it is in.
 
 ### Shows when things arrived
 
-**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after. **Large** keeps the files of 100 MB or more, and **Old** the ones you have not opened for 6 months: a month opens straight on its list, the biggest first.
+**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after.
 
 ![December in the Calendar: a square for each day, with what is no longer used in blue, and three days filled by Claude Code](docs/calendar.png)
 

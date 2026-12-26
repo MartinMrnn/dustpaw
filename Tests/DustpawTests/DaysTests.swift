@@ -32,19 +32,6 @@ private func years(_ files: [FileItem], _ apps: [AppItem] = [], _ things: [DevBl
     #expect(day.parts.map(\.isPersonal) == [false, true, true] && Days.words(day.parts[2]).label(.unused) == "not opened for 6 months" && Days.words(day).label(.unused) == "no longer used")
 }
 
-@Test func largeAndOldFilesAreOneMonthAway() throws {
-    let files = [file("Movies/a.mov", 700_000_000, "2026-12-22T09:00:00Z"), file("b.zip", 100_000_000, "2026-12-01T09:00:00Z"), file("c.pdf", 99_999_999, "2024-12-01T09:00:00Z"),
-                 file("code/shop/film.mov", 200_000_000, "2023-03-01T09:00:00Z"), file(".vm/disk.raw", 900_000_000, "2024-05-01T09:00:00Z", changed: "2026-12-20T09:00:00Z")]
-    let large = Days.years(files, .large, now: now, calendar: paris), old = Days.years(files, .old, now: now, calendar: paris)
-    #expect(large.map(\.name) == ["2023", "2024", "2026"] && large[2].parts.map(\.name) == ["December"])
-    #expect(large[2].parts[0].things == ["/home/Movies/a.mov", "/home/b.zip"], "the biggest first, and the list right away")
-    #expect(large[1].bytes == 900_000_000, "a virtual disk is one of the largest, whatever its day")
-    #expect(old.map(\.name) == ["2023", "2024"] && old[1].parts[0].things == ["/home/c.pdf"])
-    #expect(Days.years([file("d.zip", 500_000_000, "1970-01-01T00:00:00Z")], .large, now: now, calendar: paris).isEmpty)
-    #expect(large[0].isPersonal && large[0].grid?.cells.count == 12 && DevBlocks.opens(large[2].parts[0]) == nil)
-    #expect(Days.step(-1, from: ["12"], year: "2026", in: large).map { [$0.year] + $0.trail } == ["2024", "5"])
-}
-
 @Test func whatHasNoDayIsLeftOut() {
     let day = "2026-12-01T09:00:00Z"
     #expect(years([file(".vm/disk.raw", 10, day, changed: "2026-12-20T09:00:00Z")]).isEmpty, "it grows all the time")

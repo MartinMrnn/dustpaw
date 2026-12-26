@@ -131,6 +131,23 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     #expect(root.parts[0].parts[0].things == ["/home/Movies/a.mov", "/home/Movies/b.mov"])
 }
 
+@Test func onlyTheExtraCopiesWeigh() {
+    let copies = [[file("a.mov", 50), file("b/a.mov", 50), file("c/a.mov", 50)], [file("d.mov", 9), file("e.mov", 9)], [file("f.pdf", 20, .documents), file("b/f.pdf", 20, .documents)]].map { group in
+        group.map { one in var one = one; one.group = group[0].path; return one }
+    }
+    let root = FileBlocks.twice(copies)
+    #expect(root.parts.map(\.name) == ["Videos", "Documents"] && root.sizes == [.unused: 129] && root.count == 3)
+    #expect(root.parts[0].things == ["/home/a.mov", "/home/d.mov"], "one line for each file, the most to win first")
+}
+
+@MainActor @Test func largeStartsAt100MB() {
+    let files = FilesModel(home: home)
+    var scan = HomeScan(); scan.items = [file("a.mov", 100_000_000), file("b.mov", 99_999_999), file(".tool/disk.raw", 900_000_000, .documents)]
+    files.scan = scan
+    #expect(files.large?.parts.map(\.name) == ["Videos", "Hidden files"])
+    #expect(files.large?.bytes == 1_000_000_000)
+}
+
 @Test func sizesAreShortOnBlocks() {
     let sizes = [118_400_000_000, 34_240_000_000, 2_000_000_000, 100_400_000, 999_700_000, 1_260_000_000_000, 99_960_000_000]
     #expect(sizes.map { brief($0).replacing("\u{00A0}", with: " ") } == ["118 GB", "34.2 GB", "2 GB", "100 MB", "1 GB", "1.3 TB", "100 GB"])

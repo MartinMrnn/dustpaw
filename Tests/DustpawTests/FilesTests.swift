@@ -138,7 +138,7 @@ private final class Home {
     #expect(files.scan!.items.count == 2 && files.copies!.count == 1)
     try FileManager.default.removeItem(at: first)
     files.forget([first.path])
-    #expect(home.names(files.scan!.items) == ["b/a copy.mov"] && files.copies!.isEmpty)
+    #expect(home.names(files.scan!.items) == ["b/a copy.mov"] && files.copies!.isEmpty && files.twice?.count == 0)
     #expect(files.folder(of: files.scan!.items[0].path) == "b" && files.folder(of: first.path) == "Home folder")
 }
 
@@ -149,7 +149,7 @@ private final class Home {
     files.open(); files.cut = .twice
     for _ in 0..<500 where files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
     let date = files.scan!.date
-    #expect(files.copies!.count == 1)
+    #expect(files.copies!.count == 1 && files.twice?.parts.map(\.name) == ["Videos"])
     files.cut = .all; files.open(); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
 }
