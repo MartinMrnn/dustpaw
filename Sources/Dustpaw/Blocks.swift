@@ -96,11 +96,11 @@ struct Block: Identifiable, Equatable, Sendable {
         guard !parts.isEmpty else { return [Slice(part: nil, name: Dustpaw.count(count, noun), names: [name], noun: noun, marks: marks, state: state, bytes: bytes, count: count)] }
         // Asked at each change of size, for hundreds of parts: only the ones on screen are made.
         let all = parts.indices.compactMap { index in parts[index].sizes[state].map { (index: index, bytes: $0) } }.sorted { $0.bytes > $1.bytes }
-        func marks(_ part: Block) -> Set<Owner> { part.owner.map { part.marks.union([$0]) } ?? part.marks }
-        let shown = all.prefix(all.count > most ? most - 1 : most).map { one in let part = parts[one.index]; return Slice(part: part.id, name: part.name, names: [part.name], noun: part.noun, marks: marks(part), state: state, bytes: one.bytes, count: part.counts[state]!) }
+        func whose(_ part: Block) -> Set<Owner> { part.owner.map { part.marks.union([$0]) } ?? part.marks }
+        let shown = all.prefix(all.count > most ? most - 1 : most).map { one in let part = parts[one.index]; return Slice(part: part.id, name: part.name, names: [part.name], noun: part.noun, marks: whose(part), state: state, bytes: one.bytes, count: part.counts[state]!) }
         guard all.count > most else { return shown }
         let rest = all.dropFirst(most - 1).map { parts[$0.index] }, nouns = Set(rest.map(\.noun))
-        return shown + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), noun: nouns.count == 1 ? nouns.first! : noun, marks: rest.reduce(into: []) { $0.formUnion(marks($1)) }, state: state, bytes: rest.reduce(0) { $0 + $1.sizes[state]! }, count: rest.reduce(0) { $0 + $1.counts[state]! })]
+        return shown + [Slice(part: nil, name: "\(rest.count) others", names: rest.map(\.name), noun: nouns.count == 1 ? nouns.first! : noun, marks: rest.reduce(into: []) { $0.formUnion(whose($1)) }, state: state, bytes: rest.reduce(0) { $0 + $1.sizes[state]! }, count: rest.reduce(0) { $0 + $1.counts[state]! })]
     }
 }
 
