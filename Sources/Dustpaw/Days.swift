@@ -4,28 +4,9 @@ import Foundation
 enum Days {
     static func words(_ block: Block?) -> BlockWords { block?.isPersonal == true ? FileBlocks.words : DevBlocks.words }
 
-    /// What the page shows.
-    enum Pick: String, CaseIterable, Sendable {
-        case all = "All", large = "Large", old = "Old"
-        static let floor = 100_000_000
-        func takes(_ file: FileItem, _ limit: Date) -> Bool { switch self { case .all: true; case .large: file.size >= Self.floor; case .old: file.state(limit) == .unused } }
-    }
-
-    /// Only the files someone looks for, wherever they are. There are fewer of them: a month opens straight on its list.
-    static func years(_ files: [FileItem], _ pick: Pick, now: Date = .now, calendar own: Calendar = .current) -> [Block] {
-        let calendar = english(own), limit = FileBlocks.limit(now)
-        func start(_ unit: Calendar.Component, _ date: Date) -> Date { calendar.dateInterval(of: unit, for: date)!.start }
-        return Dictionary(grouping: files.filter { pick.takes($0, limit) && isReal($0.added, now) }) { start(.month, $0.added) }.reduce(into: [Date: [Block]]()) { years, one in
-            let number = calendar.component(.month, from: one.key)
-            var month = Block(id: "\(number)", name: calendar.monthSymbols[number - 1], things: one.value.map { ($0.path, $0.size, $0.state(limit)) })
-            month.isPersonal = true
-            years[start(.year, one.key), default: []].append(month)
-        }.sorted { $0.key < $1.key }.map { year($0.key, "file", $0.value.sorted { Int($0.id)! < Int($1.id)! }, calendar) }
-    }
-    private static func year(_ date: Date, _ noun: String, _ months: [Block], _ calendar: Calendar) -> Block {
+    private static func year(_ date: Date, _ months: [Block], _ calendar: Calendar) -> Block {
         let name = "\(calendar.component(.year, from: date))"
-        var block = Block(id: name, name: name, noun: noun, parts: months)
-        block.isPersonal = noun == "file"
+        var block = Block(id: name, name: name, noun: "item", parts: months)
         block.grid = Block.Grid(columns: 4, cells: calendar.monthSymbols.enumerated().map { Block.Grid.Cell(id: "\($0 + 1)", name: $1) })
         return block
     }
@@ -78,7 +59,7 @@ enum Days {
         func start(_ unit: Calendar.Component, _ date: Date) -> Date { calendar.dateInterval(of: unit, for: date)!.start }
         return Dictionary(grouping: days) { start(.year, $0.key) }.sorted { $0.key < $1.key }.map { date, days in
             let months = Dictionary(grouping: days) { start(.month, $0.key) }.sorted { $0.key < $1.key }
-            var block = year(date, "item", months.map { month($0.key, $0.value.sorted { $0.key < $1.key }) }, calendar)
+            var block = year(date, months.map { month($0.key, $0.value.sorted { $0.key < $1.key }) }, calendar)
             if let setUp, start(.year, setUp) == date { block.grid!.apart = ["\(calendar.component(.month, from: setUp))": sizes[setUp]!] }
             return block
         }

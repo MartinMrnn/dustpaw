@@ -5,17 +5,27 @@ import Observation
 @MainActor @Observable
 final class FilesModel {
     /// Nil until the first reading is over.
-    var scan: HomeScan? { didSet { changes += 1 } }
+    var scan: HomeScan? {
+        didSet {
+            changes += 1
+            let new = scan.map { FileBlocks.tree($0.items.filter { $0.size >= 100_000_000 }, apps: [], home: home, name: Cut.large.rawValue) }
+            if new != large { large = new }
+        }
+    }
+    /// The files of 100 MB or more, in blocks.
+    private(set) var large: Block?
     /// The files that are there more than once. Nil until someone asks.
-    var copies: [[FileItem]]?
+    var copies: [[FileItem]]? { didSet { twice = copies.map(FileBlocks.twice) } }
+    private(set) var twice: Block?
     var apps: [AppItem]? { didSet { changes += 1 } }
     /// Counts them, for the pages that sort these lists their own way.
     private(set) var changes = 0
     /// What the first reading has found so far: someone waits for that one, and sees the places grow.
     private(set) var early: [FileItem] = []
     /// What the page shows.
-    enum Cut: String, CaseIterable { case all = "All files", twice = "Duplicates" }
+    enum Cut: String, CaseIterable { case all = "All files", large = "Large", twice = "Duplicates" }
     var cut = Cut.all { didSet { if cut == .twice, oldValue != .twice { read(olderThan: 3600) } } }
+    func root(_ rooms: MapModel) -> Block? { switch cut { case .all: rooms.map?.inside; case .large: large; case .twice: twice } }
     private(set) var isReading = false
     private(set) var isComparing = false
     /// Files seen by the reading going on.

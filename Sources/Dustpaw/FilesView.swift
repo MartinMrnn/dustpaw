@@ -1,17 +1,33 @@
 import SwiftUI
 
-/// Where everything is, or what is there more than once.
+/// Where everything is, then the largest files, and the ones that are there more than once.
 struct FilesView: View {
     @Environment(FilesModel.self) private var files
 
     var body: some View {
         VStack(spacing: 10) {
             RefusedLine()
-            ZStack { if files.cut == .twice { CopiesList().transition(.opacity) } else { PlacesView().transition(.opacity) } }
-                .animation(.easeOut(duration: 0.2), value: files.cut)
+            ZStack {
+                switch files.cut {
+                case .all: PlacesView().transition(.opacity)
+                case .large: large.transition(.opacity)
+                case .twice: twice.transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: files.cut)
         }
         .modifier(ReadsAll())
         .onAppear { QuickLook.shared.close() }
+    }
+    @ViewBuilder private var large: some View {
+        if let root = files.large, root.count > 0 { BlocksView(root: root, words: { _ in FileBlocks.words }) { FilesList(block: $0, state: $1) } }
+        else if files.large == nil { Color.clear }
+        else { Message(title: "Nothing to show", text: "No file takes 100 MB.") { IconView(.folderOpen) } }
+    }
+    @ViewBuilder private var twice: some View {
+        if let root = files.twice, root.count > 0 { BlocksView(root: root, words: { _ in FileBlocks.twiceWords }) { block, _ in CopiesList(block: block) } }
+        else if files.twice == nil || files.isComparing { Message(title: "Looking for copies", text: "Comparing \(count(files.compared, "file"))") { ProgressView().controlSize(.small) } }
+        else { Message(title: "Nothing is here twice", text: "Files under 1 MB are not compared.") { IconView(.copy) } }
     }
 }
 
@@ -34,44 +50,44 @@ struct FilesHead: View {
     @Environment(Model.self) private var model
 
     var body: some View {
-        let isTwice = files.cut == .twice, map = isTwice ? nil : rooms.map?.inside
-        BlocksHead(page: .files, root: map ?? Self.empty, eyebrow: "What you keep on this Mac", summary: isTwice ? copies : places, words: { isTwice ? Self.none : model.trail.isEmpty ? Self.words : Days.words($0) },
+        let root = files.root(rooms), eyebrow = switch files.cut { case .all: "What you keep on this Mac"; case .large: "Files of 100 MB or more"; case .twice: "The same content, whatever the name" }
+        BlocksHead(page: .files, root: root ?? Self.empty, eyebrow: eyebrow, headline: Page.files.rawValue, summary: summary, words: words,
                    read: files.isComparing ? .going("Comparing \(count(files.compared, "file"))") : lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
             if model.trail.isEmpty { Choice(options: FilesModel.Cut.allCases.map { ($0, $0.rawValue) }, chosen: Binding { files.cut } set: { files.cut = $0 }) }
-            else if map?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() }
+            else if root?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() }
         }
     }
     private static let empty = Block(id: "files", name: Page.files.rawValue, things: [])
-    private static let none = BlockWords(names: [:], labels: [:])
     /// On the places themselves, only the blue stands for something.
-    private static let words = BlockWords(names: [.unused: FileBlocks.words.names[.unused]!], labels: [:])
+    private static let blue = BlockWords(names: [.unused: FileBlocks.words.names[.unused]!], labels: [:])
+    private func words(_ block: Block?) -> BlockWords {
+        switch files.cut { case .all: model.trail.isEmpty ? Self.blue : Days.words(block); case .large: FileBlocks.words; case .twice: FileBlocks.twiceWords }
+    }
 
-    private func places(_ block: Block) -> [String] {
+    private func summary(_ block: Block) -> [String] {
+        if files.cut == .twice {
+            guard files.copies != nil, !files.isComparing else { return ["Looking for files that are there more than once."] }
+            return block.count == 0 ? ["Nothing is there twice."] : ["\(count(block.count, block.noun)) \(block.count == 1 ? "is" : "are") there more than once.", "\(brief(block.bytes)) of extra copies."]
+        }
         guard let map = rooms.map, files.scan != nil else { return ["Looking at your files, from 1 MB up."] }
-        guard !model.trail.isEmpty else {
+        guard files.cut == .large || !model.trail.isEmpty else {
             // What belongs to AI and dev is counted there.
             let unused = map.root.parts.flatMap(\.parts).filter(\.isPersonal).reduce(0) { $0 + ($1.sizes[.unused] ?? 0) }
             return [unused > 0 ? "\(brief(unused)) was not opened for 6 months." : "Where everything is."]
         }
-        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal ? "was not opened for 6 months" : "is no longer used")." }
+        let size = "\(count(block.count, block.noun)), \(brief(block.bytes)).", unused = block.sizes[.unused].map { "\(brief($0)) \(block.isPersonal || files.cut == .large ? "was not opened for 6 months" : "is no longer used")." }
         return [size] + [unused].compactMap { $0 }
-    }
-    /// "12 files are there more than once. 3.4 GB of extra copies."
-    private func copies(_ block: Block) -> [String] {
-        guard let copies = files.copies, !files.isComparing else { return ["Files with the same content, whatever their names."] }
-        let extra = copies.reduce(0) { $0 + $1[0].size * ($1.count - 1) }
-        return copies.isEmpty ? ["Nothing is there twice."] : ["\(count(copies.count, "file")) \(copies.count == 1 ? "is" : "are") there more than once.", "\(brief(extra)) of extra copies."]
     }
 }
 
-/// The files that are there more than once.
+/// One line for each file, whatever the number of its copies.
 private struct CopiesList: View {
+    let block: Block
     @Environment(FilesModel.self) private var files
 
     var body: some View {
-        let groups = files.copies ?? []
-        BrowseView(Listing(value: "Copies", empty: .init(icon: .copy, title: "Nothing is here twice", text: "Files under 1 MB are not compared."),
-                           progress: files.copies == nil || files.isComparing && groups.isEmpty ? ("Looking for copies", "Comparing \(count(files.compared, "file"))") : nil,
+        let wanted = Set(block.things), groups = (files.copies ?? []).filter { wanted.contains($0[0].group) }
+        BrowseView(Listing(value: "Copies", empty: .init(icon: .copy, title: "Nothing left here"),
                            entries: groups.map { group in
                                var places: [String] = []
                                for place in group.map({ files.folder(of: $0.path) }) where !places.contains(place) { places.append(place) }

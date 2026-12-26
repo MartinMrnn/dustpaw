@@ -4,7 +4,7 @@ import Foundation
 enum FileBlocks {
     static let words = BlockWords(names: [.unused: "Not opened for 6 months", .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["not opened for 6 months", "not opened"], .inUse: ["in use"], .unknown: ["can’t tell"]])
 
-    static func tree(_ items: [FileItem], apps: [AppItem], home: URL, now: Date = .now) -> Block {
+    static func tree(_ items: [FileItem], apps: [AppItem], home: URL, now: Date = .now, name: String = "Files") -> Block {
         typealias Thing = (id: String, bytes: Int, state: Block.State)
         let limit = limit(now), root = home.path
         func source(_ item: FileItem) -> Source {
@@ -32,8 +32,15 @@ enum FileBlocks {
         })))
         // What the person cannot see in the Finder comes last.
         let hidden = blocks.firstIndex { $0.id == Kind.hidden.rawValue }.map { blocks.remove(at: $0) }
-        return Block(id: "files", name: "Files", parts: sorted(blocks) + [hidden].compactMap { $0 })
+        return Block(id: "files", name: name, parts: sorted(blocks) + [hidden].compactMap { $0 })
     }
+    /// What is there more than once, by type. One of each stays: only the others are weighed.
+    static func twice(_ copies: [[FileItem]]) -> Block {
+        Block(id: "copies", name: "Duplicates", parts: sorted(Dictionary(grouping: copies) { Kind($0[0]) }.map { kind, groups in
+            Block(id: kind.rawValue, name: kind.rawValue, icon: kind.icon, noun: kind.noun, things: groups.map { ($0[0].group, $0[0].size * ($0.count - 1), .unused) })
+        }))
+    }
+    static let twiceWords = BlockWords(names: [.unused: "Extra copies"], labels: [.unused: ["of extra copies", "extra"]])
     static let apps = "Apps"
     /// Before that day, it is old. As for a project nobody touches.
     static func limit(_ now: Date = .now) -> Date { Calendar.current.date(byAdding: .month, value: -6, to: now)! }
