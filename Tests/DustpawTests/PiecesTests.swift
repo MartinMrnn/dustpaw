@@ -86,14 +86,16 @@ private final class Mac {
 @MainActor @Test func theLastReadingOpensThePageAtOnce() async throws {
     let mac = try Mac(), file = mac.url.appending(path: "Library/reading.json"), place = Place(folder: mac.url.appending(path: "Library/Caches"), kind: .cache)
     try mac.add("a.mov"); try mac.add("b.mov"); try mac.add("Library/Caches/web/x")
-    func model() throws -> FilesModel { FilesModel(home: mac.url, places: [place], file: file, defaults: try #require(UserDefaults(suiteName: "test-\(UUID())"))) }
-    let first = try model()
+    let name = "files-\(UUID())", defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    func model() -> FilesModel { FilesModel(home: mac.url, places: [place], file: file, defaults: defaults) }
+    let first = model()
     first.open(.large)
     for _ in 0..<500 where !FileManager.default.fileExists(atPath: file.path) { try await Task.sleep(for: .milliseconds(10)) }
     let date = try #require(first.scan?.date)
     #expect(mac.words(first.scan!.pieces) == ["file a.mov", "file b.mov"] && mac.words(first.hidden!.pieces) == ["cache Library/Caches/web"])
     try FileManager.default.removeItem(at: mac.url.appending(path: "a.mov"))
-    let second = try model()
+    let second = model()
     second.open(.large)
     for _ in 0..<500 where second.scan == nil { try await Task.sleep(for: .milliseconds(10)) }
     #expect(abs(second.scan!.date.timeIntervalSince(date)) < 1, "read once")

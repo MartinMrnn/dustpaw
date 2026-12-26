@@ -147,6 +147,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - After: Mole’s own log of deletions, so what was really removed.
 - The sorting by use and by risk is in `Report.swift` (`Category`).
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
+- The last look at your files (names, sizes and dates) is kept next to it, in `reading.json`, so that the pages open at once. It never leaves your Mac.
 
 </details>
 
@@ -154,6 +155,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <summary>What the Files pages read</summary>
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads. The page names what it could not read.
+- Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. No page shows them yet. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
 - A file is old when it was changed, created and added to its folder more than 6 months ago. When macOS knows that it was opened since, it is not old.
 - Only files over 1 MB are listed.
 - Duplicates have the same content, compared in full, whatever their names.

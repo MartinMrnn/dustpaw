@@ -131,7 +131,7 @@ struct Place: Sendable {
     }
 
     /// Each folder right inside is a piece, and so are the projects and the builds further down.
-    func read(progress: (Int) -> Void = { _ in }) -> [Piece] {
+    func read() -> [Piece] {
         let policy = HomeScan.stopDownloads()
         defer { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, policy) }
         var roots: [UnsafeMutablePointer<CChar>?] = [strdup(folder.path), nil]
@@ -139,7 +139,7 @@ struct Place: Sendable {
         // COMFOLLOW: /tmp is a link.
         guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_COMFOLLOW | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
         defer { fts_close(tree) }
-        var cutter = Cutter(), seen = 0, deep: Int16 = 1
+        var cutter = Cutter(), deep: Int16 = 1
         while let entry = fts_read(tree) {
             let level = entry.pointee.fts_level
             switch Int32(entry.pointee.fts_info) {
@@ -152,8 +152,6 @@ struct Place: Sendable {
             // A folder that can’t be read ends with FTS_DNR.
             case FTS_DP, FTS_DNR: cutter.leave()
             case FTS_F:
-                seen += 1
-                if seen.isMultiple(of: 5000) { progress(5000) }
                 guard let info = entry.pointee.fts_statp?.pointee else { continue }
                 // fts ends its names after the struct: Swift only sees the first letter.
                 let name = UnsafeRawPointer(entry).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)
