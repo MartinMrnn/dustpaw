@@ -8,13 +8,16 @@ struct DustpawApp: App {
     @State private var ai: AIModel
     @State private var days = DaysModel()
     @State private var trash: Trash
+    @State private var installers: Installers
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let files = FilesModel(home: home, places: Place.all(home: home), apps: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")], file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
         _files = State(initialValue: files)
         _ai = State(initialValue: ai)
-        _trash = State(initialValue: Trash(files: files, ai: ai))
+        let trash = Trash(files: files, ai: ai)
+        _trash = State(initialValue: trash)
+        _installers = State(initialValue: Installers(ai: ai, trash: trash))
     }
 
     var body: some Scene {
@@ -25,9 +28,10 @@ struct DustpawApp: App {
                 .environment(ai)
                 .environment(days)
                 .environment(trash)
+                .environment(installers)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
-                .onAppear { delegate.model = model; model.start() }
+                .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
@@ -53,6 +57,14 @@ struct DustpawApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: Model?
+    var installers: Installers?
+    /// An installer stopped halfway would leave half a tool.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let installers, installers.isRunning else { return .terminateNow }
+        installers.stop()
+        Task { while installers.isRunning { try? await Task.sleep(for: .milliseconds(100)) }; sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationDidChangeOcclusionState(_ notification: Notification) { model?.isOutOfSight = !NSApp.occlusionState.contains(.visible) }
     func applicationWillTerminate(_ notification: Notification) { model?.cancel(); Shield().lower() }
@@ -60,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct RootView: View {
     @Environment(Model.self) private var model
+    @Environment(Installers.self) private var installers
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var veil = Veil()
     /// Waiting for the page to be out of sight.
@@ -119,6 +132,7 @@ struct RootView: View {
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let point) = phase { CatWebView.current?.pointer = point } else { CatWebView.current?.pointer = nil }
         }
+        .sheet(item: Binding { installers.plan } set: { installers.plan = $0 }) { RemoveView(plan: $0) }
         .onChange(of: reduceMotion, initial: true) { model.turn = reduceMotion ? { $0() } : turn }
         .onChange(of: veil.isComing) { if veil.isComing { withAnimation(.easeOut(duration: 0.25)) { veil.isComing = false } } }
     }

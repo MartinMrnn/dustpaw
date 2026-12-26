@@ -6,6 +6,7 @@ struct ProgramsList: View {
     let state: Block.State?
     @Environment(AIModel.self) private var ai
     @Environment(Trash.self) private var trash
+    @Environment(Installers.self) private var installers
 
     var body: some View {
         BrowseView(listing, filter: state.flatMap { DevBlocks.words.names[$0] }, remove: remove) { entry in
@@ -15,7 +16,7 @@ struct ProgramsList: View {
 
     private func remove(_ entry: Entry) {
         guard let program = ai.programs?.first(where: { $0.id == entry.id }) else { return }
-        trash.move(program.name, program.items, risks: program.risks)
+        if program.items.isEmpty { installers.ask([program]) } else { trash.move(program.name, program.items, risks: program.risks) }
     }
 
     private var listing: Listing {
@@ -23,8 +24,9 @@ struct ProgramsList: View {
         return Listing(
             value: "Last used", sort: .value, filters: block.filters, things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
             entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
-                Entry(id: one.id, name: one.name, detail: one.installer?.rawValue ?? "Installer unknown", value: one.use.words, order: one.use.order,
-                      size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters, tools: one.tools, canLeave: !one.items.isEmpty)
+                let removal = one.removal(home: ai.home, root: ai.root)
+                return Entry(id: one.id, name: one.name, detail: one.installer?.rawValue ?? "Installer unknown", value: one.use.words, order: one.use.order,
+                      size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters, tools: one.tools, canLeave: removal.isOurs, leaving: removal.title)
             })
     }
 }
@@ -38,20 +40,21 @@ private struct ProgramDetails: View {
         if let about = program.about, !about.isEmpty { Text(Conversation.excerpt(about)).font(Theme.caption).foregroundStyle(Theme.secondary).textSelection(.enabled) }
         if let words = program.signal()?.words(for: program, home: ai.home.resolvingSymlinksInPath()) { Caution(title: words.title, text: words.text) }
         Facts(program.facts(home: ai.home.resolvingSymlinksInPath()))
-        if let command = program.command {
+        let removal = program.removal(home: ai.home, root: ai.root)
+        if case .copy(let command) = removal {
             VStack(alignment: .leading, spacing: 6) {
                 Text("To delete it, paste this in Terminal.").font(Theme.caption).foregroundStyle(Theme.secondary)
                 CommandToCopy(command: command).id(command)
             }
-        } else if remove == nil, program.neededBy.isEmpty {
-            Text(program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)
+        } else if remove == nil, program.neededBy != ["Dustpaw"] {
+            Text(!program.neededBy.isEmpty ? "To delete it, first remove what needs it." : program.installer == nil ? "Dustpaw doesn’t know what installed it, so it can’t say how to delete it." : "Dustpaw can’t say how to delete it safely.").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
-        FileButtons(url: program.file, openTitle: nil, missing: { ai.forgetMissing() }, remove: remove)
+        FileButtons(url: program.file, openTitle: nil, missing: { ai.forgetMissing() }, remove: remove, removeTitle: removal.title)
     }
 }
 
-/// Dustpaw never runs it itself.
-private struct CommandToCopy: View {
+/// For what Dustpaw does not do itself.
+struct CommandToCopy: View {
     let command: String
     @State private var isCopied = false
 
@@ -72,6 +75,12 @@ private struct CommandToCopy: View {
 }
 
 // MARK: words
+
+extension Removal {
+    /// Whether Dustpaw has a button for it.
+    var isOurs: Bool { switch self { case .run, .trash: true; case .copy, .never: false } }
+    var title: String { if case .run = self { "Remove…" } else { "Move to Trash" } }
+}
 
 extension Program {
     /// What is weighed: its folder, unless something else was named.

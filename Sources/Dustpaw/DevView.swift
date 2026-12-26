@@ -55,12 +55,27 @@ struct DevHead: View {
     @Environment(AIModel.self) private var ai
     @Environment(FilesModel.self) private var files
     @Environment(Model.self) private var model
+    @Environment(Installers.self) private var installers
 
     var body: some View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
-            // The way down is not the same.
-            Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } })
+            let tools = tools
+            if tools.isEmpty {
+                // The way down is not the same.
+                Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } })
+            } else {
+                let unused = Installers.unused(tools, sizes: ai.sizes, home: ai.home, root: ai.root).orders.count
+                HStack { if unused > 0 { Button("Remove \(unused)…") { installers.askUnused(tools) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize().help("Remove the tools nobody uses") } }.frame(height: 34)
+            }
         }
+    }
+
+    /// The command line tools of this page, when it holds nothing else.
+    private var tools: [Program] {
+        func things(_ block: Block) -> [String] { block.parts.isEmpty ? block.things : block.parts.flatMap(things) }
+        guard let block = ai.blocks?.way(model.trail).last else { return [] }
+        let wanted = Set(things(block)), tools = (ai.programs ?? []).filter { wanted.contains($0.id) }
+        return tools.count == wanted.count ? tools : []
     }
 
     private var read: LastReading {
