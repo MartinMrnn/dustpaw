@@ -65,7 +65,7 @@ extension AIModel {
     /// What the places take from here. What belongs to a project is weighed with it.
     var onMap: (things: [DevBlocks.Thing], leftovers: [Leftover], names: [String: String], held: [String: Int]) {
         let gear = (gear ?? []).filter { $0.project == nil }, talks = conversations ?? [], tools = programs ?? [], leftovers = leftovers ?? [], ids = Set(gear.map(\.id))
-        let names = leftovers.map { ($0.id, $0.name) } + tools.map { ($0.id, $0.name) } + talks.map { ($0.id, $0.title) } + gear.map { ($0.id, $0.name) }
+        let names = leftovers.map { ($0.id, $0.name) } + tools.map { ($0.id, $0.title) } + talks.map { ($0.id, $0.title) } + gear.map { ($0.id, $0.name) }
         let held = talks.map { ($0.file.path, $0.bytes) } + gear.map { ($0.file.path, $0.bytes ?? 0) } + tools.compactMap { one in one.weighed.first.map { ($0.path, sizes[one.id] ?? 0) } }
         return (things.filter { $0.family != .gear || ids.contains($0.id) }, leftovers, Dictionary(names) { first, _ in first }, Dictionary(held, uniquingKeysWith: +))
     }

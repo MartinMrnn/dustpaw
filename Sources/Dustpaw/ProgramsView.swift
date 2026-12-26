@@ -16,16 +16,16 @@ struct ProgramsList: View {
 
     private func remove(_ entry: Entry) {
         guard let program = ai.programs?.first(where: { $0.id == entry.id }) else { return }
-        if program.items.isEmpty { installers.remove([program]) } else { trash.move(program.name, program.items, risks: program.risks) }
+        if program.items.isEmpty { installers.remove([program]) } else { trash.move(program.title, program.items, risks: program.risks) }
     }
 
     private var listing: Listing {
-        let wanted = Set(block.things)
+        let wanted = Set(block.things), isLanguage = DevBlocks.opens(block) == .languages
         return Listing(
-            value: "Last used", sort: .value, filters: block.filters + late(block), things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
-            entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
+            value: "Last used", sort: .value, filters: block.filters + late(block), things: isLanguage ? "versions" : "tools", empty: .init(icon: isLanguage ? .code : .terminalMenu, title: "Nothing left"),
+            entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { isLanguage ? $0.title.compare($1.title, options: .numeric) == .orderedDescending : ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
                 let removal = one.removal(ai.starter)
-                return Entry(id: one.id, name: one.name, detail: [one.installer?.rawValue ?? one.maker ?? "By hand", one.newer(ai.newest).map { one.version == nil ? "Has an update" : "\(one.version!) → \($0)" }].compactMap { $0 }.joined(separator: " · "), value: one.use.words, order: one.use.order,
+                return Entry(id: one.id, name: one.title, detail: [one.installer?.rawValue ?? one.maker ?? "By hand", one.newer(ai.newest).map { one.version == nil ? "Has an update" : "\(one.version!) → \($0)" }].compactMap { $0 }.joined(separator: " · "), value: one.use.words, order: one.use.order,
                       size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), tools: one.tools, canLeave: removal.isOurs, leaving: removal.title)
             })
     }
@@ -48,7 +48,7 @@ private struct ProgramDetails: View {
             case .trash, .never: EmptyView()
             }
         }
-        if program.installer == nil, !program.isGone, program.neededBy != ["Dustpaw"] {
+        if program.installer == nil, program.language == nil, !program.isGone, program.neededBy != ["Dustpaw"] {
             Text("No installer keeps track of it, so Dustpaw can’t see its updates. If it doesn’t update itself, run the command that installed it again.").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
         let removal = program.removal(ai.starter)
@@ -107,9 +107,9 @@ extension Program {
         switch installer {
         case .homebrew: "Homebrew"
         case .npm: "npm"
-        case .uv, .pipx, .pip: "Python"
+        case .uv, .pipx, .pip: "Python tools"
         case nil: "By hand"
-        case .pnpm, .bun, .rust, .go: "Others"
+        default: "Others"
         }
     }
     /// What is under its filter.
@@ -119,7 +119,7 @@ extension Program {
         case .npm: "Written in JavaScript, and installed by npm."
         case .uv, .pipx, .pip: "Written in Python, and installed by uv, pipx or pip."
         case nil: "They came from a script or a download: no installer keeps track of them."
-        case .pnpm, .bun, .rust, .go: "Installed by pnpm, Bun, Rust or Go."
+        default: "Installed by pnpm, Bun, Rust or Go."
         }
     }
 
@@ -130,7 +130,7 @@ extension Program {
         if let installed { facts.append(("Installed", date(installed))) }
         if !commands.isEmpty { facts.append((installer == .pip ? "Asked for" : "Type", commands.count > 4 ? commands.prefix(3).joined(separator: ", ") + " and \(commands.count - 3) more" : commands.joined(separator: ", "))) }
         if others > 0 { facts.append(("Came along", count(others, "other"))) }
-        if !neededBy.isEmpty { facts.append(("Needed by", neededBy.joined(separator: "\n"))) }
+        if !neededBy.isEmpty { facts.append(("Needed by", (neededBy.count > 6 ? neededBy.prefix(5) + ["\(neededBy.count - 5) others"] : neededBy).joined(separator: "\n"))) }
         return facts + [("Where", place(of: file.path, in: home))]
     }
 }

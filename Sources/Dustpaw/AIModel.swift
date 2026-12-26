@@ -35,6 +35,8 @@ final class AIModel {
     @ObservationIgnored private var pieces: [Piece]?
     @ObservationIgnored private var isJudged = false
     @ObservationIgnored private var read = Date.distantPast
+    /// What may count on a language. Nil until the home folder has been read: before that, one could look unused.
+    @ObservationIgnored private var users: Programs.Users?
 
     /// `root` is where tools are installed outside of the home folder.
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser, root: URL = URL(fileURLWithPath: "/"), disk: (() -> Disk?)? = nil) { (self.home, self.root, self.disk) = (home, root, disk ?? { Disk(home) }) }
@@ -83,8 +85,8 @@ final class AIModel {
 
     /// An installer changed something: the tools as they are now, at once. Then all the rest: one may no longer be needed.
     func renew() async {
-        let home = home, root = root, old = gear ?? []
-        let (gear, programs) = await Task.detached { let own = Toolbox(home: home).own().gear; return (own, Programs(home: home, root: root).all(own)) }.value
+        let home = home, root = root, old = gear ?? [], users = users
+        let (gear, programs) = await Task.detached { let own = Toolbox(home: home).own().gear, programs = Programs(home: home, root: root); return (own, programs.all(own) + (users.map { programs.languages(own, for: $0) } ?? [])) }.value
         (self.gear, self.programs) = (gear + old.filter { $0.project != nil }, programs)
         draw()
         if date != nil { reload() }
@@ -112,12 +114,10 @@ final class AIModel {
             (conversations, unreadable) = (list.found, list.unreadable)
             draw()
             let found = await tools
-            let (weights, traces) = await Task.detached(priority: .utility) {
-                let traces = Conversations(home: home).traces()
-                return (await each(found) { one in (id: one.id, bytes: one.weighed.reduce(0) { $0 + HomeScan.weight(of: $1) }, owner: Owner(one, traces)) }, traces)
-            }.value
-            for one in weights { (sizes[one.id], owners[one.id]) = (one.bytes, one.owner) }
-            (programs, self.traces) = (found, traces)
+            let traces = await Task.detached(priority: .utility) { Conversations(home: home).traces() }.value
+            await weigh(found, traces)
+            // The languages come after the home folder.
+            (programs, self.traces) = (found + (programs ?? []).filter { $0.language != nil }, traces)
             draw()
             let result = await Task.detached { (await Repos(home: home).all(list.found), Repos(home: home).folders(list.found)) }.value
             let all = await Task.detached { own + Toolbox(home: home).projects(result.1.found, besides: own) }.value
@@ -130,7 +130,11 @@ final class AIModel {
         }
         guard !isJudged, let pieces, let repos else { return false }
         isJudged = true
-        let traces = traces, judge = await judge()
+        let traces = traces, judge = await judge(), gear = gear ?? []
+        let users = Programs.Users(environments: pieces.filter { $0.kind == .build }.map(\.path), projects: repos.map { ($0.original ?? $0.name, $0.folder) })
+        let languages = await Task.detached { Programs(home: home, root: root).languages(gear, for: users) }.value
+        await weigh(languages, traces)
+        (self.users, programs) = (users, (programs ?? []).filter { $0.language == nil } + languages)
         let found = await Task.detached {
             let found = await judge.all(repos, pieces, traces), own = Set(repos.map(\.id))
             // With all that is inside.
@@ -141,6 +145,11 @@ final class AIModel {
         date = .now
         forgetMissing()
         return true
+    }
+
+    private func weigh(_ programs: [Program], _ traces: Traces) async {
+        let weights = await Task.detached(priority: .utility) { await each(programs) { one in (id: one.id, bytes: one.weighed.reduce(0) { $0 + HomeScan.weight(of: $1) }, owner: Owner(one, traces)) } }.value
+        for one in weights { (sizes[one.id], owners[one.id]) = (one.bytes, one.owner) }
     }
 
     /// Asks macOS at once: a program may have started since.

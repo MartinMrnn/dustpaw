@@ -106,11 +106,11 @@ final class ToolMac {
 @Test func rustAndGo() throws {
     let mac = try ToolMac()
     try mac.write("~/.cargo/.crates2.json", #"{"installs":{"search 14.1.1 (registry+https://github.com/x)":{"bins":["sr"]},"gone 1.0.0 (registry+x)":{"bins":["gone"]}}}"#)
-    try mac.program("~/.cargo/bin/sr", ran: 7200); try mac.program("~/.cargo/bin/rustup"); try mac.link("~/.cargo/bin/cargo", to: "~/.cargo/bin/rustup"); try mac.program("~/go/bin/site")
+    try mac.program("~/.cargo/bin/sr", ran: 7200); try mac.program("~/.cargo/bin/rustup"); try mac.link("~/.cargo/bin/cargo", to: "~/.cargo/bin/rustup"); try mac.program("~/go/bin/site"); try mac.write("~/.rustup/downloads/x"); try mac.write("~/.rustup/toolchains/stable/x")
     #expect(mac.all().map(\.name) == ["search", "rustup", "site"])
     let search = try mac.one("search"), rustup = try mac.one("rustup"), site = try mac.one("site")
     #expect(search.version == "14.1.1" && search.commands == ["sr"] && search.command == "cargo uninstall search")
-    #expect(rustup.commands == ["cargo", "rustup"] && rustup.neededBy == ["search"] && rustup.command == "rustup self uninstall" && rustup.parts?.last?.lastPathComponent == ".rustup")
+    #expect(rustup.commands == ["cargo", "rustup"] && rustup.neededBy == ["search"] && rustup.command == "rustup self uninstall" && rustup.weighed.map(\.lastPathComponent) == ["rustup", "downloads"], "a version of Rust has a line of its own")
     #expect(site.command == nil && site.items.map(\.lastPathComponent) == ["site"], "Go has no way to delete one")
 }
 

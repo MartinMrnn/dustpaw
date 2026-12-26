@@ -42,7 +42,7 @@ struct DevList: View {
         switch DevBlocks.opens(block) {
         case .copies, .finished, .builds, .temporary: DecideView(root: root, block: block, state: state)
         case .projects: ReposList(block: block, state: state)
-        case .tools: ProgramsList(block: block, state: state)
+        case .tools, .languages: ProgramsList(block: block, state: state)
         case .talks: ConversationsList(block: block)
         case .gear: GearList(block: block, state: state)
         case nil: EmptyView()
