@@ -61,15 +61,15 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year. Grey is still in use, and stripes mean that nobody can tell. **Twice** asks another question of the same blocks: what is there more than once.
+**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year. Grey is still in use, and stripes mean that nobody can tell. **Duplicates** asks another question of the same blocks: what is there more than once.
 
 ![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for a year in blue](docs/files.png)
 
-Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow at the top left, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview and its details, open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
+Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow in front of the path, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview, when it was created, changed and opened, then open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
-**By place** shows the same files where they are: what the Finder shows, and what stays hidden. Each place keeps its spot from one day to the next. Click one to go inside. Next to it, you read what it is, who puts things there, whether you can remove them, and how much it grew since the last time.
+**Location** shows the same files where they are: what the Finder shows, and what stays hidden. Each place keeps its spot from one day to the next. Click one to go inside. Next to it, you read what it is, who puts things there, whether you can remove them, and how much it grew since the last time.
 
-![Files, by place: seven places and a door in what the Finder shows, six in what stays hidden, and Movies, that grew by 20 GB in ten days](docs/places.png)
+![Files, by location: seven places and a door in what the Finder shows, six in what stays hidden, and Movies, that grew by 20 GB in ten days](docs/places.png)
 
 A place with a dashed edge is a door: what it holds is listed on another page, **AI and dev** or **Clean**, and the arrow at the top left brings you back. **Find anything** looks for a file, an app, a project, a tool or a conversation by its name, and opens the list it is in.
 
@@ -81,7 +81,7 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows what your AI tools left behind
 
-**AI and dev** puts your projects, your command line tools, your conversations with AI tools, and your skills and connectors in four blocks. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **By owner** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
+**AI and dev** puts your projects, your command line tools, your conversations with AI tools, and your skills and connectors in four blocks. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
 
 ![AI and dev: projects, command line tools, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
 
@@ -166,7 +166,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 - The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
-- By place reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
+- **Location** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
 </details>
 

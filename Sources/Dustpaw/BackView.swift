@@ -1,25 +1,24 @@
 import SwiftUI
 
-/// The way back, always in the same corner of the page.
+/// The way back, in front of the path. A page without a path says where it leads.
 struct BackButton: View {
+    static let size = 22.0
+    var root: Block?
+    var isNamed = false
     @Environment(Model.self) private var model
-    @Environment(FilesModel.self) private var files
-    @Environment(AIModel.self) private var ai
-    @Environment(DaysModel.self) private var days
-    @Environment(MapModel.self) private var rooms
     @State private var isHovered = false
-
-    private var root: Block? {
-        switch model.page { case .files: files.cut == .place ? rooms.map?.inside : files.blocks; case .dev: ai.blocks; case .calendar: days.root; default: nil }
-    }
 
     var body: some View {
         ZStack {
             if let place = model.behind(root) {
                 Button { model.goBack(root) } label: {
-                    IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: 30, height: 30)
-                        .background(isHovered ? Theme.backdrop : .white, in: .rect(cornerRadius: 8))
-                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge) }.contentShape(.rect)
+                    HStack(spacing: 8) {
+                        IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: Self.size, height: Self.size)
+                            .background(isHovered ? Theme.backdrop : .white, in: .rect(cornerRadius: 7))
+                            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.edge) }
+                        if isNamed { Text(place.page.rawValue).font(.system(size: 12.5)).foregroundStyle(Theme.accent) }
+                    }
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain).onHover { isHovered = $0 }
                 .help("Back (⌘[), or two fingers to the right")
@@ -27,8 +26,23 @@ struct BackButton: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.behind(root) == nil)
-        // Always there: on the button itself, that changes as it is used, ⌘[ went up twice.
-        .background { Button("Back") { model.goBack(root) }.keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true) }
+    }
+}
+
+/// ⌘[ on every page. Always there: on the button itself, that changes as it is used, it went up twice.
+struct BackKey: View {
+    @Environment(Model.self) private var model
+    @Environment(FilesModel.self) private var files
+    @Environment(AIModel.self) private var ai
+    @Environment(DaysModel.self) private var days
+    @Environment(MapModel.self) private var rooms
+
+    var body: some View {
+        Button("Back") {
+            let root: Block? = switch model.page { case .files: files.cut == .place ? rooms.map?.inside : files.blocks; case .dev: ai.blocks; case .calendar: days.root; default: nil }
+            model.goBack(root)
+        }
+        .keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true)
     }
 }
 

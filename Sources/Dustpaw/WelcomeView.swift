@@ -109,7 +109,7 @@ struct WelcomeView: View {
         let number = [3: "three", 4: "four", 5: "five"][welcome.gates.count] ?? "\(welcome.gates.count)"
         switch page {
         case .hello: return ("Meet Dustpaw.", "See what fills your Mac, and choose what goes.")
-        case .files: return ("What do you keep, and where?", "Files shows it by kind, or by place.\nBlue is what you have not opened for a year.")
+        case .files: return ("What do you keep, and where?", "Files sorts it by type, or by location.\nBlue is what you have not opened for a year.")
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
         case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")
@@ -230,7 +230,7 @@ private struct KindsArt: View {
             }
             .opacity(isPlaces ? 1 : 0).animation(isPlaces ? .easeOut(duration: 0.3).delay(0.1) : .easeIn(duration: 0.15), value: isPlaces)
             ForEach(Self.all.indices, id: \.self) { n in tile(n) }
-            Choice(options: [(false, "By kind"), (true, "By place")], chosen: Binding { isPlaces } set: { spread = $0 ? .places : .kinds })
+            Choice(options: [(false, "Type"), (true, "Location")], chosen: Binding { isPlaces } set: { spread = $0 ? .places : .kinds })
                 .fixedSize().position(x: set.art.midX, y: set.art.minY - 30)
                 .opacity(isHere ? 1 : 0).animation(.easeOut(duration: 0.2), value: isHere)
         }
