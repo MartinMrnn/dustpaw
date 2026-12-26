@@ -62,17 +62,28 @@ final class Welcome {
         guard SecCodeCopyDesignatedRequirement(still, [], &rule) == errSecSuccess, let rule, SecRequirementCopyString(rule, [], &text) == errSecSuccess else { return "" }
         return text as String? ?? ""
     }
-    /// Three folders, then the libraries this Mac has. Seeing that one is there asks nothing.
+    /// Three folders, then the libraries this Mac has. Only their names are read, in the folder above: macOS asks as soon as someone looks at one of them.
     nonisolated static func gates(in home: URL) -> [Gate] {
-        let pictures = home.appending(path: "Pictures"), asked = FilesModel.asked(in: home)
-        // Its name follows the language of the Mac.
-        let photos = ((try? FileManager.default.contentsOfDirectory(atPath: pictures.path)) ?? []).filter { $0.hasSuffix(".photoslibrary") }.sorted().map { pictures.appending(path: $0).path }
-        let music = ["Music/Music", "Movies/TV"].map { home.appending(path: $0) }.filter(\.isThere).map(\.path)
+        let asked = FilesModel.asked(in: home)
+        func libraries(_ folder: String, _ isOne: (String) -> Bool) -> [String] {
+            let folder = home.appending(path: folder).path
+            return names(in: folder).filter(isOne).sorted().map { folder + "/" + $0 }
+        }
+        // The name of the first one follows the language of the Mac.
+        let photos = libraries("Pictures") { $0.hasSuffix(".photoslibrary") }, music = libraries("Music") { $0 == "Music" } + libraries("Movies") { $0 == "TV" }
         return [Gate(name: "Desktop", why: "To find what was left there.", room: .desktop, paths: [asked[0]]),
                 Gate(name: "Documents", why: "To find what you have not opened for a year.", room: .documents, paths: [asked[1]]),
                 Gate(name: "Downloads", why: "To find what you no longer need.", room: .downloads, paths: [asked[2]]),
                 Gate(name: "Photos", why: "To weigh it. No picture is opened.", room: .pictures, paths: photos),
                 Gate(name: "Music and TV", why: "To weigh your songs and films.", room: .music, paths: music)].filter { !$0.paths.isEmpty }
+    }
+    /// Not with `FileManager`: a test can tell that this one reads the names, and nothing else.
+    nonisolated private static func names(in folder: String) -> [String] {
+        guard let list = opendir(folder) else { return [] }
+        defer { closedir(list) }
+        var names: [String] = []
+        while let one = readdir(list) { names.append(withUnsafePointer(to: &one.pointee.d_name) { String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }) }
+        return names
     }
     /// macOS asks at that moment, and only the first time. A folder that is not there is no refusal.
     nonisolated static func knock(_ folder: String) -> Bool {

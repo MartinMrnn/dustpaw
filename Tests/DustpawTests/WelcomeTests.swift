@@ -62,6 +62,17 @@ private final class Knocks: @unchecked Sendable {
     #expect(welcome.doors == [.open, .open, .open, .closed, .open])
 }
 
+/// macOS asks as soon as someone looks at a library: before the click, only the names above it are read.
+@Test func theLibrariesAreLeftAloneBeforeTheClick() throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())"), folders = ["Music", "Movies", "Pictures"].map { home.appending(path: $0) }
+    for path in ["Music/Music", "Movies/TV", "Pictures/Photos Library.photoslibrary"] { try FileManager.default.createDirectory(at: home.appending(path: path), withIntermediateDirectories: true) }
+    // Their names can be read, and nothing can be asked about them.
+    for folder in folders { try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: folder.path) }
+    defer { for folder in folders { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }; try? FileManager.default.removeItem(at: home) }
+    #expect(!home.appending(path: "Music/Music").isThere)
+    #expect(Welcome.gates(in: home).map(\.name) == ["Desktop", "Documents", "Downloads", "Photos", "Music and TV"] && Welcome.gates(in: home).last?.paths.count == 2)
+}
+
 @Test func aFolderThatIsNotThereIsNoRefusal() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "door-\(UUID())")
     #expect(Welcome.knock(folder.path))
