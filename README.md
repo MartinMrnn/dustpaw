@@ -61,9 +61,9 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for a year. Grey is still in use, and stripes mean that nobody can tell. **Duplicates** asks another question of the same blocks: what is there more than once.
+**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for 6 months. Grey is still in use, and stripes mean that nobody can tell. **Duplicates** asks another question of the same blocks: what is there more than once.
 
-![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for a year in blue](docs/files.png)
+![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for 6 months in blue](docs/files.png)
 
 Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow in front of the path, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview, when it was created, changed and opened, then open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
 
@@ -75,7 +75,7 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows when things arrived
 
-**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after. **Large** keeps the files of 100 MB or more, and **Old** the ones you have not opened for a year: a month opens straight on its list, the biggest first.
+**Calendar** shows what is still on your Mac, by the day it arrived. Click a month, then a day, to see what came that day: your films and downloads, the apps that were added or updated, what your AI tools made. A logo marks the days when one of them brought most of it. The two arrows on top (⌘← and ⌘→) go to the year, the month or the day before and after. **Large** keeps the files of 100 MB or more, and **Old** the ones you have not opened for 6 months: a month opens straight on its list, the biggest first.
 
 ![December in the Calendar: a square for each day, with what is no longer used in blue, and three days filled by Claude Code](docs/calendar.png)
 
@@ -175,7 +175,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents, Downloads and the libraries of Photos, Music and TV, and nothing reads them until you have answered the welcome page. See `Welcome.swift`. The page names what it could not read.
 - Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. AI and dev shows the projects, the builds, and the temporary folders of AI tools. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
-- A file is blue when it was changed, created and added to its folder more than a year ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
+- A file is blue when it was changed, created and added to its folder more than 6 months ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
 - Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder, or in “Your projects”.
 - Only files over 1 MB count. A list shows the 500 biggest of its block.
 - Duplicates have the same content, compared in full, whatever their names.

@@ -83,7 +83,7 @@ struct PlacesView: View {
                 if map.root.parts.isEmpty { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
                 else if model.trail.isEmpty { Plan(map: map).transition(.opacity) } else {
                     BlocksView(root: map.inside, words: Days.words) { block, state in
-                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state, lens: .year) }
+                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state, lens: .old) }
                     }
                     .transition(.opacity)
                 }

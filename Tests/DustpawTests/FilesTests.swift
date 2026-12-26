@@ -153,7 +153,7 @@ private final class Home {
     // The page changes with its blocks, not before.
     for _ in 0..<500 where files.blocks?.counts[.unused] != 1 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(files.drawn == .twice && files.blocks?.counts[.unused] == 1)
-    files.cut = .place; #expect(files.lens == .year); files.cut = .kind; files.open(); try await Task.sleep(for: .milliseconds(100))
+    files.cut = .place; #expect(files.lens == .old); files.cut = .kind; files.open(); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
 }
 

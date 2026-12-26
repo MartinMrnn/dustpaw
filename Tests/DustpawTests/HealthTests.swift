@@ -10,7 +10,7 @@ private func snapshot(_ score: Int, cpu: Double = 4, memory: Double = 50, pressu
     // 2.1 points and 1.7: Mole says 96.
     let calm = try snapshot(96, memory: 73.02, disk: 82.23).losses
     #expect(calm.map(\.name) == ["Memory", "Disk"] && calm.map(\.points) == [2, 2])
-    #expect(calm[1].value == "82% full")
+    #expect(calm[1].value == "82% full" && calm.allSatisfy { $0.level == .warning })
     #expect(try snapshot(100).losses.isEmpty)
 
     let more = #","batteries":[{"percent":50,"status":"charging","time_left":"","capacity":76,"cycle_count":400,"health":"Good"}],"thermal":{"cpu_temp":75},"disk_io":{"read_rate":60,"write_rate":40},"uptime_seconds":800000,"top_processes":[{"pid":1,"name":"Encoder","cpu":300,"memory_bytes":1}]"#
@@ -18,6 +18,7 @@ private func snapshot(_ score: Int, cpu: Double = 4, memory: Double = 50, pressu
     let busy = try snapshot(19, cpu: 90, memory: 95, pressure: "warn", disk: 95, more: more).losses
     #expect(busy.map(\.name) == ["Memory", "Processor", "Disk", "Temperature", "Disk activity", "Battery", "Uptime"])
     #expect(busy.compactMap(\.points).reduce(0, +) == 81)
+    #expect(busy.filter { $0.level == .critical }.map(\.name) == ["Memory", "Processor", "Disk"])
     #expect(busy[1].advice.contains("Encoder") && busy[6].value == "On for 9 days")
 }
 

@@ -41,7 +41,7 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     #expect(map.sizes == sizes)
     #expect(map.root.bytes == map.root.parts.reduce(0) { $0 + $1.bytes })
     #expect(map.root.parts.map(\.id) == ["Movies", "Applications", "Documents", "Code", "App data", "Temporary", "AI and tools", "Caches"], "in the order of the map, and none that is empty")
-    // Blue: not opened for a year, or no longer used. Nobody knows about what apps keep.
+    // Blue: not opened for 6 months, or no longer used. Nobody knows about what apps keep.
     let unused = map.root.sizes[.unused], kept = map.block(.appData)?.sizes[.unknown]
     #expect(unused == 175 * MB)
     #expect(kept == 20 * MB)

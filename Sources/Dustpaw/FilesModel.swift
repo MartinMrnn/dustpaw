@@ -11,13 +11,13 @@ final class FilesModel {
     var apps: [AppItem]? { didSet { draw() } }
     /// How the page is cut.
     enum Cut: String, CaseIterable { case kind = "Type", place = "Location", twice = "Duplicates" }
-    var cut = Cut.kind { didSet { if cut != oldValue, lens != (cut == .twice ? .twice : .year) { lens = cut == .twice ? .twice : .year } } }
+    var cut = Cut.kind { didSet { if cut != oldValue, lens != (cut == .twice ? .twice : .old) { lens = cut == .twice ? .twice : .old } } }
     /// What the page has in blue.
-    private(set) var lens = FileBlocks.Lens.year { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
+    private(set) var lens = FileBlocks.Lens.old { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
     /// The page itself. It changes only when something on it does.
     private(set) var blocks: Block?
     /// What they have in blue: they come a little after the choice.
-    private(set) var drawn = FileBlocks.Lens.year
+    private(set) var drawn = FileBlocks.Lens.old
     @ObservationIgnored private var drawing: Task<Void, Never>?
     private(set) var isReading = false
     private(set) var isComparing = false

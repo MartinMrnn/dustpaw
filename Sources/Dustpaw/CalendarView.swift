@@ -42,13 +42,13 @@ struct CalendarView: View {
             ZStack {
                 if let root = days.root {
                     BlocksView(root: root, words: Days.words) { block, state in
-                        if DevBlocks.opens(block) == nil { FilesList(block: block, state: state, lens: .year) } else { DevList(root: root, block: block, state: state) }
+                        if DevBlocks.opens(block) == nil { FilesList(block: block, state: state, lens: .old) } else { DevList(root: root, block: block, state: state) }
                     }
                     .id("\(days.drawn) \(root.id)").transition(.opacity)
                 } else if days.years == nil {
                     Color.clear
                 } else {
-                    Message(title: "Nothing to show", text: days.drawn == .large ? "No file takes 100 MB." : days.drawn == .old ? "You have opened everything within a year." : "Files under 1 MB are not listed.") { IconView(.calendar) }
+                    Message(title: "Nothing to show", text: days.drawn == .large ? "No file takes 100 MB." : days.drawn == .old ? "You have opened everything within 6 months." : "Files under 1 MB are not listed.") { IconView(.calendar) }
                 }
             }
             .animation(.easeOut(duration: 0.2), value: "\(days.drawn) \(days.root?.id ?? "")")
@@ -77,10 +77,10 @@ struct CalendarHead: View {
     private var trail: [String] { Array(model.trail.prefix((days.root?.way(model.trail).count ?? 1) - 1)) }
 
     var body: some View {
-        BlocksHead(page: .calendar, root: days.root, eyebrow: days.drawn == .large ? "100 MB or more, by arrival" : days.drawn == .old ? "Not opened for a year, by arrival" : "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
+        BlocksHead(page: .calendar, root: days.root, eyebrow: days.drawn == .large ? "100 MB or more, by arrival" : days.drawn == .old ? "Not opened for 6 months, by arrival" : "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
             HStack(spacing: 12) {
-                // The way down is not the same.
-                if trail.count < 2 { Choice(options: Days.Pick.allCases.map { ($0, $0.rawValue) }, chosen: Binding { days.pick } set: { if !model.trail.isEmpty { model.open([]) }; days.pick = $0 }) }
+                // Further in, it would lead out of the page: this month holds nothing old.
+                if trail.isEmpty { Choice(options: Days.Pick.allCases.map { ($0, $0.rawValue) }, chosen: Binding { days.pick } set: { days.pick = $0 }) }
                 HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(trail.count > 2 ? 0 : 1).accessibilityHidden(trail.count > 2)
             }
         }
@@ -101,12 +101,12 @@ struct CalendarHead: View {
     private func summary(_ block: Block) -> [String] {
         let size = brief(block.bytes)
         if days.drawn != .all {
-            let years = days.years ?? [], unused = block.sizes[.unused].map { "\(brief($0)) was not opened for a year." }
-            return ["\(count(block.count, "file")), \(size)."] + [trail.isEmpty && years.count > 1 ? "\(brief(years.reduce(0) { $0 + $1.bytes })) in \(years.count) years." : days.drawn == .large ? unused : nil].compactMap { $0 }
+            let years = days.years ?? [], unused = block.sizes[.unused].map { "\(brief($0)) was not opened for 6 months." }
+            return ["\(count(block.count, days.drawn == .large ? "large file" : "old file")), \(size)."] + [trail.isEmpty && years.count > 1 ? "\(brief(years.reduce(0) { $0 + $1.bytes })) in \(years.count) years." : days.drawn == .large ? unused : nil].compactMap { $0 }
         }
         let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : "\(size) added or updated."
         guard let unused = block.sizes[.unused] else { return [first] }
         let much = unused == block.bytes ? "All of it" : brief(unused) == size ? "Nearly all of it" : brief(unused)
-        return [first, "\(much) \(block.isPersonal ? "was not opened for a year" : "is no longer used")."]
+        return [first, "\(much) \(block.isPersonal ? "was not opened for 6 months" : "is no longer used")."]
     }
 }

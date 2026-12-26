@@ -2,7 +2,7 @@ import Foundation
 
 /// A group of things and what it weighs, down to the things themselves. A page of blocks is one tree of these.
 struct Block: Identifiable, Equatable, Sendable {
-    /// Blue, hatched and grey, from top to bottom. For personal things, "unused" stands for a fact: not opened for a year.
+    /// Blue, hatched and grey, from top to bottom. For personal things, "unused" stands for a fact: not opened for 6 months.
     enum State: Int, CaseIterable, Sendable { case unused, unknown, inUse }
 
     /// Its own among the blocks next to it.
@@ -17,7 +17,7 @@ struct Block: Identifiable, Equatable, Sendable {
     var marks: Set<Owner> = []
     /// On a page cut by owner, a logo stands for the icon.
     var owner: Owner?
-    /// A fact is told about it, never a verdict: "not opened for a year".
+    /// A fact is told about it, never a verdict: "not opened for 6 months".
     var isPersonal = false
     /// How many have a newer version.
     var updates = 0

@@ -29,7 +29,7 @@ private func years(_ files: [FileItem], _ apps: [AppItem] = [], _ things: [DevBl
     #expect(day.parts.map(\.name) == ["Projects", "Apps", "Videos"] && day.sizes == [.unused: 100, .inUse: 70], "an app is at the day of its update")
     #expect(day.owner == .tool(.claude) && year.way(["12", "22", "Projects", "copies", "copies shop-app"]).last?.things == ["/home/shop-app-2"])
     #expect(years([file("a.mov", 300, "2026-12-22T09:00:00Z")], [], [copy("shop-app-2", 100, "2026-12-22T10:00:00Z")])[0].parts[0].parts[0].owner == nil, "less than half of that day")
-    #expect(day.parts.map(\.isPersonal) == [false, true, true] && Days.words(day.parts[2]).label(.unused) == "not opened for a year" && Days.words(day).label(.unused) == "no longer used")
+    #expect(day.parts.map(\.isPersonal) == [false, true, true] && Days.words(day.parts[2]).label(.unused) == "not opened for 6 months" && Days.words(day).label(.unused) == "no longer used")
 }
 
 @Test func largeAndOldFilesAreOneMonthAway() throws {
@@ -59,14 +59,14 @@ private func years(_ files: [FileItem], _ apps: [AppItem] = [], _ things: [DevBl
     let small = [file("a.mov", 10, "2026-05-04T09:00:00Z"), file("b.mov", 20, "2026-08-02T09:00:00Z"), file("c.mov", 5, "2026-05-20T09:00:00Z")]
     let year = years(small + [file("old.mov", 900, "2026-05-03T09:00:00Z")], isWhole: true)[0], day = try #require(year.way(["5", "3"]).last)
     #expect(day.name == "The day this Mac was set up" && day.sizes == [.unknown: 900] && year.grid?.apart == ["5": 900] && year.parts[0].grid?.apart == ["3": 900])
-    #expect(day.parts[0].sizes == [.inUse: 900], "inside, each thing says what it is")
+    #expect(day.parts[0].sizes == [.unused: 900], "inside, each thing says what it is")
     #expect(years(small + [file("old.mov", 30, "2026-05-03T09:00:00Z")], isWhole: true)[0].way(["5", "3"]).last?.name == "Sunday 3", "less than half")
     #expect(years(small + [file("game.mov", 200, "2026-12-03T09:00:00Z")], isWhole: true)[0].way(["12", "3"]).last?.name == "Thursday 3", "too much was here before")
     #expect(years(small + [file("old.mov", 900, "2026-05-03T09:00:00Z")])[0].way(["5", "3"]).last?.name == "Sunday 3", "not before everything is read")
     // As high as there is room, and the others keep their own scale.
     let shelf = Shelf(of: year, in: CGSize(width: 800, height: 500)), may = shelf.columns[0], august = shelf.columns[1]
     #expect(may.block.name == "May" && may.bars[0].frame.minY >= 44 && august.bars[0].frame.height > may.frame.height * 0.4)
-    #expect(may.bars[0].slice.state == .unknown && may.bars.last!.frame.maxY <= may.frame.height)
+    #expect(may.bars.contains { $0.slice.state == .unknown } && may.bars.last!.frame.maxY <= may.frame.height)
 }
 
 @Test func aMonthIsAGridOfWeeks() throws {

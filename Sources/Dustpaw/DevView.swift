@@ -60,8 +60,8 @@ struct DevHead: View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
             HStack(spacing: 8) {
                 let page = page, isRoot = model.trail.isEmpty, holdsMore = page.programs.isEmpty && page.gear.isEmpty || page.isMixed
-                // The way down is not the same.
-                if isRoot || holdsMore { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } }) }
+                // Further in, it would lead out of the page.
+                if isRoot { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { ai.lens = $0 } }) }
                 // Agents, connectors and instructions have nothing to update.
                 let programs = page.programs.filter(\.canUpdate), gear = page.gear.filter(\.canUpdate)
                 if isRoot || !holdsMore, programs.count + gear.count > 0 { UpdateButton(programs: programs, gear: gear) }
