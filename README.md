@@ -79,7 +79,7 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows what your AI tools left behind
 
-**AI and dev** puts your projects, your command line tools, the languages your code needs, your conversations with AI tools, and your skills and connectors in five blocks. Point at one, or at a part of it, to read what it is. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
+**AI and dev** puts your projects, your command line tools, the languages your code needs, your conversations with AI tools, and your skills and connectors in five blocks. Point at one, or at a part of it, to read what it is. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI. While Dustpaw reads, each type already has its place, and shows “Reading…” until its size is known.
 
 ![AI and dev: projects, command line tools, languages, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
 

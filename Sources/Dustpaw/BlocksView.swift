@@ -33,6 +33,19 @@ struct Swatch: View {
     var body: some View { Paint(state: state, radius: 3).frame(width: 11, height: 11).accessibilityHidden(true) }
 }
 
+/// Where a word or a bar will be. It breathes slowly until it is there.
+struct Coming: View {
+    var width: CGFloat?
+    let height: CGFloat
+    var radius: CGFloat = 5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius).fill(Theme.line).frame(width: width, height: height)
+            .phaseAnimator(reduceMotion ? [0.8] : [1, 0.4]) { $0.opacity($1) } animation: { _ in .easeInOut(duration: 0.9) }
+            .accessibilityHidden(true)
+    }
+}
+
 /// Blocks that open one into the other, down to a list. Where it is belongs to the model: the menu and the way on top change it too.
 struct BlocksView<List: View>: View {
     let root: Block
@@ -101,11 +114,14 @@ struct BlocksView<List: View>: View {
                 }
             }
             .frame(width: room.width, height: room.height, alignment: .topLeading)
+            // All of them together: a new block changes the scale of the others. Not when the window changes size: the bars would run after it.
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: block)
             .padding(.horizontal, Self.margin.width).padding(.top, Self.top).padding(.bottom, Self.margin.height)
         }
     }
 
     private func open(_ trail: [String], _ column: Shelf.Column, _ slice: Block.Slice?) {
+        guard !column.block.isComing else { return }
         model.open(root.opened(trail + [column.id, slice?.part].compactMap { $0 }), state: slice?.state)
     }
 
@@ -178,7 +194,7 @@ private struct ColumnView: View, Equatable {
             HStack(spacing: 6) {
                 if let owner = block.owner, width >= 124 { OwnerMark(owner: owner, size: 32) }
                 else if let icon = block.icon, width >= 124 { IconView(icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32).background(Theme.selection, in: .rect(cornerRadius: 9)) }
-                Text(brief(block.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().minimumScaleFactor(0.7).contentTransition(.numericText())
+                Group { if block.isComing { Coming(width: 52, height: 15) } else { Text(brief(block.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().minimumScaleFactor(0.7).contentTransition(.numericText()) } }
                     .frame(maxWidth: .infinity, alignment: width >= 124 ? .trailing : .leading)
             }
             .frame(height: 32).padding(.horizontal, 12).offset(y: 12)
@@ -189,12 +205,16 @@ private struct ColumnView: View, Equatable {
                     Text(block.name).lineLimit(block.name.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
                 }
                 .font(.system(size: 15, weight: .semibold)).layoutPriority(1)
-                (Text(block.line) + Text(block.updates > 0 ? " \(count(block.updates, "update"))." : "").fontWeight(.medium).foregroundColor(Theme.accent)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                (Text(block.isComing ? "Reading…" : block.line) + Text(block.updates > 0 ? " \(count(block.updates, "update"))." : "").fontWeight(.medium).foregroundColor(Theme.accent)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
                 OwnerMarks(marks: block.marks, size: 18).padding(.top, 3).padding(.leading, -1).layoutPriority(1)
             }
             // What its name takes, the line under it gives.
             .frame(maxWidth: .infinity, alignment: .leading).frame(maxHeight: (block.marks.isEmpty ? Shelf.head : Shelf.tall) - 57, alignment: .top).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12).offset(y: 55)
+            if block.isComing {
+                VStack(spacing: 2) { Coming(height: column.frame.height * 0.16, radius: 6); Coming(height: 14, radius: 6) }
+                    .padding(CGFloat(Shelf.inset)).frame(maxHeight: .infinity, alignment: .bottom)
+            }
             ForEach(column.labels, id: \.state) { label in
                 ViewThatFits(in: .horizontal) {
                     ForEach(words.labels[label.state] ?? [], id: \.self) { text in part(label, text).fixedSize() }
@@ -210,11 +230,9 @@ private struct ColumnView: View, Equatable {
                     .frame(width: max(0, bar.frame.width), height: bar.frame.height).offset(x: bar.frame.minX, y: bar.frame.minY)
             }
         }
-        // Not when the window changes size: the bars would run after it.
-        .animation(.smooth(duration: 0.35), value: block)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(block, words)).accessibilityHint(block.about)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(block.isComing ? .updatesFrequently : .isButton)
         .accessibilityAction { open(nil) }
         .accessibilityActions { ForEach(column.bars.filter { $0.slice.part != nil }, id: \.slice.key) { bar in Button("Open \(bar.slice.name), \(words.names[bar.slice.state] ?? "")") { open(bar.slice) } } }
     }
@@ -225,7 +243,8 @@ private struct ColumnView: View, Equatable {
 
     /// "Projects, 34.2 GB, 29.5 GB no longer used".
     nonisolated static func spoken(_ block: Block, _ words: BlockWords) -> String {
-        ([block.name, brief(block.bytes)] + [Block.State.unused, .unknown].compactMap { state in block.sizes[state].map { "\(brief($0)) \(words.label(state))" } }).joined(separator: ", ")
+        if block.isComing { return "\(block.name), being read" }
+        return ([block.name, brief(block.bytes)] + [Block.State.unused, .unknown].compactMap { state in block.sizes[state].map { "\(brief($0)) \(words.label(state))" } }).joined(separator: ", ")
     }
 }
 /// A month or a day: its size, and a bar for each colour.
@@ -242,7 +261,7 @@ private struct SquareView: View, Equatable {
             HStack(alignment: .top, spacing: 2) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(short).font(.system(size: 14, weight: .semibold))
-                    Text(brief(column.block.bytes)).font(.system(size: 12)).foregroundStyle(Theme.secondary).contentTransition(.numericText())
+                    if column.block.isComing { Coming(width: 40, height: 9, radius: 4).padding(.top, 4) } else { Text(brief(column.block.bytes)).font(.system(size: 12)).foregroundStyle(Theme.secondary).contentTransition(.numericText()) }
                 }
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
@@ -253,8 +272,7 @@ private struct SquareView: View, Equatable {
                 Paint(state: bar.slice.state, radius: min(5, bar.frame.height / 2)).frame(width: max(0, bar.frame.width), height: bar.frame.height).offset(x: bar.frame.minX, y: bar.frame.minY)
             }
         }
-        .animation(.smooth(duration: 0.35), value: column.block)
-        .accessibilityElement(children: .ignore).accessibilityLabel(spoken(column.block, words)).accessibilityAddTraits(.isButton).accessibilityAction { open() }
+        .accessibilityElement(children: .ignore).accessibilityLabel(spoken(column.block, words)).accessibilityAddTraits(column.block.isComing ? .updatesFrequently : .isButton).accessibilityAction { open() }
     }
 }
 /// For the tests: what VoiceOver says.

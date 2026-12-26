@@ -3,6 +3,31 @@ import SwiftUI
 import Testing
 @testable import Dustpaw
 
+@Test func whatIsBeingReadKeepsItsPlace() {
+    var coming = Block(id: "b", name: "B", things: []); coming.isComing = true
+    let root = Block(id: "root", name: "Root", parts: [Block(id: "a", name: "A", things: [("1", 10, .unused)]), coming, Block(id: "gone", name: "Gone", things: []), Block(id: "c", name: "C", things: [("2", 5, .inUse)])])
+    #expect(root.parts.map(\.id) == ["a", "b", "c"] && root.bytes == 15, "one that is read and empty leaves")
+    let shelf = Shelf(of: root, in: CGSize(width: 700, height: 500)), middle = shelf.columns[1].frame
+    #expect(shelf.columns.count == 3 && shelf.columns[1].bars.isEmpty && shelf.aim(at: CGPoint(x: middle.midX, y: middle.midY)) == nil)
+    #expect(shelf.next(from: Aim(block: "a"), .right)?.block == "c" && root.way(["b"]).count == 1, "nothing to open yet")
+}
+
+@MainActor @Test func theTypesAreThereFromTheStart() async throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID())")
+    try FileManager.default.createDirectory(at: home.appending(path: ".claude/skills/voice"), withIntermediateDirectories: true)
+    try Data("---\ndescription: x\n---".utf8).write(to: home.appending(path: ".claude/skills/voice/SKILL.md"))
+    defer { try? FileManager.default.removeItem(at: home) }
+    let ai = AIModel(home: home, root: home)
+    #expect(ai.blocks == nil)
+    ai.open([])
+    #expect(ai.blocks?.parts.map(\.name) == DevBlocks.Family.allCases.map(\.rawValue) && ai.blocks?.parts.allSatisfy(\.isComing) == true)
+    ai.lens = .owner
+    #expect(ai.blocks?.parts.map(\.isComing) == [true], "nobody knows who yet")
+    ai.lens = .family
+    for _ in 0..<100 where ai.date == nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(ai.blocks?.parts.map(\.name) == ["Skills and connectors"] && ai.blocks?.parts.contains(where: \.isComing) == false, "what is not on this Mac goes away")
+}
+
 private let home = URL(fileURLWithPath: "/home"), long = Date.now - 800 * 86400
 private func leaf(_ name: String, _ unused: Int = 0, _ inUse: Int = 0) -> Block {
     Block(id: name, name: name, things: [("\(name)/a", unused, Block.State.unused), ("\(name)/b", inUse, .inUse)].filter { $0.1 > 0 })

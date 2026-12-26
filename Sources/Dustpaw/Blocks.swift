@@ -23,6 +23,8 @@ struct Block: Identifiable, Equatable, Sendable {
     var isPersonal = false
     /// How many have a newer version.
     var updates = 0
+    /// Not read yet: it keeps its place on the page, and nothing is said of it.
+    var isComing = false
     /// Its parts go in squares.
     var grid: Grid?
     private(set) var sizes: [State: Int] = [:]
@@ -49,10 +51,10 @@ struct Block: Identifiable, Equatable, Sendable {
         self.things = things.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }.map(\.id)
         self.line = line ?? "\(Dustpaw.count(things.count, noun))."
     }
-    /// A block that opens on others. An empty one is left out.
+    /// A block that opens on others. An empty one is left out, once it is read.
     init(id: String, name: String, icon: Icon? = nil, noun: String = "file", line: String? = nil, parts: [Block]) {
         (self.id, self.name, self.icon, self.noun) = (id, name, icon, noun)
-        self.parts = parts.filter { $0.count > 0 }
+        self.parts = parts.filter { $0.count > 0 || $0.isComing }
         updates = self.parts.reduce(0) { $0 + $1.updates }
         for part in self.parts { sizes.merge(part.sizes, uniquingKeysWith: +); counts.merge(part.counts, uniquingKeysWith: +); marks.formUnion(part.marks.union([part.owner].compactMap { $0 })) }
         self.line = line ?? "\(Dustpaw.count(count, noun))."
@@ -85,7 +87,7 @@ struct Block: Identifiable, Equatable, Sendable {
         Block(id: "\(Self.others)\(kept)", name: "\(parts.count - kept) others", icon: .dots, noun: noun, parts: Array(parts.dropFirst(kept)))
     }
     private func part(_ id: String) -> Block? {
-        if let part = parts.first(where: { $0.id == id }) { return part }
+        if let part = parts.first(where: { $0.id == id }) { return part.isComing ? nil : part }
         guard id.hasPrefix(Self.others), let kept = Int(id.dropFirst(Self.others.count)), kept < parts.count else { return nil }
         return rest(after: kept)
     }
@@ -243,7 +245,7 @@ struct Shelf: Equatable {
     private static let square = 42.0
 
     func aim(at point: CGPoint) -> Aim? {
-        guard let column = columns.first(where: { $0.frame.contains(point) }) else { return nil }
+        guard let column = columns.first(where: { $0.frame.contains(point) && !$0.block.isComing }) else { return nil }
         // Its colours are too small to be places of their own.
         if column.short != nil { return Aim(block: column.id) }
         // The gaps belong to the bars: a thin one is easier to catch.
@@ -267,6 +269,7 @@ struct Shelf: Equatable {
     enum Arrow { case left, right, up, down }
     /// From a column, down goes to its first slice. Left and right keep to the same kind of place.
     func next(from aim: Aim?, _ arrow: Arrow) -> Aim? {
+        let columns = columns.filter { !$0.block.isComing }
         guard let aim, let index = columns.firstIndex(where: { $0.id == aim.block }) else { return columns.first.map { Aim(block: $0.id) } }
         let column = columns[index]
         if column.short != nil {

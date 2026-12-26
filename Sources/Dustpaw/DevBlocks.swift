@@ -66,12 +66,13 @@ enum DevBlocks {
         }
     }
 
-    static func tree(_ things: [Thing], _ lens: Lens) -> Block {
-        let parts: [Block] = switch lens {
+    /// `coming` are the types that are still being read.
+    static func tree(_ things: [Thing], _ lens: Lens, coming: Set<Family> = []) -> Block {
+        var parts: [Block] = switch lens {
         case .family: Family.allCases.map { family in
             let own = things.filter { $0.family == family }
             var block = Block(id: family.rawValue, name: family.rawValue, icon: family.icon, noun: family.noun, line: line(family, own), parts: groups(own) { $0.group })
-            block.about = family.about
+            (block.about, block.isComing) = (family.about, coming.contains(family))
             return block
         }
         case .owner: Dictionary(grouping: things, by: \.owner).map { owner, own in
@@ -82,6 +83,8 @@ enum DevBlocks {
             return block
         }.sorted { ($0.owner == .unknown ? 0 : 1, $0.bytes, $1.name) > ($1.owner == .unknown ? 0 : 1, $1.bytes, $0.name) }
         }
+        // Nobody knows whose the rest is.
+        if lens == .owner, !coming.isEmpty { var rest = Block(id: "coming", name: "On its way", things: []); rest.isComing = true; parts.append(rest) }
         return Block(id: "dev", name: "AI and dev", noun: "item", parts: parts)
     }
     /// "12 projects, 15 AI copies."

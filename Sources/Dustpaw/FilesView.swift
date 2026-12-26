@@ -20,8 +20,8 @@ struct FilesView: View {
         .onAppear { QuickLook.shared.close() }
     }
     @ViewBuilder private var large: some View {
-        if let root = files.large, root.count > 0 { BlocksView(root: root, words: { _ in FileBlocks.words }) { FilesList(block: $0, state: $1) } }
-        else if files.large == nil { Color.clear }
+        let root = files.large ?? FileBlocks.coming
+        if !root.parts.isEmpty { BlocksView(root: root, words: { _ in FileBlocks.words }) { FilesList(block: $0, state: $1) } }
         else { Message(title: "Nothing to show", text: "No file takes 100 MB.") { IconView(.folderOpen) } }
     }
     @ViewBuilder private var twice: some View {
