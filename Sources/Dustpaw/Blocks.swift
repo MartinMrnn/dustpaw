@@ -17,6 +17,10 @@ struct Block: Identifiable, Equatable, Sendable {
     var marks: Set<Owner> = []
     /// On a page cut by owner, a logo stands for the icon.
     var owner: Owner?
+    /// A fact is told about it, never a verdict: "not opened for a year".
+    var isPersonal = false
+    /// Its parts go in squares.
+    var grid: Grid?
     private(set) var sizes: [State: Int] = [:]
     private(set) var counts: [State: Int] = [:]
     /// Biggest first. None in a block that opens on a list.
@@ -41,6 +45,20 @@ struct Block: Identifiable, Equatable, Sendable {
         for part in self.parts { sizes.merge(part.sizes, uniquingKeysWith: +); counts.merge(part.counts, uniquingKeysWith: +); marks.formUnion(part.marks.union([part.owner].compactMap { $0 })) }
         self.line = line ?? "\(Dustpaw.count(count, noun))."
     }
+
+    /// A year or a month: where each part goes, and the squares with nothing.
+    struct Grid: Equatable, Sendable {
+        struct Cell: Equatable, Sendable { let id: String; let name: String }
+        let columns: Int
+        /// Over each column.
+        var heads: [String] = []
+        /// From the first square on. Nil for one before the first day.
+        let cells: [Cell?]
+        /// In these parts, so much is out of scale.
+        var apart: [String: Int] = [:]
+    }
+    /// Nothing is said of it as a whole, only of what is inside.
+    func veiled() -> Block { var one = self; (one.sizes, one.counts) = ([.unknown: bytes], [.unknown: count]); return one }
 
     // MARK: finding a way
 
@@ -126,9 +144,14 @@ struct Shelf: Equatable {
         let frame: CGRect
         let labels: [Label]
         let bars: [Bar]
+        /// What a square says instead of its whole name: "22".
+        var short: String?
         var id: String { block.id }
     }
+    /// The days of the week, and the squares with nothing.
+    struct Note: Equatable { let text: String; let frame: CGRect; var isHead = false }
     let columns: [Column]
+    var notes: [Note] = []
 
     /// `widest` leaves room next to a block for its small card.
     static let gap = 10.0, inset = 6.0, head = 118.0, widest = 340.0
@@ -166,8 +189,47 @@ struct Shelf: Equatable {
         }
     }
 
+    /// Whatever a block opens on.
+    init(of block: Block, in size: CGSize) {
+        if let grid = block.grid { self.init(grid, block.parts, in: size) } else { self.init(block.shown(Self.most(in: size.width)), in: size) }
+    }
+    private init(_ grid: Block.Grid, _ parts: [Block], in size: CGSize) {
+        let gap = 8.0, top = grid.heads.isEmpty ? 0.0 : 22.0, across = Double(grid.columns), down = Double((grid.cells.count + grid.columns - 1) / grid.columns)
+        let width = (Double(size.width) - gap * (across - 1)) / across, height = (Double(size.height) - top - gap * (down - 1)) / down
+        func frame(_ place: Int) -> CGRect { CGRect(x: Double(place % grid.columns) * (width + gap), y: top + Double(place / grid.columns) * (height + gap), width: width, height: height) }
+        /// One bar for each colour, under the name and the size.
+        let bars = Dictionary(uniqueKeysWithValues: parts.map { block in (block.id, Block.State.allCases.flatMap { block.slices($0, most: 1) }) })
+        func room(_ id: String) -> Double { max(0, height - Self.square - Self.inset - Double(bars[id]!.count) * (Self.thinnest + Self.between)) }
+        var scale = Double.infinity
+        for block in parts {
+            let bytes = block.bytes - (grid.apart[block.id] ?? 0)
+            if bytes > 0 { scale = min(scale, room(block.id) / Double(bytes)) }
+        }
+        if !scale.isFinite { scale = 0 }
+        let known = Dictionary(uniqueKeysWithValues: parts.map { ($0.id, $0) })
+        var columns: [Column] = [], notes = grid.heads.enumerated().map { Note(text: $1, frame: CGRect(x: frame($0).minX, y: 0, width: width, height: 18), isHead: true) }
+        for (place, cell) in grid.cells.enumerated() {
+            guard let cell else { continue }
+            guard let block = known[cell.id] else { notes.append(Note(text: cell.name, frame: frame(place))); continue }
+            var y = height - Self.inset, left = room(cell.id), stack: [Bar] = []
+            for slice in bars[cell.id]!.reversed() {
+                // What is out of scale takes what is left.
+                let tall = min(left, slice.state == .unknown && grid.apart[cell.id] != nil ? .infinity : Double(slice.bytes) * scale)
+                left -= tall; y -= tall + Self.thinnest
+                stack.insert(Bar(slice: slice, frame: CGRect(x: Self.inset, y: y, width: width - 2 * Self.inset, height: tall + Self.thinnest)), at: 0)
+                y -= Self.between
+            }
+            columns.append(Column(block: block, frame: frame(place), labels: [], bars: stack, short: cell.name))
+        }
+        (self.columns, self.notes) = (columns, notes)
+    }
+    /// The name and the size, in a square.
+    private static let square = 42.0
+
     func aim(at point: CGPoint) -> Aim? {
         guard let column = columns.first(where: { $0.frame.contains(point) }) else { return nil }
+        // Its colours are too small to be places of their own.
+        if column.short != nil { return Aim(block: column.id) }
         // The gaps belong to the bars: a thin one is easier to catch.
         let y = point.y - column.frame.minY, slice = column.bars.firstIndex { $0.frame.insetBy(dx: 0, dy: -1).minY <= y && y < $0.frame.insetBy(dx: 0, dy: -1).maxY }
         return Aim(block: column.id, slice: slice)
@@ -182,7 +244,7 @@ struct Shelf: Equatable {
     /// Where a page grows from: the slice someone clicked, or the block.
     func frame(of trail: ArraySlice<String>) -> CGRect? {
         guard let block = trail.first, let column = columns.first(where: { $0.id == block }) else { return nil }
-        let slice = trail.dropFirst().first.flatMap { part in column.bars.firstIndex { $0.slice.part == part } }
+        let slice = column.short != nil ? nil : trail.dropFirst().first.flatMap { part in column.bars.firstIndex { $0.slice.part == part } }
         return frame(of: Aim(block: block, slice: slice))
     }
 
@@ -191,6 +253,13 @@ struct Shelf: Equatable {
     func next(from aim: Aim?, _ arrow: Arrow) -> Aim? {
         guard let aim, let index = columns.firstIndex(where: { $0.id == aim.block }) else { return columns.first.map { Aim(block: $0.id) } }
         let column = columns[index]
+        if column.short != nil {
+            let isBack = arrow == .left || arrow == .up
+            guard arrow == .up || arrow == .down else { return Aim(block: columns[min(max(index + (isBack ? -1 : 1), 0), columns.count - 1)].id) }
+            // The closest row with something, then the closest square.
+            let others = columns.filter { isBack ? $0.frame.minY < column.frame.minY : $0.frame.minY > column.frame.minY }
+            return Aim(block: others.min { a, b in (abs(a.frame.minY - column.frame.minY), abs(a.frame.minX - column.frame.minX)) < (abs(b.frame.minY - column.frame.minY), abs(b.frame.minX - column.frame.minX)) }?.id ?? column.id)
+        }
         switch arrow {
         case .left, .right:
             let other = columns[min(max(index + (arrow == .left ? -1 : 1), 0), columns.count - 1)]

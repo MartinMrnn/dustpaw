@@ -45,18 +45,19 @@ enum FileBlocks {
             things[Kind(item), default: [:]][source(item), default: []].append((item.path, item.size, state))
         }
         var blocks = Kind.allCases.map { kind in
-            let parts = (things[kind] ?? [:]).map { Block(id: $0.key.id, name: $0.key.name, icon: $0.key.icon, noun: kind.noun, things: $0.value) }
-            return Block(id: kind.rawValue, name: kind.rawValue, icon: kind.icon, noun: kind.noun, line: kind == .hidden ? "Put there by your apps and tools." : nil, parts: sorted(parts))
+            let parts = (things[kind] ?? [:]).map { personal(Block(id: $0.key.id, name: $0.key.name, icon: $0.key.icon, noun: kind.noun, things: $0.value)) }
+            return personal(Block(id: kind.rawValue, name: kind.rawValue, icon: kind.icon, noun: kind.noun, line: kind == .hidden ? "Put there by your apps and tools." : nil, parts: sorted(parts)))
         }
-        blocks.append(Block(id: Self.apps, name: Self.apps, icon: .appWindow, noun: "app", things: apps.map { app in
+        blocks.append(personal(Block(id: Self.apps, name: Self.apps, icon: .appWindow, noun: "app", things: apps.map { app in
             (app.path, app.size, twice == nil ? app.state(limit) : .inUse)
-        }))
+        })))
         // What the person cannot see in the Finder comes last.
         let hidden = blocks.firstIndex { $0.id == Kind.hidden.rawValue }.map { blocks.remove(at: $0) }
         return Block(id: "files", name: "Files", parts: sorted(blocks) + [hidden].compactMap { $0 })
     }
     static let apps = "Apps"
     static func limit(_ now: Date = .now) -> Date { Calendar.current.date(byAdding: .year, value: -1, to: now)! }
+    private static func personal(_ block: Block) -> Block { var one = block; one.isPersonal = true; return one }
     private static func sorted(_ blocks: [Block]) -> [Block] { blocks.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) } }
 
     private struct Source: Hashable { let id: String; let name: String; let icon: Icon }

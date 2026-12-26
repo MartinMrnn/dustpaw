@@ -3,17 +3,14 @@ import SwiftUI
 /// What you keep, in blocks that open down to a list.
 struct FilesView: View {
     @Environment(FilesModel.self) private var files
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 10) {
-            if let scan = files.scan, let notice = Listing.Notice(refused: scan.refused, home: files.home) {
-                NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.horizontal, 24)
-            }
+            RefusedLine()
             if let blocks = files.blocks, blocks.count > 0 {
-                BlocksView(root: blocks, words: files.lens.words) { block, state in
+                BlocksView(root: blocks, words: { _ in files.lens.words }) { block, state in
                     // Another way to look at the page is another list.
-                    FilesList(block: block, state: state).id(files.lens)
+                    FilesList(block: block, state: state, lens: files.lens).id(files.lens)
                 }
             } else if files.scan == nil || files.isReading {
                 Color.clear
@@ -26,13 +23,24 @@ struct FilesView: View {
     }
 }
 
+/// The folders that could not be read.
+struct RefusedLine: View {
+    @Environment(FilesModel.self) private var files
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        if let scan = files.scan, let notice = Listing.Notice(refused: scan.refused, home: files.home) {
+            NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.horizontal, 24)
+        }
+    }
+}
+
 /// Next to the cat.
 struct FilesHead: View {
     @Environment(FilesModel.self) private var files
 
     var body: some View {
         @Bindable var files = files
-        BlocksHead(page: .files, root: files.blocks, eyebrow: "What you keep on this Mac", summary: summary, words: files.lens.words, read: read, again: files.readAgain) {
+        BlocksHead(page: .files, root: files.blocks, eyebrow: "What you keep on this Mac", summary: summary, words: { _ in files.lens.words }, read: read, again: files.readAgain) {
             Choice(options: FileBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: $files.lens)
         }
     }
@@ -55,17 +63,18 @@ struct FilesHead: View {
 }
 
 /// The last page: the files, the apps or the copies of one block.
-private struct FilesList: View {
+struct FilesList: View {
     let block: Block
     let state: Block.State?
+    let lens: FileBlocks.Lens
     @Environment(FilesModel.self) private var files
     @Environment(Trash.self) private var trash
 
     private var isApps: Bool { block.id == FileBlocks.apps }
-    private var isTwice: Bool { files.lens == .twice }
+    private var isTwice: Bool { lens == .twice }
 
     var body: some View {
-        BrowseView(listing, filter: isTwice ? nil : state.flatMap { files.lens.words.names[$0] }, remove: remove) { entry in
+        BrowseView(listing, filter: isTwice ? nil : state.flatMap { lens.words.names[$0] }, remove: remove) { entry in
             if isTwice {
                 if let group = files.copies?.first(where: { $0[0].group == entry.id }) { CopiesView(group: group).id(entry.id) }
             } else if isApps, let app = files.apps?.first(where: { $0.path == entry.id }) {
@@ -96,7 +105,7 @@ private struct FilesList: View {
     /// shortcut: the biggest 500 of a block, all of them when someone asks for a longer list.
     private static let most = 500
     private var listing: Listing {
-        let limit = FileBlocks.limit(), names = files.lens.words.names
+        let limit = FileBlocks.limit(), names = lens.words.names
         let wanted = Set(isTwice ? block.things : Array(block.things.prefix(Self.most)))
         let filters = Block.State.allCases.filter { block.counts[$0] != nil }.compactMap { names[$0] }
         if isTwice {

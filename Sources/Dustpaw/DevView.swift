@@ -3,24 +3,11 @@ import SwiftUI
 /// What the AI tools and the projects hold, in blocks that open down to a decision or a list.
 struct DevView: View {
     @Environment(AIModel.self) private var ai
-    @Environment(FilesModel.self) private var files
-
-    /// What was found in the home folder, once all of it has been read.
-    private var pieces: [Piece]? { files.hidden.map { (files.scan?.pieces ?? []) + $0.pieces } }
 
     var body: some View {
         ZStack {
             if let blocks = ai.blocks, blocks.count > 0 {
-                BlocksView(root: blocks, words: DevBlocks.words) { block, state in
-                    switch DevBlocks.opens(block) {
-                    case .copies, .finished, .builds, .temporary: DecideView(block: block, state: state)
-                    case .projects: ReposList(block: block, state: state)
-                    case .tools: ProgramsList(block: block, state: state)
-                    case .talks: ConversationsList(block: block)
-                    case .gear: GearList(block: block, state: state)
-                    case nil: EmptyView()
-                    }
-                }
+                BlocksView(root: blocks, words: { _ in DevBlocks.words }) { DevList(root: blocks, block: $0, state: $1) }
                 .id(ai.lens).transition(.opacity)
             } else if ai.date == nil {
                 Color.clear
@@ -29,10 +16,37 @@ struct DevView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: ai.lens)
-        .onAppear { files.read(olderThan: 3600); ai.open() }
-        // Read by the Files page, in silence: what can go is worked out again.
-        .onChange(of: files.hidden?.date, initial: true) { if let pieces { ai.open(pieces) } }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in ai.comeBack() }
+        .modifier(ReadsAll())
+    }
+}
+
+/// For the pages that show more than files.
+struct ReadsAll: ViewModifier {
+    @Environment(AIModel.self) private var ai
+    @Environment(FilesModel.self) private var files
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { files.open(); ai.open() }
+            // Once all of the home folder has been read, in silence: what can go is worked out again.
+            .onChange(of: files.hidden?.date, initial: true) { if let hidden = files.hidden { ai.open((files.scan?.pieces ?? []) + hidden.pieces) } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack(); ai.comeBack() }
+    }
+}
+
+/// The last page: a decision, or a list.
+struct DevList: View {
+    let root: Block, block: Block
+    let state: Block.State?
+    var body: some View {
+        switch DevBlocks.opens(block) {
+        case .copies, .finished, .builds, .temporary: DecideView(root: root, block: block, state: state)
+        case .projects: ReposList(block: block, state: state)
+        case .tools: ProgramsList(block: block, state: state)
+        case .talks: ConversationsList(block: block)
+        case .gear: GearList(block: block, state: state)
+        case nil: EmptyView()
+        }
     }
 }
 
@@ -43,7 +57,7 @@ struct DevHead: View {
     @Environment(Model.self) private var model
 
     var body: some View {
-        BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: DevBlocks.words, read: read, again: { files.readAgain(); ai.reload() }) {
+        BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
             // The way down is not the same.
             Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } })
         }
@@ -65,17 +79,17 @@ struct DevHead: View {
 
 /// What can go in a block, and why. Then each thing, for who wants to look.
 private struct DecideView: View {
-    let block: Block
+    let root: Block, block: Block
     @State private var isListed: Bool
     private let state: Block.State?
     @Environment(AIModel.self) private var ai
 
-    init(block: Block, state: Block.State?) { (self.block, self.state) = (block, state); _isListed = State(initialValue: state == .inUse || state == .unknown) }
+    init(root: Block, block: Block, state: Block.State?) { (self.root, self.block, self.state) = (root, block, state); _isListed = State(initialValue: state == .inUse || state == .unknown) }
 
     var body: some View {
         let wanted = Set(block.things), dossier = Dossier((ai.leftovers ?? []).filter { wanted.contains($0.id) })
         if let dossier, !isListed {
-            DossierView(dossier: dossier) { isListed = true }
+            DossierView(root: root, dossier: dossier) { isListed = true }
         } else {
             VStack(spacing: 8) {
                 if let dossier { NoticeLine(text: "\(brief(dossier.bytes)) can go: nothing uses it.", link: "See why") { isListed = false }.padding(.horizontal, 24) }
