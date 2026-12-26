@@ -55,7 +55,6 @@ struct DevHead: View {
     @Environment(AIModel.self) private var ai
     @Environment(FilesModel.self) private var files
     @Environment(Model.self) private var model
-    @Environment(Installers.self) private var installers
 
     var body: some View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
@@ -63,9 +62,9 @@ struct DevHead: View {
                 let page = page, isRoot = model.trail.isEmpty, holdsMore = page.programs.isEmpty && page.gear.isEmpty || page.isMixed
                 // The way down is not the same.
                 if isRoot || holdsMore { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { model.open([]); ai.lens = $0 } }) }
-                if isRoot || !holdsMore, ai.programs != nil { UpdateButton(programs: page.programs, gear: page.gear) }
-                let unused = holdsMore || page.programs.isEmpty ? 0 : Installers.unused(page.programs, sizes: ai.sizes, ai.starter).orders.count
-                if unused > 0 { Button("Remove \(unused)…") { installers.removeUnused(page.programs) }.buttonStyle(ActionButtonStyle()).fixedSize().help("Remove the tools nobody uses") }
+                // Agents, connectors and instructions have nothing to update.
+                let programs = page.programs.filter(\.canUpdate), gear = page.gear.filter(\.canUpdate)
+                if isRoot || !holdsMore, programs.count + gear.count > 0 { UpdateButton(programs: programs, gear: gear) }
             }
         }
     }

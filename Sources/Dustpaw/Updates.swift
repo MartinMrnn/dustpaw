@@ -33,8 +33,16 @@ extension Updatable {
         return version.map { Newest.isNewer(latest, than: $0) } ?? true ? latest : nil
     }
 }
-extension Program: Updatable { var key: String { upgrade ?? id } }
-extension Gear: Updatable { var key: String { upgrade ?? id } }
+extension Program: Updatable {
+    var key: String { upgrade ?? id }
+    /// Its installer can, and says which version is the last. What does not come from a public shop keeps its name for itself.
+    var canUpdate: Bool { upgrade != nil && !isPrivate && installer != .bun && (version != nil || installer == .pip) }
+}
+extension Gear: Updatable {
+    var key: String { upgrade ?? id }
+    /// The others are files, or online.
+    var canUpdate: Bool { kind == .plugin && upgrade != nil }
+}
 extension AppItem: Updatable { var key: String { path } }
 
 /// Asks for the newest versions. It goes online, so only after a click. Only names leave, for the site each one comes from, and the country for the App Store: it has one shop for each.
@@ -61,7 +69,7 @@ struct Updates: Sendable {
     func all(_ programs: [Program], _ gear: [Gear], _ apps: [AppItem]) async -> [String: Answer] {
         async let brewed = homebrew(programs.filter { $0.installer == .homebrew })
         async let tools = each(programs.filter { $0.installer != .homebrew }) { (key: $0.key, answer: await version(of: $0)) }
-        async let plugged = plugins(gear.filter { $0.kind == .plugin && $0.upgrade != nil })
+        async let plugged = plugins(gear.filter(\.canUpdate))
         async let made = each(gear.filter { $0.kind == .skill && $0.origin == nil && $0.project == nil }) { (key: $0.key, answer: await skill($0)) }
         async let owned = each(apps.filter { $0.version != nil }) { (key: $0.key, answer: await app($0)) }
         var answers = await brewed.merging(await plugged) { $1 }
@@ -88,8 +96,7 @@ struct Updates: Sendable {
     }
 
     private func version(of one: Program) async -> Answer {
-        // What does not come from a public shop keeps its name for itself.
-        guard let command = one.upgrade, !one.isPrivate, one.installer == .pip || one.version != nil else { return .cantTell }
+        guard one.canUpdate, let command = one.upgrade else { return .cantTell }
         switch one.installer {
         case .npm, .pnpm:
             // Asked by npm itself: some names have a shop of their own in its settings.

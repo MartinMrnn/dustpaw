@@ -140,8 +140,8 @@ extension Program.Use {
 extension Program.Signal {
     func words(for program: Program, home: URL) -> (title: String, text: String) {
         switch self {
-        case .never(let day): return ("Never used", "It hasn’t been run by name since it was installed or updated, on \(shortDay(day)).")
-        case .unused(let day): return ("Not used since \(month(day))", "It hasn’t been run by name since then.")
+        case .never(let day): return ("Never used", "Neither you nor your AI tools have run it since it was installed or updated, on \(shortDay(day)).")
+        case .unused(let day): return ("Not used since \(month(day))", "Neither you nor your AI tools have run it since then.")
         case .gone:
             let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: program.file.path)).map { URL(fileURLWithPath: $0, relativeTo: program.file.deletingLastPathComponent()).standardizedFileURL }
             return ("Its program is gone", target.map { "This is a link to “\($0.lastPathComponent)” in \(place(of: $0.path, in: home)), which no longer exists." } ?? "This is a link to a program that no longer exists.")

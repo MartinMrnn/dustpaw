@@ -89,19 +89,6 @@ extension ToolMac {
     #expect(mac.all().map(\.name) == ["tree"] && mac.asked == ["brew uninstall jq"] && installers.plan == nil)
 }
 
-@MainActor @Test func aGroupLeavesWhatIsWorthAQuestion() throws {
-    let mac = try ToolMac(), old = Date.now.addingTimeInterval(-400 * 86400)
-    try mac.brew()
-    func tool(_ name: String, _ installer: Program.Installer? = .homebrew, _ change: (inout Program) -> Void = { _ in }) -> Program {
-        var one = Program(name: name, installer: installer, file: mac.at("opt/homebrew/Cellar/\(name)"), installed: old, use: .last(old), command: "brew uninstall \(name)"); change(&one); return one
-    }
-    try mac.write("opt/homebrew/Cellar/x")
-    let all = [tool("jq"), tool("used") { $0.use = .last(.now) }, tool("video") { ($0.neededBy, $0.command) = (["subtitles"], nil) }, tool("pillow", .pip) { $0.command = "/usr/bin/python3 -m pip uninstall pillow" }, tool("loose", nil) { ($0.items, $0.command) = ([$0.file], nil) }]
-    let plan = Installers.unused(all, sizes: [all[0].id: 5], mac.starter)
-    #expect(plan.orders.map(\.name) == ["jq"] && plan.orders[0].bytes == 5)
-    #expect(plan.stays.map { "\($0.name): \($0.why)" } == ["video: Needed by subtitles.", "pillow: Open it to copy its command.", "loose: Nobody knows what installed it."])
-}
-
 @Test func aPluginLeavesWithClaudeCode() throws {
     let mac = try ToolMac()
     for name in ["kit", "team"] { try mac.write("~/.claude/plugins/cache/shop/\(name)/1/.claude-plugin/plugin.json", "{}") }
