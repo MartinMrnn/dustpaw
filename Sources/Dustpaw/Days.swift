@@ -10,6 +10,11 @@ enum Days {
         block.grid = Block.Grid(columns: 4, cells: calendar.monthSymbols.enumerated().map { Block.Grid.Cell(id: "\($0 + 1)", name: $1) })
         return block
     }
+    /// Before anything is read: this year up to this month.
+    static func coming(now: Date = .now) -> Block {
+        let calendar = english(.current)
+        return year(now, calendar.monthSymbols.prefix(calendar.component(.month, from: now)).enumerated().map { var month = Block(id: "\($0 + 1)", name: $1, things: []); month.isComing = true; return month }, calendar)
+    }
     /// Nothing came before the first Mac, or from the future.
     private static func isReal(_ day: Date, _ now: Date) -> Bool { day > Date(timeIntervalSince1970: 14 * 365.25 * 86400) && day < now + 86400 }
     /// The words are in English, the weeks are the ones of this Mac.

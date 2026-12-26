@@ -52,6 +52,11 @@ private func app(_ name: String, _ size: Int, _ time: String) -> AppItem { AppIt
     #expect(year.opened(["12", "22", "Videos"]) == ["12", "22", "Videos", "folder Downloads"] && year.steps(["12", "22", "Videos", "folder Downloads"]).last == ["12", "22"])
 }
 
+@Test func theMonthsAreThereFromTheStart() {
+    let year = Days.coming(now: now)
+    #expect(year.id == "2026" && year.parts.count == 12 && year.parts.allSatisfy(\.isComing) && Days.coming(now: at("2026-03-05T12:00:00Z")).parts.map(\.name) == ["January", "February", "March"])
+}
+
 @Test func whatHasNoDayIsLeftOut() {
     let day = "2026-12-01T09:00:00Z"
     #expect(years([file(".vm/disk.raw", 10, day, changed: "2026-12-20T09:00:00Z")]).isEmpty, "it grows all the time")

@@ -35,13 +35,11 @@ struct CalendarView: View {
         VStack(spacing: 10) {
             RefusedLine()
             ZStack {
-                if let root = days.root {
+                if let root = days.root ?? (days.years == nil ? Days.coming() : nil) {
                     BlocksView(root: root, words: Days.words) { block, state in
                         if block.isStory { DayView(day: block) } else if DevBlocks.opens(block) == nil { FilesList(block: block, state: state) } else { DevList(root: root, block: block, state: state) }
                     }
                     .id(root.id).transition(.opacity)
-                } else if days.years == nil {
-                    Color.clear
                 } else {
                     Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.calendar) }
                 }
@@ -92,8 +90,9 @@ struct CalendarHead: View {
     private func summary(_ block: Block) -> [String] {
         let size = brief(block.bytes)
         // The colours are next to each thing.
-        if block.isStory { return ["\(size) added or updated.", block.about] }
-        let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : "\(size) added or updated."
+        let isWhole = ai.date != nil, added = "\(size) added or updated\(isWhole ? "" : " so far")."
+        if block.isStory { return [added, block.about] }
+        let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : added
         guard let unused = block.sizes[.unused] else { return [first] }
         let much = unused == block.bytes ? "All of it" : brief(unused) == size ? "Nearly all of it" : brief(unused)
         return [first, "\(much) \(block.isPersonal ? "was not opened for 6 months" : "is no longer used")."]

@@ -6,7 +6,7 @@ struct DevView: View {
 
     var body: some View {
         ZStack {
-            if let blocks = ai.blocks, blocks.count > 0 {
+            if let blocks = ai.blocks, !blocks.parts.isEmpty {
                 BlocksView(root: blocks, words: { _ in DevBlocks.words }) { DevList(root: blocks, block: $0, state: $1) }
                 .id(ai.lens).transition(.opacity)
             } else if ai.date == nil {
@@ -84,6 +84,7 @@ struct DevHead: View {
 
     /// "53.5 GB in 4 types. 36 GB is no longer used."
     private func summary(_ block: Block) -> [String] {
+        if block.parts.contains(where: \.isComing) { return block.bytes == 0 ? ["Each size shows up once it is read."] : ["\(brief(block.bytes)) so far.", "The rest is on its way."] }
         let size = brief(block.bytes), unused = block.sizes[.unused].map { "\(brief($0)) is no longer used." }
         guard block == ai.blocks else { return [block.line, block.counts[.unused] == block.count ? "\(size), no longer used." : unused.map { _ in "\(brief(block.sizes[.unused]!)) of \(size) is no longer used." } ?? "\(size)."] }
         let tools = block.parts.count { if case .tool = $0.owner { true } else { false } }

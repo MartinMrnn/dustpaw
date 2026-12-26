@@ -46,6 +46,7 @@ final class AIModel {
         if let pieces { (self.pieces, isJudged) = (pieces, false) }
         guard !isReading else { return }
         isReading = true
+        draw()
         Task { while await refresh() {}; isReading = false }
     }
     func reload() { read = .distantPast; open() }
@@ -93,9 +94,15 @@ final class AIModel {
     }
 
     private func draw() {
-        guard conversations != nil || programs != nil || gear != nil || leftovers != nil else { return }
-        let new = DevBlocks.tree(things, lens)
+        guard isReading || date != nil || conversations != nil || programs != nil || gear != nil || leftovers != nil else { return }
+        let new = DevBlocks.tree(things, lens, coming: coming)
         if new != blocks { blocks = new }
+    }
+    /// What the first reading has not reached.
+    private var coming: Set<DevBlocks.Family> {
+        guard date == nil else { return [] }
+        let waits: [DevBlocks.Family: Bool] = [.projects: leftovers == nil, .tools: programs == nil, .languages: users == nil, .talks: conversations == nil, .gear: gear == nil]
+        return Set(waits.filter(\.value).keys)
     }
     var things: [DevBlocks.Thing] { DevBlocks.things(leftovers ?? [], programs ?? [], conversations ?? [], gear ?? [], sizes: sizes, owners: owners, newest: newest) }
     /// Where they are: a file in there is already in one of them.

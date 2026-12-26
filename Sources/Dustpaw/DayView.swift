@@ -1,34 +1,50 @@
 import SwiftUI
 
-/// What came one day, by name. What took the most is on the left.
+/// What came one day, by name. What took the most comes first.
 struct DayView: View {
     let day: Block
+    @Environment(AIModel.self) private var ai
     private static let line = 44.0, head = 64.0, foot = 38.0, gap = 10.0
 
     var body: some View {
         GeometryReader { geo in
-            let height = Double(geo.size.height) - 22, others = Array(day.parts.dropFirst())
+            let columns = columns(in: Double(geo.size.height) - 22)
             ScrollView {
                 HStack(alignment: .top, spacing: Self.gap) {
-                    Came(part: day.parts[0], most: lines(in: height))
-                    if !others.isEmpty { VStack(spacing: Self.gap) { ForEach(others) { Came(part: $0, most: lines(in: (height + Self.gap) / Double(others.count) - Self.gap)) } } }
+                    ForEach(columns.indices, id: \.self) { column in
+                        VStack(spacing: Self.gap) { ForEach(columns[column], id: \.part.id) { Came(part: $0.part, shown: $0.shown) } }
+                    }
                 }
                 .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 18)
             }
         }
     }
-    /// As many as there is room for, and never less than two: the page then scrolls.
-    private func lines(in height: Double) -> Int { max(2, Int((height - Self.head - Self.foot) / Self.line)) }
+    /// What AI and dev brought that day is known last.
+    private static let coming = { var one = Block(id: "coming", name: "AI and dev", icon: .toolbox, line: "Still being read.", things: []); one.isComing = true; return one }()
+    /// The first has all the height it needs. Each of the others then goes where there is the most room.
+    private func columns(in height: Double) -> [[(part: Block, shown: Int)]] {
+        let first: [Block] = ai.date == nil ? [Self.coming] : [], others = first + Array(day.parts.dropFirst())
+        /// As many as there is room for, and never less than two: the page then scrolls.
+        func shown(_ part: Block, in height: Double) -> Int {
+            let most = max(2, Int((height - Self.head - Self.foot) / Self.line))
+            return min(part.lines.count, part.count == most + 1 ? most + 1 : most)
+        }
+        var columns = [[(part: day.parts[0], shown: shown(day.parts[0], in: height))]]
+        guard !others.isEmpty else { return columns }
+        columns.append([])
+        func tall(_ column: Int) -> Double { columns[column].reduce(0) { $0 + Self.head + Self.gap + Double($1.shown) * Self.line + ($1.part.count > $1.shown ? Self.foot : 0) } }
+        for part in others { columns[tall(1) <= tall(0) ? 1 : 0].append((part, shown(part, in: (height + Self.gap) / Double(others.count) - Self.gap))) }
+        return columns
+    }
 
     /// One type of things, with the biggest ones.
     private struct Came: View {
         let part: Block
-        let most: Int
+        let shown: Int
         @Environment(Model.self) private var model
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            let shown = part.lines.prefix(part.count == most + 1 ? most + 1 : most)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     if let icon = part.icon { IconView(icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32).background(Theme.selection, in: .rect(cornerRadius: 9)) }
@@ -38,11 +54,11 @@ struct DayView: View {
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(brief(part.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().fixedSize()
+                    if part.isComing { Coming(width: 52, height: 15) } else { Text(brief(part.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().fixedSize() }
                 }
                 .padding(.horizontal, 12).frame(height: DayView.head).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                ForEach(shown) { line in LineView(line: line, isApp: part.id == FileBlocks.apps) { open(line) }.frame(height: DayView.line) }
-                if part.count > shown.count {
+                ForEach(part.lines.prefix(shown)) { line in LineView(line: line, isApp: part.id == FileBlocks.apps) { open(line) }.frame(height: DayView.line) }
+                if part.count > shown {
                     Button("Show all \(part.count.formatted(.number.locale(english)))") { open(nil) }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.accent).padding(.horizontal, 12).frame(height: DayView.foot)
                         .accessibilityLabel("Show all: \(part.name)")
                 }
