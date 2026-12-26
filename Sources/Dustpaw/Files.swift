@@ -19,7 +19,7 @@ enum FileKind: String, Codable, Sendable {
 }
 
 /// A file, or a folder the Finder shows as one file.
-struct FileItem: Identifiable, Equatable, Sendable {
+struct FileItem: Identifiable, Equatable, Codable, Sendable {
     let path: String
     /// What it takes on the disk: nothing for a file that stayed in iCloud.
     var size: Int
@@ -56,7 +56,7 @@ struct AppItem: Identifiable, Equatable, Sendable {
 }
 
 /// What is in the home folder. Everything here reads, nothing writes.
-struct HomeScan: Sendable {
+struct HomeScan: Codable, Sendable {
     /// Everything from 1 MB up.
     var items: [FileItem] = []
     var large: [FileItem] = []
@@ -71,7 +71,7 @@ struct HomeScan: Sendable {
     var pieces: [Piece] = []
     var date = Date.now
 
-    struct Refusal: Hashable, Sendable { let path: String; let isProtected: Bool }
+    struct Refusal: Hashable, Codable, Sendable { let path: String; let isProtected: Bool }
     static let floor = 1_000_000
 
     /// Listing or reading a file that stayed in iCloud would download it. For this thread; returns what to put back.

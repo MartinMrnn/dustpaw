@@ -98,6 +98,12 @@ struct Cutter {
     }
 }
 
+/// What is outside of the user's own folders. Read less often.
+struct Hidden: Codable, Sendable {
+    var pieces: [Piece] = []
+    var date = Date.now
+}
+
 /// Where apps and tools keep things out of sight. Not all of Library: macOS would ask about the folders of other apps.
 struct Place: Sendable {
     let folder: URL

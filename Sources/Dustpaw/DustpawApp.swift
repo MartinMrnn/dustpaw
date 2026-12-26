@@ -9,7 +9,8 @@ struct DustpawApp: App {
     @State private var trash: Trash
 
     init() {
-        let files = FilesModel(), ai = AIModel()
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let files = FilesModel(home: home, places: Place.all(home: home), file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
         _files = State(initialValue: files)
         _ai = State(initialValue: ai)
         _trash = State(initialValue: Trash(files: files, ai: ai))
