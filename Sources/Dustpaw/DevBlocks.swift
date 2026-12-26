@@ -6,23 +6,24 @@ enum DevBlocks {
     static let words = BlockWords(names: [.unused: "No longer used", .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["no longer used", "unused"], .inUse: ["in use"], .unknown: ["can’t tell"]])
 
     /// The first word of a block that opens on a list says which list.
-    enum Opens: String { case copies, finished, builds, temporary, projects, tools, talks, gear }
+    enum Opens: String { case copies, finished, builds, temporary, projects, tools, languages, talks, gear }
     static func opens(_ block: Block) -> Opens? { block.id.split(separator: " ").first.flatMap { Opens(rawValue: String($0)) } }
 
     enum Family: String, CaseIterable {
-        case projects = "Projects", tools = "Command line", talks = "Conversations", gear = "Skills and connectors"
-        var icon: Icon { switch self { case .projects: .folderGit; case .tools: .terminalMenu; case .talks: .messages; case .gear: .plug } }
-        var noun: String { switch self { case .projects, .gear: "item"; case .tools: "tool"; case .talks: "conversation" } }
+        case projects = "Projects", tools = "Command line", languages = "Languages", talks = "Conversations", gear = "Skills and connectors"
+        var icon: Icon { switch self { case .projects: .folderGit; case .tools: .terminalMenu; case .languages: .code; case .talks: .messages; case .gear: .plug } }
+        var noun: String { switch self { case .projects, .gear: "item"; case .tools: "tool"; case .languages: "version"; case .talks: "conversation" } }
         var about: String {
             switch self {
             case .projects: "Your code, and all that tools and AI made around it."
             case .tools: "Programs you start by typing their name in Terminal. AI tools start them too."
+            case .languages: "What programs are written in. Each project may count on a version of its own."
             case .talks: "What you and your AI tools wrote to each other."
             case .gear: "What you added to your AI tools: know-how, helpers and links to other apps."
             }
         }
         /// By owner, one block for all of them.
-        var whole: Group? { switch self { case .projects: nil; case .tools: Group(.tools, "", rawValue, noun, icon, about); case .talks: Group(.talks, "", rawValue, noun, icon, about); case .gear: Group(.gear, "", rawValue, noun, icon, about) } }
+        var whole: Group? { switch self { case .projects: nil; case .tools: Group(.tools, "", rawValue, noun, icon, about); case .languages: Group(.languages, "", rawValue, noun, icon, about); case .talks: Group(.talks, "", rawValue, noun, icon, about); case .gear: Group(.gear, "", rawValue, noun, icon, about) } }
     }
     struct Group: Hashable {
         let id: String, name: String, noun: String, icon: Icon, about: String
@@ -54,7 +55,8 @@ enum DevBlocks {
             return Thing(id: one.id, bytes: one.bytes, state: one.state, owner: one.owner, family: .projects, group: group, leaf: leaf, marks: [one.owner], added: one.added)
         } + programs.map { one in
             let owner = owners[one.id] ?? .unknown
-            return Thing(id: one.id, bytes: sizes[one.id] ?? 0, state: one.state(), owner: owner, family: .tools, group: Group(.tools, one.filter, one.filter, "tool", .terminalMenu, one.filterAbout), marks: [owner], added: one.installed, isLate: one.newer(newest) != nil)
+            return Thing(id: one.id, bytes: sizes[one.id] ?? 0, state: one.state(), owner: owner, family: one.language == nil ? .tools : .languages,
+                         group: one.language.map { Group(.languages, $0.rawValue, $0.rawValue, "version", .code, $0.about) } ?? Group(.tools, one.filter, one.filter, "tool", .terminalMenu, one.filterAbout), marks: [owner], added: one.installed, isLate: one.newer(newest) != nil)
         } + talks.map { one in
             // Personal: never called unused.
             Thing(id: one.id, bytes: one.bytes, state: .inUse, owner: .tool(one.tool), family: .talks, group: Group(.talks, one.tool.rawValue, one.tool.rawValue, "conversation", .messages, "What you and \(one.tool.rawValue) wrote to each other."), marks: [.tool(one.tool)], added: one.started)
@@ -83,7 +85,7 @@ enum DevBlocks {
     }
     /// "12 projects, 15 AI copies."
     private static func line(_ family: Family, _ things: [Thing]) -> String {
-        guard family == .projects else { return family == .tools ? "\(count(things.count, "tool"))." : "\(things.count.formatted(.number.locale(english))) of them." }
+        guard family == .projects else { return family == .tools || family == .languages ? "\(count(things.count, family.noun))." : "\(things.count.formatted(.number.locale(english))) of them." }
         func number(_ ids: String...) -> Int { things.count { ids.contains($0.group.id) } }
         let words = [(number("projects", "projects unsure", "finished"), "project"), (number("copies"), "AI copy"), (number("temporary"), "temporary folder"), (number("builds"), "build folder")].filter { $0.0 > 0 }.prefix(2)
         return words.map { whole($0.0, $0.1) }.joined(separator: ", ") + "."

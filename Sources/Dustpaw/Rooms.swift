@@ -88,7 +88,7 @@ struct RoomMap: Equatable, Sendable {
             names.append(Name(id: file.path, name: last(file.path), room: room, bytes: file.size))
         }
         for thing in things {
-            let room: Room = switch thing.family { case .projects: Room(thing.id, home: home, isProject: true); case .tools where thing.group.name == Program.Installer.homebrew.rawValue: .homebrew; default: .tools }
+            let room: Room = switch thing.family { case .projects: Room(thing.id, home: home, isProject: true); case .tools where thing.group.name == Program.Installer.homebrew.rawValue: .homebrew; case .languages where thing.id.contains("/Cellar/"): .homebrew; default: .tools }
             rooms[room, default: Share()].things.append(thing)
             if let name = known[thing.id] { names.append(Name(id: thing.id, name: name, room: room, bytes: thing.bytes, part: thing.family == .projects && last(thing.id) != name ? last(thing.id) : nil)) }
         }

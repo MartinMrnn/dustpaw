@@ -15,7 +15,7 @@ enum Icon: String, CaseIterable {
     /// Sidebar, 20 pt.
     case gauge, appWindow = "app-window", hardDriveMenu = "hard-drive-menu", clock, copy, brush, brushSolid = "brush-solid", sliders, history, messages, folderGit = "folder-git", terminalMenu = "terminal-menu"
     /// Blocks, 20 pt. Drawn for Dustpaw in the same style, but for the folder.
-    case folder, video, document, photo, music, globe, dots, toolbox, plug, person, box, calendar, map
+    case folder, video, document, photo, music, globe, dots, toolbox, plug, person, box, calendar, map, code
     /// Everywhere else, 16 pt.
     case refresh, pause, play, cpu, memoryStick = "memory-stick", hardDrive = "hard-drive", wifi, batteryLow = "battery-low", batteryMedium = "battery-medium", batteryFull = "battery-full", batteryCharging = "battery-charging", activity, search, check, chevronRight = "chevron-right", arrowDown = "arrow-down", arrowUp = "arrow-up", warningSolid = "warning-solid", circleCheckSolid = "circle-check-solid", circleXSolid = "circle-x-solid", circleMinusSolid = "circle-minus-solid", lockSolid = "lock-solid", handSolid = "hand-solid", sparklesSolid = "sparkles-solid", externalLink = "external-link", folderOpen = "folder-open", trash, expand, layoutDashboard = "layout-dashboard", minus, thermometer, circuitBoard = "circuit-board", layers, arrowDownUp = "arrow-down-up", bluetooth, timer, brushCard = "brush-card", pieChart = "pie-chart", package, cake, info, terminal, gaugeCard = "gauge-card", database, cable, laptop
 
@@ -61,6 +61,7 @@ enum Icon: String, CaseIterable {
         .plug: ##"<path d="M7 2.5 V6.5"/><path d="M13 2.5 V6.5"/><path d="M4.5 6.5 H15.5 V9.5 A5.5 5.5 0 0 1 4.5 9.5 Z"/><path d="M10 15 V17.5"/>"##,
         .calendar: ##"<rect x="3" y="4" width="14" height="13" rx="3"/><path d="M3 8.2h14M7 2.5v3M13 2.5v3"/>"##,
         .map: ##"<path d="M3 5.2l4.7-1.9 4.6 1.9L17 3.3v11.5l-4.7 1.9-4.6-1.9L3 16.7zM7.7 3.3v11.5M12.3 5.2v11.5"/>"##,
+        .code: ##"<path d="M6.4 5.6L2 10l4.4 4.4M13.6 5.6L18 10l-4.4 4.4M11.6 3.6L8.4 16.4"/>"##,
         .box: ##"<path d="M10 2.4l6.6 3.7v7.8L10 17.6l-6.6-3.7V6.1z"/><path d="M3.6 6.2L10 9.8l6.4-3.6M10 9.8v7.6"/>"##,
         .person: ##"<circle cx="10" cy="7" r="3.2"/><path d="M4 16.5c.8-3 3-4.4 6-4.4s5.2 1.4 6 4.4"/>"##,
         .refresh: ##"<path d="M13.4 7.6 A5.4 5.4 0 1 1 11.7 4.1 L13.3 5.6"/><path d="M13.5 2.6 V5.7 H10.4"/>"##,

@@ -3,7 +3,7 @@ import Security
 
 /// One tool that runs by its name in a terminal, or the libraries of one Python.
 struct Program: Identifiable, Sendable {
-    enum Installer: String, Sendable { case homebrew = "Homebrew", npm, pnpm, bun = "Bun", uv, pipx, rust = "Rust", go = "Go", pip }
+    enum Installer: String, Sendable { case homebrew = "Homebrew", npm, pnpm, bun = "Bun", uv, pipx, rust = "Rust", go = "Go", pip, rustup, nvm, fnm, pyenv, rbenv, mise, asdf, sdkman = "SDKMAN", apple = "Apple" }
     enum Use: Equatable, Sendable { case unknown, never, last(Date) }
 
     let name: String
@@ -38,6 +38,8 @@ struct Program: Identifiable, Sendable {
     var isGone = false
     /// The AI tools with a connector that starts it.
     var tools: [Tool] = []
+    /// It is a version of one.
+    var language: Language?
 
     var id: String { file.path }
 }
@@ -48,14 +50,19 @@ struct Programs: Sendable {
     /// `root` is "/", except in tests.
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser, root: URL = URL(fileURLWithPath: "/")) { (self.home, self.root) = (home.resolvingSymlinksInPath(), root) }
 
-    /// `gear` says which connectors start one of them.
+    /// All but the languages. `gear` says which connectors start one of them.
     func all(_ gear: [Gear] = []) -> [Program] {
-        var found = homebrew() + npm() + global("Library/pnpm/global", .pnpm) + global(".bun/install", .bun) + uv() + pipx() + rust() + go() + libraries()
+        var found = homebrew().filter { $0.language == nil } + npm() + global("Library/pnpm/global", .pnpm) + global(".bun/install", .bun) + uv() + pipx() + rust() + go() + libraries()
         found += loose(besides: found)
+        // Dustpaw runs Mole: without it, nothing works.
+        for index in found.indices where ["mole", "mo"].contains(found[index].name) && [nil, .homebrew].contains(found[index].installer) && !found[index].isGone { (found[index].neededBy, found[index].items, found[index].command) = (["Dustpaw"], [], nil) }
+        return connected(found, gear)
+    }
+    /// With the connectors that start each one.
+    func connected(_ found: [Program], _ gear: [Gear]) -> [Program] {
+        var found = found
         for index in found.indices {
             let one = found[index]
-            // Dustpaw runs Mole: without it, nothing works.
-            if ["mole", "mo"].contains(one.name), [nil, .homebrew].contains(one.installer), !one.isGone { (found[index].neededBy, found[index].items, found[index].command) = (["Dustpaw"], [], nil) }
             for connector in gear where connector.kind == .connector {
                 guard case .here(let program?) = connector.start, one.installer != .pip, one.commands.contains(program) else { continue }
                 found[index].neededBy.append("The connector “\(connector.name)”, in \(connector.readers.map(\.name).formatted(.list(type: .and).locale(english)))")
@@ -67,7 +74,7 @@ struct Programs: Sendable {
 
     // MARK: one installer after the other
 
-    private func homebrew() -> [Program] {
+    func homebrew() -> [Program] {
         ["opt/homebrew/Cellar", "usr/local/Cellar"].map { root.appending(path: $0) }.flatMap { cellar -> [Program] in
             let formulas = inside(cellar).compactMap { folder -> (one: Program, asked: Bool, needs: [String])? in
                 // An update can leave the old version there for a while.
@@ -77,7 +84,8 @@ struct Programs: Sendable {
                 var one = Program(name: folder.lastPathComponent, installer: .homebrew, file: folder, version: keg.lastPathComponent)
                 let recipe = text(keg.appending(path: ".brew/\(one.name).rb"))
                 one.site = Self.site(recipe)
-                one.about = recipe?.firstMatch(of: /\n\s*desc "((?:[^"\\]|\\.)*)"/).map { String($0.1.replacing(/\\(.)/) { $0.1 }) }
+                one.language = Language(known: one.name)
+                one.about = one.language?.about ?? recipe?.firstMatch(of: /\n\s*desc "((?:[^"\\]|\\.)*)"/).map { String($0.1.replacing(/\\(.)/) { $0.1 }) }
                 one.commands = Set(programs.map(\.lastPathComponent)).sorted()
                 one.installed = time > 0 ? Date(timeIntervalSince1970: time) : added(keg)
                 one.use = Self.use(of: programs)
@@ -88,8 +96,8 @@ struct Programs: Sendable {
                 return (one, asked, needs)
             }
             let extra = Set(formulas.filter { !$0.asked }.map(\.one.name))
-            // This app can come from Homebrew too, and it has a window.
-            return formulas.filter { $0.asked && $0.one.name != "dustpaw" }.map { formula in
+            // This app can come from Homebrew too, and it has a window. A language counts even when it only came along.
+            return formulas.filter { ($0.asked || $0.one.language != nil) && $0.one.name != "dustpaw" }.map { formula in
                 var one = formula.one
                 one.others = extra.intersection(formula.needs).count
                 one.neededBy = formulas.filter { $0.asked && $0.needs.contains(one.name) }.map(\.one.name)
@@ -100,7 +108,7 @@ struct Programs: Sendable {
         }
     }
 
-    private func npm() -> [Program] {
+    func npm() -> [Program] {
         let own = [home.appending(path: ".npm-global"), root.appending(path: "usr/local"), root.appending(path: "opt/homebrew")]
         return (own + inside(home.appending(path: ".nvm/versions/node"))).flatMap { place -> [Program] in
             let shelf = place.appending(path: "lib/node_modules")
@@ -181,10 +189,10 @@ struct Programs: Sendable {
         }
         let rustup = bin.appending(path: "rustup")
         if rustup.isThere {
-            // The others are links to it. It takes the whole folder with it.
+            // The others are links to it. It takes the whole folder with it. The versions of Rust in there have lines of their own.
             let commands = inside(bin).filter { $0.resolvingSymlinksInPath().path == rustup.resolvingSymlinksInPath().path }.map(\.lastPathComponent)
-            found.append(Program(name: "rustup", installer: .rust, file: rustup, about: "Rust, and what builds programs with it.", commands: commands, installed: added(rustup), use: Self.use(of: [rustup]),
-                                 parts: [rustup, home.appending(path: ".rustup")], neededBy: found.map(\.name), command: "rustup self uninstall"))
+            found.append(Program(name: "rustup", installer: .rust, file: rustup, about: "Installs the versions of Rust, and what builds programs with it.", commands: commands, installed: added(rustup), use: Self.use(of: [rustup]),
+                                 parts: [rustup] + inside(home.appending(path: ".rustup")).filter { $0.lastPathComponent != "toolchains" }, neededBy: found.map(\.name), command: "rustup self uninstall"))
         }
         return found
     }
@@ -263,6 +271,7 @@ struct Programs: Sendable {
     static func developer(_ certificate: String) -> String? { certificate.wholeMatch(of: /Developer ID Application: (.+) \([A-Z0-9]{10}\)/).map { String($0.1) } }
 
     /// Nil when a name could mean something else to a terminal.
+    static func command(_ start: String, _ name: String) -> String? { command("", [name]).map { start + $0.dropFirst() } }
     static func command(_ start: String, _ words: [String]) -> String? {
         words.allSatisfy { $0.wholeMatch(of: /(?:~\/)?[A-Za-z0-9@.\/_][A-Za-z0-9@.\/_+\-]*/) != nil } ? ([start] + words).joined(separator: " ") : nil
     }
@@ -273,11 +282,11 @@ struct Programs: Sendable {
 
     // MARK: files
 
-    private func inside(_ folder: URL) -> [URL] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted().map { folder.appending(path: $0) } }
-    private func text(_ file: URL) -> String? { try? String(contentsOf: file, encoding: .utf8) }
+    func inside(_ folder: URL) -> [URL] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted().map { folder.appending(path: $0) } }
+    func text(_ file: URL) -> String? { try? String(contentsOf: file, encoding: .utf8) }
     private func json(_ file: URL) -> [String: Any]? { (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] }
     /// Not when it was made: an archive keeps the date of whoever packed it.
-    private func added(_ file: URL) -> Date? { Self.dates(file)?.added }
+    func added(_ file: URL) -> Date? { Self.dates(file)?.added }
     private static func dates(_ file: URL) -> (added: Date, run: Date)? {
         guard let values = try? file.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey, .contentAccessDateKey]), let added = values.addedToDirectoryDate ?? values.creationDate, let run = values.contentAccessDate else { return nil }
         return (added, run)

@@ -10,15 +10,15 @@ enum Way: Equatable, Sendable {
     case copy(String)
     case never
 
-    /// pip and rustup are not in there: scripts may need a library, and rustup takes every Rust program with it.
-    private static let known: Set = ["brew", "npm", "pnpm", "bun", "uv", "pipx", "cargo", "claude"]
+    /// pip is not in there: scripts may need a library.
+    private static let known: Set = ["brew", "npm", "pnpm", "bun", "uv", "pipx", "cargo", "rustup", "claude"]
 
     init(_ command: String?, of file: URL, _ starter: Starter) {
         guard let command else { self = .never; return }
         // Each word was checked: none has a space, nor starts with a dash.
         let words = command.split(separator: " ").map(String.init)
-        // Cargo builds a new version on this Mac, sometimes for many minutes.
-        guard Self.known.contains(words[0]), !command.hasPrefix("cargo install"), FileManager.default.isWritableFile(atPath: file.deletingLastPathComponent().path), let program = starter.find(words[0], for: file) else { self = .copy(command); return }
+        // Cargo builds a new version on this Mac, sometimes for many minutes. Without rustup, every Rust program goes.
+        guard Self.known.contains(words[0]), !command.hasPrefix("cargo install"), !command.hasPrefix("rustup self"), FileManager.default.isWritableFile(atPath: file.deletingLastPathComponent().path), let program = starter.find(words[0], for: file) else { self = .copy(command); return }
         self = .run(program, words.dropFirst().map { $0.hasPrefix("~/") ? starter.home.path + $0.dropFirst() : $0 })
     }
 }
@@ -92,7 +92,7 @@ final class Installers {
         let way = one.removal(starter)
         guard way.isOurs else { return nil }
         let isBinned = if case .trash = way { true } else { false }
-        return Order(id: one.id, name: one.name, by: isBinned ? nil : one.installer?.rawValue, bytes: sizes[one.id], command: one.command, way: way, others: one.others, neededBy: one.neededBy)
+        return Order(id: one.id, name: one.title, by: isBinned ? nil : one.installer?.rawValue, bytes: sizes[one.id], command: one.command, way: way, others: one.others, neededBy: one.neededBy)
     }
 
     // MARK: updating
@@ -113,7 +113,7 @@ final class Installers {
         for one in programs {
             guard let version = one.newer(newest) else { continue }
             let way = one.update(to: version, starter)
-            if case .run = way { add(Order(id: one.id, name: one.name, by: one.installer?.rawValue, command: one.upgrade, way: way, from: one.version, to: version, news: one.news)) } else { plan.stays.append((one.name, "Open it to copy its command.")) }
+            if case .run = way { add(Order(id: one.id, name: one.title, by: one.installer?.rawValue, command: one.upgrade, way: way, from: one.version, to: version, news: one.news)) } else { plan.stays.append((one.title, "Open it to copy its command.")) }
         }
         for one in gear {
             guard let version = one.newer(newest) else { continue }
@@ -172,8 +172,12 @@ final class Installers {
     private func now(_ order: Order, isPlugin: Bool) async -> String? {
         let starter = ai.starter
         return await Task.detached {
-            if isPlugin { Toolbox(home: starter.home).own().gear.first { $0.kind == .plugin && ($0.id == order.id || order.to != nil && $0.upgrade == order.command) }.map { $0.version ?? "" } }
-            else { Programs(home: starter.home, root: starter.root).all().first { $0.id == order.id || order.to != nil && $0.upgrade == order.command }.map { $0.version ?? "" } }
+            if isPlugin { return Toolbox(home: starter.home).own().gear.first { $0.kind == .plugin && ($0.id == order.id || order.to != nil && $0.upgrade == order.command) }.map { $0.version ?? "" } }
+            else {
+                let programs = Programs(home: starter.home, root: starter.root), all = programs.all() + programs.languages()
+                // The new version of a language can be next to the old one.
+                return (order.to.flatMap { _ in all.first { $0.upgrade == order.command } } ?? all.first { $0.id == order.id }).map { $0.version ?? "" }
+            }
         }.value
     }
 }
@@ -181,13 +185,14 @@ final class Installers {
 extension Program {
     /// Where to read what a new version brings.
     var news: URL? {
+        if language != nil, installer != .homebrew { return nil }
         if let site { return URL(string: "https://github.com/\(site)/releases") }
         let page: String? = switch installer {
         case .homebrew: "https://formulae.brew.sh/formula/\(name)"
         case .npm, .pnpm, .bun: "https://www.npmjs.com/package/\(name)?activeTab=versions"
         case .uv, .pipx: "https://pypi.org/project/\(name)/#history"
         case .rust: "https://crates.io/crates/\(name)/versions"
-        case .go, .pip, nil: nil
+        default: nil
         }
         return isPrivate ? nil : page.flatMap(URL.init)
     }

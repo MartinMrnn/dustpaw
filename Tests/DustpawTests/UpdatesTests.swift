@@ -26,8 +26,8 @@ private final class Net: @unchecked Sendable {
 /// One of each, on a made-up Mac.
 private func stocked() throws -> ToolMac {
     let mac = try ToolMac()
-    for name in ["jq", "node", "pinned"] { try mac.formula(name, "1.0", note: "{}") }
-    try mac.brew(#"[ "$1" = outdated ] && echo '{"formulae":[{"name":"shop/tap/jq","current_version":"1.1"},{"name":"node","current_version":"2.0"},{"name":"pinned","current_version":"9","pinned":true}]}'; exit 0"#)
+    for name in ["jq", "wget", "pinned"] { try mac.formula(name, "1.0", note: "{}") }
+    try mac.brew(#"[ "$1" = outdated ] && echo '{"formulae":[{"name":"shop/tap/jq","current_version":"1.1"},{"name":"wget","current_version":"2.0"},{"name":"pinned","current_version":"9","pinned":true}]}'; exit 0"#)
     for name in ["server", "secret"] { try mac.write("~/.npm-global/lib/node_modules/\(name)/package.json", #"{"version":"1.0.0","bin":"x"}"#) }
     try mac.write("~/.npm-global/lib/node_modules/.package-lock.json", #"{"packages":{"node_modules/server":{"resolved":"https://registry.npmjs.org/server"},"node_modules/secret":{"resolved":"git+ssh://git@example.com/secret.git"}}}"#)
     try mac.installer("~/.npm-global/bin/npm", #"echo '"1.4.0"'"#)
@@ -52,7 +52,7 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     func answer(_ name: String) throws -> Updates.Answer? { answers[try #require(programs.first { $0.name == name }).key] }
     #expect(net.asked.sorted() == pages.keys.sorted(), "nothing else, and no name of a private one")
     #expect(mac.asked.sorted() == ["brew outdated --json=v2 --formula", "brew update --quiet", "npm view server version --json", "python3 -m pip list --user --outdated --format json --disable-pip-version-check --retries 1"])
-    #expect(try answer("jq") == .version("1.1") && answer("node") == .version("2.0") && answer("pinned") == .version("1.0"), "a pinned one stays")
+    #expect(try answer("jq") == .version("1.1") && answer("wget") == .version("2.0") && answer("pinned") == .version("1.0"), "a pinned one stays")
     #expect(try answer("server") == .version("1.4.0") && answer("black") == .version("1.2") && answer("rg") == .version("1.10.0"), "neither taken back nor a trial")
     #expect(try answer("Python 3.9 libraries") == .version("pillow"), "only what someone asked for")
     for name in ["secret", "ours", "inner", "mine", "site"] { #expect(try answer(name) == .cantTell, "\(name)") }
@@ -112,11 +112,11 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
 
 @Test func whatGoesTogetherAndWhatDoesNot() throws {
     let mac = try stocked(), programs = mac.all(), now = Date.now
-    let latest = ["jq": "1.1", "node": "2.0", "pinned": "1.0", "server": "1.4.0", "rg": "1.10.0", "Python 3.9 libraries": "pillow", "site": nil]
+    let latest = ["jq": "1.1", "wget": "2.0", "pinned": "1.0", "server": "1.4.0", "rg": "1.10.0", "Python 3.9 libraries": "pillow", "site": nil]
     let newest = Dictionary(uniqueKeysWithValues: programs.compactMap { one in latest[one.name].map { (one.key, Newest(version: $0, date: now)) } })
     let plan = Installers.late(programs, [], newest, mac.starter)
-    #expect(plan.orders.map { "\($0.name) \($0.from!) \($0.to!)" } == ["jq 1.0 1.1", "server 1.0.0 1.4.0"] && plan.big.map(\.name) == ["node"])
-    #expect(plan.big[0].news?.absoluteString == "https://formulae.brew.sh/formula/node")
+    #expect(plan.orders.map { "\($0.name) \($0.from!) \($0.to!)" } == ["jq 1.0 1.1", "server 1.0.0 1.4.0"] && plan.big.map(\.name) == ["wget"])
+    #expect(plan.big[0].news?.absoluteString == "https://formulae.brew.sh/formula/wget")
     #expect(plan.stays.map(\.name).sorted() == ["Python 3.9 libraries", "rg"])
     func way(_ name: String) throws -> Way { let one = try mac.one(name); return one.update(to: newest[one.key]!.version!, mac.starter) }
     #expect(try way("server") == .run(mac.at("~/.npm-global/bin/npm"), ["install", "-g", "--prefix", mac.at("~/.npm-global").path, "server@latest"]))
@@ -136,15 +136,15 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
 
 @MainActor @Test func aBigStepIsReadOnceThenGoesWithTheOthers() async throws {
     let mac = try stocked(), (ai, trash, _) = desk(mac, Net()), defaults = UserDefaults(suiteName: "news-\(UUID())")!
-    let installers = Installers(ai: ai, trash: trash, defaults: defaults), programs = mac.all(), node = try mac.one("node")
-    func late(_ version: String) { ai.newest = [node.key: Newest(version: version, date: .now), programs[0].key: Newest(version: "1.1", date: .now)] }
+    let installers = Installers(ai: ai, trash: trash, defaults: defaults), programs = mac.all(), wget = try mac.one("wget")
+    func late(_ version: String) { ai.newest = [wget.key: Newest(version: version, date: .now), programs[0].key: Newest(version: "1.1", date: .now)] }
     late("2.0")
     installers.update(programs, [])
     let first = try #require(installers.plan)
-    #expect(first.big.map(\.name) == ["node"] && !first.orders.contains { $0.name == "node" })
+    #expect(first.big.map(\.name) == ["wget"] && !first.orders.contains { $0.name == "wget" })
     installers.join(first.big[0]); installers.join(first.big[0])
     let joined = try #require(installers.plan)
-    #expect(joined.big.isEmpty && joined.orders.count { $0.name == "node" } == 1 && joined.id == first.id && mac.asked.isEmpty, "the same window, and nothing started")
+    #expect(joined.big.isEmpty && joined.orders.count { $0.name == "wget" } == 1 && joined.id == first.id && mac.asked.isEmpty, "the same window, and nothing started")
     // Another day, with a small step more.
     late("2.1")
     let later = Installers(ai: ai, trash: trash, defaults: defaults)
@@ -152,7 +152,7 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     #expect(later.plan?.big.isEmpty == true)
     late("3.0")
     later.plan = nil; later.update(programs, [])
-    #expect(later.plan?.big.map(\.name) == ["node"], "another big step")
+    #expect(later.plan?.big.map(\.name) == ["wget"], "another big step")
 }
 
 @MainActor private func desk(_ mac: ToolMac, _ net: Net) -> (ai: AIModel, trash: Trash, updates: () -> UpdatesModel) {

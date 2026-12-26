@@ -90,7 +90,12 @@ struct Updates: Sendable {
             var versions: [String: String] = [:]
             // One that was pinned stays as it is: someone asked for that. "shop/tap/name" is a name too.
             for note in late where note["pinned"] as? Bool != true { if let name = note["name"] as? String { versions[String(name.split(separator: "/").last ?? "")] = note["current_version"] as? String } }
-            for one in own { answers[one.key] = (versions[one.name] ?? one.version).map(Answer.version) ?? .cantTell }
+            for one in own {
+                guard let version = versions[one.name] ?? one.version else { answers[one.key] = .cantTell; continue }
+                // From one series to the next, code may stop working: nobody is pushed there.
+                let isOther = one.language.map { $0.series(version) != $0.series(one.version ?? "") } ?? false
+                answers[one.key] = isOther ? .cantTell : .version(version)
+            }
         }
         return answers
     }
@@ -104,6 +109,13 @@ struct Updates: Sendable {
             let text = await starter.run(npm, ["view", one.name, "version", "--json"], withErrors: false).said.joined(separator: "\n")
             if let version = text.wholeMatch(of: /\s*"([^"\s]+)"\s*/) { return .version(String(version.1)) }
             return text.contains("\"E404\"") ? .cantTell : .silent
+        case .uv where one.language != nil:
+            // uv holds a list, as old as itself: it can say that one is late, never that it is the last.
+            guard let uv = starter.find("uv", for: nil), let own = one.version else { return .cantTell }
+            let list = await starter.run(uv, ["python", "list", Language.python.series(own), "--only-downloads", "--output-format", "json"], withErrors: false).said.joined(separator: "\n")
+            let all = (try? JSONSerialization.jsonObject(with: Data(list.utf8))) as? [[String: Any]] ?? []
+            let last = all.filter { $0["implementation"] as? String == "cpython" && $0["variant"] as? String == "default" }.compactMap { $0["version"] as? String }.filter { Language.python.series($0) == Language.python.series(own) }.max { Newest.isNewer($1, than: $0) }
+            return last.flatMap { Newest.isNewer($0, than: own) ? .version($0) : nil } ?? .cantTell
         case .uv, .pipx:
             return await read("https://pypi.org/pypi/\(one.name)/json") { (json($0)?["info"] as? [String: Any])?["version"] as? String }
         case .rust:

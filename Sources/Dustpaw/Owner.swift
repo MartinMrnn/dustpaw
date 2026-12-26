@@ -22,7 +22,10 @@ enum Owner: Hashable, Sendable {
     }
     init(_ program: Program, _ traces: Traces) {
         if let tool = Self.tool(of: program.file.resolvingSymlinksInPath().path) { self = .tool(tool); return }
-        let asked = program.installer.flatMap { traces.tools["\($0.rawValue) \(program.name)"] } ?? []
+        // For a language: "3.13", or "3.13.12".
+        var names = [program.name]
+        if let language = program.language, let version = program.version { names += [language.series(version), version] }
+        let asked = program.installer.map { by in names.flatMap { traces.tools["\(by.rawValue) \($0)"] ?? [] } } ?? []
         // Asking Homebrew for what is already there changes nothing: only the day it arrived counts. The others install it again.
         let arrived = program.installer == .homebrew ? (try? program.file.resourceValues(forKeys: [.creationDateKey]))?.creationDate : program.installed
         let isItsWork = asked.contains { day in arrived.map { day <= $0 + 60 && (program.installer != .homebrew || day > $0 - 86_400) } ?? false }
@@ -40,7 +43,7 @@ struct Traces: Equatable, Sendable {
 
     private static let ways: [(words: [String], isGlobal: Bool, installer: Program.Installer)] = [
         (["brew", "install"], false, .homebrew), (["npm", "install"], true, .npm), (["npm", "i"], true, .npm), (["npm", "add"], true, .npm), (["pnpm", "add"], true, .pnpm), (["pnpm", "install"], true, .pnpm),
-        (["bun", "add"], true, .bun), (["bun", "install"], true, .bun), (["uv", "tool", "install"], false, .uv), (["pipx", "install"], false, .pipx), (["cargo", "install"], false, .rust), (["go", "install"], false, .go),
+        (["bun", "add"], true, .bun), (["bun", "install"], true, .bun), (["uv", "tool", "install"], false, .uv), (["uv", "python", "install"], false, .uv), (["pipx", "install"], false, .pipx), (["cargo", "install"], false, .rust), (["go", "install"], false, .go),
     ]
     /// What a line must hold to be worth reading.
     static let hints = [" install", " i -g", " add ", "git clone"]
@@ -96,7 +99,7 @@ struct Traces: Equatable, Sendable {
         case .npm, .pnpm, .bun: word.dropFirst().lastIndex(of: "@").map { word[..<$0] } ?? word[...]
         case .go: (word.split(separator: "@").first ?? "").split(separator: "/").last ?? ""
         case .rust: word.split(separator: "@").first ?? ""
-        case .uv, .pipx, .pip: word.prefix { !"[=<>~!@".contains($0) }
+        default: word.prefix { !"[=<>~!@".contains($0) }
         }
         return name.isEmpty ? nil : String(name)
     }

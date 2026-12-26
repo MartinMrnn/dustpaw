@@ -79,15 +79,15 @@ A place with a dashed edge is a door: what it holds is listed on another page, *
 
 ### Shows what your AI tools left behind
 
-**AI and dev** puts your projects, your command line tools, your conversations with AI tools, and your skills and connectors in four blocks. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
+**AI and dev** puts your projects, your command line tools, the languages your code needs, your conversations with AI tools, and your skills and connectors in five blocks. Point at one, or at a part of it, to read what it is. Blue is no longer used, grey is still in use, and stripes mean that nobody can tell. **Added by** cuts the same page another way: what Claude Code, Codex, Grok Build (once called Cursor) and Antigravity put there, what is yours, and what left no trace of an AI.
 
-![AI and dev: projects, command line tools, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
+![AI and dev: projects, command line tools, languages, conversations, and skills and connectors, with what is no longer used in blue](docs/dev.png)
 
 AI tools like to work in copies of a project, and leave them there. When you open something blue, one page tells you all there is to know before you decide: when it came, why it can go, what goes, what stays, and how much space you get back. Notes and settings that exist only in a copy, such as `.env`, stay where they are. Dustpaw looks at each copy again just before it moves it to the Trash, and **Undo** brings everything back.
 
 ![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
-The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely.
+The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A language shows each of its versions, what installed it and what counts on it: updates stay in the same series, from Python 3.13.11 to 3.13.12, never to 3.14. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely.
 
 ### Remembers
 
@@ -196,7 +196,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <details>
 <summary>What Check for updates asks, and whom</summary>
 
-- Homebrew downloads its own list: no name leaves your Mac. npm, pnpm and pip are asked by themselves, with your settings. For uv and pipx, Dustpaw asks PyPI. For Cargo, crates.io.
+- Homebrew downloads its own list: no name leaves your Mac. npm, pnpm and pip are asked by themselves, with your settings. For uv and pipx, Dustpaw asks PyPI. For a version of Python, uv answers from its own list, offline. For Cargo, crates.io.
 - Claude Code refreshes the shops of its plugins. A skill that is in a Git repository is compared with it, without your password: a private one says “Can’t tell”.
 - The App Store is asked about the apps that come from it. Other apps are asked at the address they give for their own updates. The button opens the App Store or the app: Dustpaw doesn’t update apps itself.
 - A tool that comes from a private address, or from a folder of yours, keeps its name on this Mac. It says “Can’t tell”, as do Bun, Go, and what left no note.
@@ -223,7 +223,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Connector settings often hold keys. Dustpaw keeps the name, the site or the program, and how many private values there are. The rest is never shown or kept. See `Toolbox.swift`.
 - Only Claude Code counts how often a skill is used, in a file its docs don’t describe. If that changes, the dates go away and the rest stays.
 - Command line reads the folders and the notes that each installer leaves. It runs an installer only when you click Check for updates, or confirm an update or a removal. It doesn’t open their settings, which can hold keys. “Last used” is the date macOS keeps when a program is run by its name: a script started with `node file.js` leaves none, and neither do libraries. See `Programs.swift`.
-- To remove a tool, Dustpaw starts what installed it (Homebrew, npm, pnpm, Bun, uv, pipx, Cargo, or Claude Code for its plugins), one at a time. The tool doesn’t go to the Trash: you can install it again. It is called gone once it has left the disk, and if something fails, you read the message. What another tool needs stays. For pip and `rustup`, which can take more than one tool away, you get the command to copy. See `Installers.swift`.
+- Languages lists Python, Node.js, Rust, Swift, Go, Ruby, Java and PHP, installed by Homebrew, uv, pyenv, rustup, nvm, fnm, rbenv, mise, asdf, SDKMAN, Apple or a download. A version is kept while an environment, a tool or a file such as `.python-version` or `.nvmrc` asks for it. Otherwise it turns blue after 90 days without running, or 30 if it never did. The block comes once your home folder has been read: before that, nobody knows what counts on a version. The Swift inside Xcode is not listed. See `Languages.swift`.
+- To remove a tool, Dustpaw starts what installed it (Homebrew, npm, pnpm, Bun, uv, pipx, Cargo, rustup for a version of Rust, or Claude Code for its plugins), one at a time. The tool doesn’t go to the Trash: you can install it again. It is called gone once it has left the disk, and if something fails, you read the message. What another tool needs stays. For pip and `rustup`, which can take more than one tool away, you get the command to copy. See `Installers.swift`.
 - A tool that came with a script, such as `curl … | bash`, is in no list, unlike what npm, uv or Homebrew installs. It is under “By hand”, with the name of the developer who signed it, if there is one. Dustpaw can’t see its updates: unless it updates itself, run its install command again.
 - To update one, the same installer does it, and the version is read again from the disk. A big step, such as from 1 to 2, waits until you have opened what is new. Then it goes with the others, that day or later.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
