@@ -7,6 +7,10 @@ final class DaysModel {
     private(set) var years: [Block]?
     /// The last one, until someone picks another.
     var year: String?
+    /// What to show of them.
+    var pick = Days.Pick.all
+    /// What the years hold now: they come a little after the choice.
+    private(set) var drawn = Days.Pick.all
     var root: Block? { years?.first { $0.id == year } ?? years?.last }
     @ObservationIgnored private var drawing: Task<Void, Never>?
 
@@ -15,11 +19,13 @@ final class DaysModel {
         drawing?.cancel()
         drawing = Task {
             guard !Task.isCancelled, let scan = files.scan else { return }
-            let home = files.home, apps = files.apps ?? [], things = ai.things, isWhole = ai.date != nil
+            let home = files.home, apps = files.apps ?? [], things = ai.things, isWhole = ai.date != nil, pick = pick
             // Until the projects are known, what they hold waits with them.
             let counted = ai.places.union(ai.leftovers == nil ? scan.pieces.filter { $0.kind == .project }.map(\.path) : [])
-            let new = await Task.detached(priority: .userInitiated) { Days.years(scan.items, apps, things, counted: counted, isWhole: isWhole, home: home) }.value
-            if !Task.isCancelled, new != years { years = new }
+            let new = await Task.detached(priority: .userInitiated) { pick == .all ? Days.years(scan.items, apps, things, counted: counted, isWhole: isWhole, home: home) : Days.years(scan.items, pick) }.value
+            guard !Task.isCancelled else { return }
+            if new != years { years = new }
+            if drawn != pick { drawn = pick }
         }
     }
 }
@@ -38,19 +44,20 @@ struct CalendarView: View {
                     BlocksView(root: root, words: Days.words) { block, state in
                         if DevBlocks.opens(block) == nil { FilesList(block: block, state: state, lens: .year) } else { DevList(root: root, block: block, state: state) }
                     }
-                    .id(root.id).transition(.opacity)
+                    .id("\(days.drawn) \(root.id)").transition(.opacity)
                 } else if days.years == nil {
                     Color.clear
                 } else {
-                    Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.calendar) }
+                    Message(title: "Nothing to show", text: days.drawn == .large ? "No file takes 100 MB." : days.drawn == .old ? "You have opened everything within a year." : "Files under 1 MB are not listed.") { IconView(.calendar) }
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: days.root?.id)
+            .animation(.easeOut(duration: 0.2), value: "\(days.drawn) \(days.root?.id ?? "")")
         }
         .modifier(ReadsAll())
         .onAppear { QuickLook.shared.close() }
         .onChange(of: [files.blocks, ai.blocks], initial: true) { days.draw(files, ai) }
         .onChange(of: [files.scan?.date, ai.date]) { days.draw(files, ai) }
+        .onChange(of: days.pick) { days.draw(files, ai) }
     }
 }
 
@@ -70,8 +77,12 @@ struct CalendarHead: View {
     private var trail: [String] { Array(model.trail.prefix((days.root?.way(model.trail).count ?? 1) - 1)) }
 
     var body: some View {
-        BlocksHead(page: .calendar, root: days.root, eyebrow: "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
-            HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(trail.count > 2 ? 0 : 1).accessibilityHidden(trail.count > 2)
+        BlocksHead(page: .calendar, root: days.root, eyebrow: days.drawn == .large ? "100 MB or more, by arrival" : days.drawn == .old ? "Not opened for a year, by arrival" : "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
+            HStack(spacing: 12) {
+                // The way down is not the same.
+                if trail.count < 2 { Choice(options: Days.Pick.allCases.map { ($0, $0.rawValue) }, chosen: Binding { days.pick } set: { if !model.trail.isEmpty { model.open([]) }; days.pick = $0 }) }
+                HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(trail.count > 2 ? 0 : 1).accessibilityHidden(trail.count > 2)
+            }
         }
     }
 
@@ -88,7 +99,12 @@ struct CalendarHead: View {
 
     /// "44 GB added or updated. 32 GB is no longer used."
     private func summary(_ block: Block) -> [String] {
-        let size = brief(block.bytes), first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : "\(size) added or updated."
+        let size = brief(block.bytes)
+        if days.drawn != .all {
+            let years = days.years ?? [], unused = block.sizes[.unused].map { "\(brief($0)) was not opened for a year." }
+            return ["\(count(block.count, "file")), \(size)."] + [trail.isEmpty && years.count > 1 ? "\(brief(years.reduce(0) { $0 + $1.bytes })) in \(years.count) years." : days.drawn == .large ? unused : nil].compactMap { $0 }
+        }
+        let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : "\(size) added or updated."
         guard let unused = block.sizes[.unused] else { return [first] }
         let much = unused == block.bytes ? "All of it" : brief(unused) == size ? "Nearly all of it" : brief(unused)
         return [first, "\(much) \(block.isPersonal ? "was not opened for a year" : "is no longer used")."]

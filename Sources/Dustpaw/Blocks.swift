@@ -93,10 +93,10 @@ struct Block: Identifiable, Equatable, Sendable {
         while last.parts.count == 1 { last = last.parts[0]; trail.append(last.id) }
         return trail
     }
-    /// The pages to go back to, from the top. The ones that were skipped on the way in are skipped on the way out.
+    /// The pages to go back to, from the top, that is always one. The ones that were skipped on the way in are skipped on the way out.
     func steps(_ trail: [String]) -> [[String]] {
         let way = way(trail)
-        return way.indices.dropLast().filter { way[$0].parts.count > 1 }.map { Array(trail.prefix($0)) }
+        return way.indices.dropLast().filter { $0 == 0 || way[$0].parts.count > 1 }.map { Array(trail.prefix($0)) }
     }
 
     /// What a column shows of one of its colours.
