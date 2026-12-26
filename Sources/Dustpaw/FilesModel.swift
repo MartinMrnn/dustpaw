@@ -19,14 +19,19 @@ final class FilesModel {
     private(set) var isAllowed: Bool { didSet { defaults.set(isAllowed, forKey: "readsFiles") } }
 
     let home: URL
+    /// The last reading, so that the pages open at once. Nil in tests.
+    private let file: URL?
+    private let places: [Place]
+    private(set) var hidden: Hidden?
+    private var hiding: Task<Void, Never>?
     private let defaults: UserDefaults
     private var copiesDate: Date?
     private var work: Task<Void, Never>?
 
     private let weigher: @Sendable (URL, Bool) async -> Storage
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, defaults: UserDefaults = .standard, weigher: @escaping @Sendable (URL, Bool) async -> Storage = Storage.read) {
-        self.home = home
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, places: [Place] = [], file: URL? = nil, defaults: UserDefaults = .standard, weigher: @escaping @Sendable (URL, Bool) async -> Storage = Storage.read) {
+        (self.home, self.places, self.file) = (home, places, file)
         self.defaults = defaults
         // Up to 1.7, putting "Disk by category" on the board was the only way to have it. Written once: that widget is now on the first board.
         if defaults.object(forKey: "readsFiles") == nil {
@@ -46,13 +51,36 @@ final class FilesModel {
         isAllowed = true
         work = Task {
             await before?.value
+            if scan == nil, let file {
+                let last = await Task.detached { Reading(file) }.value
+                (scan, hidden) = (last?.scan, last?.hidden)
+                forgetMissing()
+            }
             if scan.map({ $0.date < .now - 300 }) ?? true {
                 seen = 0
-                scan = await Task.detached(priority: .userInitiated) { HomeScan.read(home) { n in Task { @MainActor in self.seen = n } } }.value
+                // Someone waits for the first one only.
+                let priority: TaskPriority = scan == nil ? .userInitiated : .utility
+                scan = await Task.detached(priority: priority) { HomeScan.read(home) { n in Task { @MainActor in self.seen = n } } }.value
+                readHidden()
             }
             guard page == .duplicates, let scan, copiesDate != scan.date else { return }
             copies = await Task.detached(priority: .userInitiated) { HomeScan.copies(in: scan.items) { n in Task { @MainActor in self.compared = n } } }.value
             copiesDate = scan.date
+        }
+    }
+
+    /// Half of the Mac's files: once an hour is enough, and no page waits for them.
+    private func readHidden() {
+        let before = hiding, places = places, file = file
+        hiding = Task {
+            await before?.value
+            if hidden.map({ $0.date < .now - 3600 }) ?? true { hidden = await Task.detached(priority: .utility) { Hidden(pieces: places.flatMap { $0.read() }) }.value }
+            guard let file, let scan else { return }
+            await Task.detached(priority: .utility) { [hidden] in
+                // The next opening is all that is at stake: a full disk must not stop the app.
+                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? JSONEncoder().encode(Reading(scan: scan, hidden: hidden)).write(to: file, options: .atomic)
+            }.value
         }
     }
 
@@ -98,5 +126,21 @@ final class FilesModel {
         scan?.old.removeAll { !exists($0.path) }
         copies = copies?.map { $0.filter { exists($0.path) } }.filter { $0.count > 1 }
         apps?.removeAll { !exists($0.path) }
+    }
+}
+
+/// What the last reading found, kept on this Mac.
+private struct Reading: Codable {
+    var scan: HomeScan
+    var hidden: Hidden?
+
+    init(scan: HomeScan, hidden: Hidden?) { (self.scan, self.hidden) = (scan, hidden) }
+    init?(_ file: URL) {
+        guard let data = try? Data(contentsOf: file), let last = try? JSONDecoder().decode(Reading.self, from: data) else { return nil }
+        self = last
+        // Thousands of them: never on the main thread.
+        func isThere(_ piece: Piece) -> Bool { FileManager.default.fileExists(atPath: piece.path) }
+        scan.pieces = scan.pieces.filter(isThere)
+        if let pieces = hidden?.pieces { hidden?.pieces = pieces.filter(isThere) }
     }
 }
