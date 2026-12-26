@@ -24,7 +24,7 @@ struct HoverCard: View {
     let name: String
     let size: String
     let facts: [Fact]
-    static let width = 224.0
+    static let width: CGFloat = 224
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
