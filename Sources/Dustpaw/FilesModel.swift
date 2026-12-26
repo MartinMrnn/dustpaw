@@ -10,12 +10,14 @@ final class FilesModel {
     var copies: [[FileItem]]? { didSet { draw() } }
     var apps: [AppItem]? { didSet { draw() } }
     /// How the page is cut.
-    enum Cut: String, CaseIterable { case kind = "By kind", place = "By place", twice = "Twice" }
+    enum Cut: String, CaseIterable { case kind = "Type", place = "Location", twice = "Duplicates" }
     var cut = Cut.kind { didSet { if cut != oldValue, lens != (cut == .twice ? .twice : .year) { lens = cut == .twice ? .twice : .year } } }
     /// What the page has in blue.
     private(set) var lens = FileBlocks.Lens.year { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
     /// The page itself. It changes only when something on it does.
     private(set) var blocks: Block?
+    /// What they have in blue: they come a little after the choice.
+    private(set) var drawn = FileBlocks.Lens.year
     @ObservationIgnored private var drawing: Task<Void, Never>?
     private(set) var isReading = false
     private(set) var isComparing = false
@@ -108,7 +110,9 @@ final class FilesModel {
                 FileBlocks.tree(scan.items, projects: Set(scan.pieces.filter { $0.kind == .project }.map(\.path)), apps: apps ?? [],
                                 twice: lens == .twice ? Set((copies ?? []).flatMap { $0.dropFirst().map(\.path) }) : nil, home: home)
             }.value
-            if !Task.isCancelled, new != blocks { blocks = new }
+            guard !Task.isCancelled else { return }
+            if new != blocks { blocks = new }
+            if drawn != lens { drawn = lens }
         }
     }
 

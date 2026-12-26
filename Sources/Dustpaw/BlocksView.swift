@@ -354,7 +354,7 @@ struct BlocksHead<Controls: View>: View {
                     }
                     HStack(spacing: 6) { if way.count > 1 { crumbs(way) }; ReadLine(read: read, again: again) }
                 }
-                .font(.system(size: 12.5)).frame(height: 18)
+                .font(.system(size: 12.5)).frame(height: BackButton.size).padding(.leading, model.behind(root) == nil ? 0 : BackButton.size + 8)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 26, weight: .semibold)).tracking(-0.5).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
                     // On two lines, one sentence each.
@@ -366,6 +366,8 @@ struct BlocksHead<Controls: View>: View {
             // One text after the other, never two at once.
             .id(title).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.12)), removal: .opacity.animation(.easeOut(duration: 0.1))))
             .animation(reduceMotion ? nil : .default, value: title)
+            // On top: it stays where it is while the words change.
+            .overlay(alignment: .topLeading) { BackButton(root: root) }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 14) {
                 controls
@@ -422,16 +424,21 @@ func ago(_ date: Date, _ verb: String = "Read", now: Date = .now) -> String {
 struct Choice<Value: Hashable>: View {
     let options: [(value: Value, name: String)]
     @Binding var chosen: Value
+    @Namespace private var places
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
                 Button { chosen = option.value } label: {
                     Text(option.name).font(Theme.label).foregroundStyle(option.value == chosen ? Theme.text : Theme.secondary).padding(.horizontal, 12).frame(height: 28)
-                        .background { if option.value == chosen { RoundedRectangle(cornerRadius: 7).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1) } }.contentShape(.rect)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(option.value == chosen ? .isSelected : [])
+                .buttonStyle(.plain).matchedGeometryEffect(id: option.value, in: places).accessibilityAddTraits(option.value == chosen ? .isSelected : [])
             }
         }
+        // One for all: it slides to the chosen one.
+        .background { RoundedRectangle(cornerRadius: 7).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1).matchedGeometryEffect(id: chosen, in: places, isSource: false) }
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: chosen)
         .padding(3).background(Theme.backdrop, in: .rect(cornerRadius: 9))
     }
 }

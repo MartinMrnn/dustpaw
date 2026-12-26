@@ -83,12 +83,12 @@ struct DevHead: View {
         return .going(ai.programs == nil ? "Looking at your tools" : files.scan == nil ? "Looking for your projects: \(count(files.seen, "file")) read" : "Looking at your projects")
     }
 
-    /// "53.5 GB in 4 families. 36 GB is no longer used."
+    /// "53.5 GB in 4 types. 36 GB is no longer used."
     private func summary(_ block: Block) -> [String] {
         let size = brief(block.bytes), unused = block.sizes[.unused].map { "\(brief($0)) is no longer used." }
         guard block == ai.blocks else { return [block.line, block.counts[.unused] == block.count ? "\(size), no longer used." : unused.map { _ in "\(brief(block.sizes[.unused]!)) of \(size) is no longer used." } ?? "\(size)."] }
         let tools = block.parts.count { if case .tool = $0.owner { true } else { false } }
-        return [ai.lens == .family ? "\(size) in \(block.parts.count == 1 ? "1 family" : "\(block.parts.count) families")." : "\(size), from \(count(tools, "AI tool"))\(block.parts.contains { $0.owner == .you } ? " and you" : "")."] + [unused].compactMap { $0 }
+        return [ai.lens == .family ? "\(size) in \(count(block.parts.count, "type"))." : "\(size), from \(count(tools, "AI tool"))\(block.parts.contains { $0.owner == .you } ? " and you" : "")."] + [unused].compactMap { $0 }
     }
 }
 

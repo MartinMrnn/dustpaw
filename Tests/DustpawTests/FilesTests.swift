@@ -150,8 +150,19 @@ private final class Home {
     for _ in 0..<500 where files.copies == nil { try await Task.sleep(for: .milliseconds(10)) }
     let date = files.scan!.date
     #expect(files.copies!.count == 1)
+    // The page changes with its blocks, not before.
+    for _ in 0..<500 where files.blocks?.counts[.unused] != 1 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(files.drawn == .twice && files.blocks?.counts[.unused] == 1)
     files.cut = .place; #expect(files.lens == .year); files.cut = .kind; files.open(); try await Task.sleep(for: .milliseconds(100))
     #expect(files.scan!.date == date, "fresh enough")
+}
+
+@Test func anyFileSaysWhenItCameAndWhenItServed() throws {
+    let home = try Home()
+    try home.add("a.mov")
+    let item = HomeScan.read(home.url).items[0], today = date(.now)
+    #expect(dates(item).map(\.name) == ["Created", "Last change", "Last opened"], "it was added the day it was created")
+    #expect(dates(item)[0].value == today && dates(item)[1].value == today)
 }
 
 @MainActor @Test func anAllowedFolderIsReadOnTheWayBack() async throws {

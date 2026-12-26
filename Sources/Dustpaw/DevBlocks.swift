@@ -2,7 +2,7 @@ import Foundation
 
 /// The blocks of the AI and dev page: what things are, or who put them there.
 enum DevBlocks {
-    enum Lens: String, CaseIterable, Sendable { case family = "By family", owner = "By owner" }
+    enum Lens: String, CaseIterable, Sendable { case family = "Type", owner = "Added by" }
     static let words = BlockWords(names: [.unused: "No longer used", .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["no longer used", "unused"], .inUse: ["in use"], .unknown: ["can’t tell"]])
 
     /// The first word of a block that opens on a list says which list.

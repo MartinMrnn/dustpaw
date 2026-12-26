@@ -7,18 +7,19 @@ struct FilesView: View {
     var body: some View {
         VStack(spacing: 10) {
             RefusedLine()
-            if files.cut == .place {
-                PlacesView()
-            } else if let blocks = files.blocks, blocks.count > 0 {
-                BlocksView(root: blocks, words: { _ in files.lens.words }) { block, state in
-                    // Another way to look at the page is another list.
-                    FilesList(block: block, state: state, lens: files.lens).id(files.lens)
+            ZStack {
+                if files.cut == .place {
+                    PlacesView().transition(.opacity)
+                } else if let blocks = files.blocks, blocks.count > 0 {
+                    BlocksView(root: blocks, words: { _ in files.drawn.words }) { block, state in FilesList(block: block, state: state, lens: files.drawn) }
+                        .id(files.drawn).transition(.opacity)
+                } else if files.scan == nil || files.isReading {
+                    Color.clear
+                } else {
+                    Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.folderOpen) }
                 }
-            } else if files.scan == nil || files.isReading {
-                Color.clear
-            } else {
-                Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.folderOpen) }
             }
+            .animation(.easeOut(duration: 0.2), value: files.cut == .place).animation(.easeOut(duration: 0.2), value: files.drawn)
         }
         .onAppear { QuickLook.shared.close(); files.open() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in files.comeBack() }
@@ -75,10 +76,10 @@ struct FilesHead: View {
         return files.scan.map { .done($0.date) } ?? .never
     }
 
-    /// "191 GB in 5 kinds. 106 GB was not opened for a year."
+    /// "191 GB in 5 types. 106 GB was not opened for a year."
     private func summary(_ block: Block) -> [String] {
         guard files.scan != nil else { return ["Looking at your files, from 1 MB up."] }
-        let size = brief(block.bytes), whole = block == files.blocks ? "\(size) in \(count(block.parts.count, "kind"))." : "\(count(block.count, block.noun)), \(size)."
+        let size = brief(block.bytes), whole = block == files.blocks ? "\(size) in \(count(block.parts.count, "type"))." : "\(count(block.count, block.noun)), \(size)."
         switch files.lens {
         case .year: return [whole] + (block.sizes[.unused].map { ["\(brief($0)) was not opened for a year."] } ?? [])
         case .twice: return files.copies == nil || files.isComparing ? [whole] : [whole, block.sizes[.unused].map { "\(brief($0)) is there more than once." } ?? "Nothing is there twice."]
@@ -109,7 +110,7 @@ struct FilesList: View {
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
                 FileButtons(url: URL(fileURLWithPath: app.path), missing: { files.forget([app.path]) }, remove: app.needsPassword ? nil : { remove(entry) })
             } else if let item = files.scan?.items.first(where: { $0.path == entry.id }) {
-                Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size))), ("Last change", date(item.changed)), ("Last opened", HomeScan.lastOpened(item.path).map(date) ?? unknown), ("Added", added(item.path)), ("Where", files.folder(of: item.path))]
+                Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size)))] + dates(item) + [("Where", files.folder(of: item.path))]
                     + (item.origin.flatMap { origin in if case .site(let name) = origin { [("From", name)] } else { nil } } ?? []))
                 if item.isHidden { HiddenNote() }
                 FileButtons(url: URL(fileURLWithPath: item.path), openTitle: HomeScan.canOpen(item.path) ? "Open" : nil, missing: { files.forget([item.path]) }) { remove(entry) }
@@ -189,7 +190,7 @@ private struct CopiesView: View {
 
     var body: some View {
         let copy = group.first { $0.path == chosen } ?? group[0]
-        Facts([("Kind", kind(copy.path)), ("Size", "\(bytes(Double(copy.length))) each")])
+        Facts([("Kind", kind(copy.path)), ("Size", "\(bytes(Double(copy.length))) each")] + dates(copy))
         VStack(alignment: .leading, spacing: 2) {
             Text("\(group.count) identical copies").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).padding(.bottom, 4)
             ForEach(group) { item in
@@ -277,6 +278,12 @@ func month(_ day: Date) -> String {
 }
 private func values(_ path: String, _ keys: Set<URLResourceKey>) -> URLResourceValues? { try? URL(fileURLWithPath: path).resourceValues(forKeys: keys) }
 private func kind(_ path: String) -> String { values(path, [.localizedTypeDescriptionKey])?.localizedTypeDescription ?? "Unknown" }
+/// When a file came, and when it last served: the same lines wherever there is one.
+func dates(_ item: FileItem) -> [(name: String, value: String)] {
+    let created = values(item.path, [.creationDateKey])?.creationDate.map(date) ?? unknown, added = added(item.path)
+    // The same day most of the time.
+    return [("Created", created)] + (added == created ? [] : [("Added", added)]) + [("Last change", date(item.changed)), ("Last opened", HomeScan.lastOpened(item.path).map(date) ?? unknown)]
+}
 private func added(_ path: String) -> String { values(path, [.addedToDirectoryDateKey])?.addedToDirectoryDate.map(date) ?? "Unknown" }
 
 /// "Documents › School", starting from the home folder.
