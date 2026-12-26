@@ -1,23 +1,12 @@
 import Foundation
 
-/// The blocks of the Files page: what things are, then where they come from, then the things themselves.
+/// Files and apps in blocks: what things are, then where they come from, then the things themselves. Each place has its own, and each day of the Calendar.
 enum FileBlocks {
-    /// What is in blue. The two questions are asked of the same blocks.
-    enum Lens: String, CaseIterable, Sendable {
-        case old = "Not opened for 6 months", twice = "Twice"
-        var words: BlockWords {
-            switch self {
-            case .old: BlockWords(names: [.unused: rawValue, .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["not opened for 6 months", "not opened"], .inUse: ["in use"], .unknown: ["can’t tell"]])
-            case .twice: BlockWords(names: [.unused: "Extra copy", .inUse: "Only copy"], labels: [.unused: ["of extra copies", "extra"], .inUse: ["only here once", "once"]])
-            }
-        }
-    }
+    static let words = BlockWords(names: [.unused: "Not opened for 6 months", .inUse: "Still in use", .unknown: "Can’t tell"], labels: [.unused: ["not opened for 6 months", "not opened"], .inUse: ["in use"], .unknown: ["can’t tell"]])
 
-    /// `twice` holds the extra copies, and is nil for the other question.
-    static func tree(_ items: [FileItem], projects: Set<String> = [], apps: [AppItem], twice: Set<String>? = nil, home: URL, now: Date = .now) -> Block {
+    static func tree(_ items: [FileItem], apps: [AppItem], home: URL, now: Date = .now) -> Block {
         typealias Thing = (id: String, bytes: Int, state: Block.State)
         let limit = limit(now), root = home.path
-        var inProjects = Inside(projects, under: home)
         func source(_ item: FileItem) -> Source {
             switch item.origin {
             case .screen: return Source(id: "screen", name: item.kind == .videos ? "Screen recordings" : "Screenshots", icon: item.kind == .videos ? .video : .photo)
@@ -25,7 +14,6 @@ enum FileBlocks {
             case .camera(let name): return Source(id: "camera \(name)", name: name, icon: item.kind == .videos ? .video : .photo)
             case nil: break
             }
-            if !projects.isEmpty, inProjects.holds(item.path) { return Source(id: "projects", name: "Your projects", icon: .folderGit) }
             let folders = item.path.dropFirst(root.count).split(separator: "/").dropLast()
             let folder = (item.isHidden ? folders.first { $0.hasPrefix(".") } : nil) ?? folders.first
             return folder.map { Source(id: "folder \($0)", name: String($0), icon: .folder) } ?? Source(id: "home", name: "Home folder", icon: .folder)
@@ -33,15 +21,14 @@ enum FileBlocks {
 
         var things: [Kind: [Source: [Thing]]] = [:]
         for item in items {
-            let state: Block.State = twice.map { $0.contains(item.path) ? .unused : .inUse } ?? item.state(limit)
-            things[Kind(item), default: [:]][source(item), default: []].append((item.path, item.size, state))
+            things[Kind(item), default: [:]][source(item), default: []].append((item.path, item.size, item.state(limit)))
         }
         var blocks = Kind.allCases.map { kind in
             let parts = (things[kind] ?? [:]).map { personal(Block(id: $0.key.id, name: $0.key.name, icon: $0.key.icon, noun: kind.noun, things: $0.value)) }
             return personal(Block(id: kind.rawValue, name: kind.rawValue, icon: kind.icon, noun: kind.noun, line: kind == .hidden ? "Put there by your apps and tools." : nil, parts: sorted(parts)))
         }
         blocks.append(personal(Block(id: Self.apps, name: Self.apps, icon: .appWindow, noun: "app", things: apps.map { app in
-            (app.path, app.size, twice == nil ? app.state(limit) : .inUse)
+            (app.path, app.size, app.state(limit))
         })))
         // What the person cannot see in the Finder comes last.
         let hidden = blocks.firstIndex { $0.id == Kind.hidden.rawValue }.map { blocks.remove(at: $0) }
