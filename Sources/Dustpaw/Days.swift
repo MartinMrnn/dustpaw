@@ -24,6 +24,35 @@ enum Days {
         var bytes: Int { files.reduce(0) { $0 + $1.size } + apps.reduce(0) { $0 + $1.size } + things.reduce(0) { $0 + $1.bytes } }
     }
 
+    /// With the biggest things of each part, by name.
+    private static func told(_ parts: [Block], _ day: Day, home: URL, limit: Date) -> [Block] {
+        var lines: [String: Block.Line] = [:]
+        for file in day.files { lines[file.path] = Block.Line(id: file.path, name: (file.path as NSString).lastPathComponent, place: place(of: file.path, in: home), date: file.added, bytes: file.size, state: file.state(limit)) }
+        for app in day.apps { lines[app.path] = Block.Line(id: app.path, name: URL(fileURLWithPath: app.path).deletingPathExtension().lastPathComponent, place: "", date: app.changed, bytes: app.size, state: app.state(limit)) }
+        for thing in day.things { lines[thing.id] = Block.Line(id: thing.id, name: thing.name, place: thing.name.hasPrefix(thing.group.name) ? "" : thing.group.name, date: thing.added!, bytes: thing.bytes, state: thing.state) }
+        func things(_ block: Block) -> [String] { block.things + block.parts.flatMap(things) }
+        return parts.map { part in
+            var part = part
+            part.lines = Array(things(part).compactMap { lines[$0] }.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }.prefix(12))
+            if part.id == FileBlocks.apps { part.line = "\(part.count) added or updated." }
+            if part.id == DevBlocks.Family.talks.rawValue { part.line = "\(count(part.count, part.noun))." }
+            return part
+        }
+    }
+    /// What came that day, in a sentence: "Mostly 12 apps: Paint, Notes and 10 others."
+    private static func story(_ day: Block) -> String {
+        guard day.count > 1 else { return "Only “\(day.parts[0].lines[0].name)”." }
+        func words(_ part: Block) -> String { part.id == DevBlocks.Family.projects.rawValue ? String(part.line.dropLast()).replacing(", ", with: " and ") : count(part.count, part.id == DevBlocks.Family.languages.rawValue ? "language" : part.noun) }
+        let first = day.parts[0]
+        func listed(_ names: [String]) -> String { names.formatted(.list(type: .and).locale(Dustpaw.english)) }
+        guard first.bytes * 2 > day.bytes else { return listed(day.parts.prefix(3).map(words)) + "." }
+        let start = (day.parts.count > 1 ? "Mostly " : "") + words(first)
+        // The names of files are long, and say little.
+        guard first.id == FileBlocks.apps else { return start + "." }
+        let names = first.lines.map(\.name)
+        return "\(start): \(listed(first.count > 3 ? names.prefix(2) + ["\(first.count - 2) others"] : names))."
+    }
+
     /// `counted` holds the projects, the conversations and the tools: what is inside counts with them. `isWhole` once everything has been read.
     static func years(_ files: [FileItem], _ apps: [AppItem], _ things: [DevBlocks.Thing], counted: Set<String> = [], isWhole: Bool, home: URL, now: Date = .now, calendar own: Calendar = .current) -> [Block] {
         let calendar = english(own)
@@ -34,14 +63,16 @@ enum Days {
         for app in apps { add(app.changed) { $0.apps.append(app) } }
         for thing in things { add(thing.added) { $0.things.append(thing) } }
 
+        let limit = FileBlocks.limit(now)
         // A Mac set up from another one got most of what it has in one day, and next to nothing before it.
         let sizes = days.mapValues(\.bytes), total = sizes.values.reduce(0, +)
         let setUp = isWhole ? sizes.first { one in one.value * 2 > total && sizes.reduce(0) { $1.key < one.key ? $0 + $1.value : $0 } * 10 < total }?.key : nil
 
         func block(_ date: Date, _ day: Day) -> Block {
-            let parts = FileBlocks.tree(day.files, apps: day.apps, home: home, now: now).parts + DevBlocks.tree(day.things, .family).parts, number = calendar.component(.day, from: date)
+            let parts = (FileBlocks.tree(day.files, apps: day.apps, home: home, now: now).parts + DevBlocks.tree(day.things, .family).parts).sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }, number = calendar.component(.day, from: date)
             let name = date == setUp ? "The day this Mac was set up" : "\(calendar.weekdaySymbols[calendar.component(.weekday, from: date) - 1]) \(number)"
-            var block = Block(id: "\(number)", name: name, noun: "item", parts: parts.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) })
+            var block = Block(id: "\(number)", name: name, noun: "item", parts: told(parts, day, home: home, limit: limit))
+            block.about = story(block)
             // Whose day it was: at least half of what came.
             var tools: [Owner: Int] = [:]
             for thing in day.things { if case .tool = thing.owner { tools[thing.owner, default: 0] += thing.bytes } }

@@ -32,6 +32,26 @@ private func years(_ files: [FileItem], _ apps: [AppItem] = [], _ things: [DevBl
     #expect(day.parts.map(\.isPersonal) == [false, true, true] && Days.words(day.parts[2]).label(.unused) == "not opened for 6 months" && Days.words(day).label(.unused) == "no longer used")
 }
 
+private func app(_ name: String, _ size: Int, _ time: String) -> AppItem { AppItem(path: "/Applications/\(name).app", version: "2", size: size, changed: at("2026-12-22T\(time):00Z"), opened: now, needsPassword: false) }
+
+@Test func aDaySaysWhatCame() throws {
+    let day = "2026-12-22T09:00:00Z", apps = [app("Paint", 90, "14:45"), app("Notes", 40, "18:00"), app("Maps", 30, "18:00"), app("Chess", 20, "18:00")]
+    func only(_ files: [FileItem], _ apps: [AppItem] = [], _ things: [DevBlocks.Thing] = []) throws -> Block { try #require(years(files, apps, things)[0].way(["12", "22"]).last) }
+    let whole = try only([file("Downloads/a.mov", 60, day), file("b.mov", 5, day)], apps, [copy("shop-app-2", 10, day)])
+    #expect(whole.about == "Mostly 4 apps: Paint, Notes, and 2 others." && whole.isStory)
+    #expect(whole.parts[0].line == "4 added or updated." && whole.parts[0].lines.map(\.name) == ["Paint", "Notes", "Maps", "Chess"] && whole.parts[0].lines[0].date == at("2026-12-22T14:45:00Z"))
+    #expect(whole.parts[1].lines.map(\.place) == ["Downloads", "Home folder"] && whole.parts[2].lines[0].name == "shop-app › shop-app-2" && whole.parts[2].lines[0].state == .unused)
+    #expect(try only([], Array(apps.prefix(3))).about == "3 apps: Paint, Notes, and Maps." && only([], Array(apps.prefix(1))).about == "Only “Paint”.")
+    #expect(try only([file("a.mov", 60, day), file("b.mov", 5, day)], Array(apps.suffix(2)), [copy("shop-app-2", 60, day)]).about == "2 videos, 1\u{00A0}AI\u{00A0}copy, and 2 apps.", "nothing is more than half of it")
+}
+
+/// Even with a single type of things: the day is what someone clicked.
+@Test func aDayIsNeverSkipped() throws {
+    let year = years([file("Downloads/a.mov", 60, "2026-12-22T09:00:00Z"), file("Downloads/b.mov", 5, "2026-12-22T09:00:00Z"), file("c.mov", 5, "2026-12-01T09:00:00Z")])[0]
+    #expect(year.opened(["12", "22"]) == ["12", "22"] && year.opened(["12"]) == ["12"])
+    #expect(year.opened(["12", "22", "Videos"]) == ["12", "22", "Videos", "folder Downloads"] && year.steps(["12", "22", "Videos", "folder Downloads"]).last == ["12", "22"])
+}
+
 @Test func whatHasNoDayIsLeftOut() {
     let day = "2026-12-01T09:00:00Z"
     #expect(years([file(".vm/disk.raw", 10, day, changed: "2026-12-20T09:00:00Z")]).isEmpty, "it grows all the time")

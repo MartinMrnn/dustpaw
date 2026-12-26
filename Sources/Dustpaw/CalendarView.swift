@@ -37,7 +37,7 @@ struct CalendarView: View {
             ZStack {
                 if let root = days.root {
                     BlocksView(root: root, words: Days.words) { block, state in
-                        if DevBlocks.opens(block) == nil { FilesList(block: block, state: state) } else { DevList(root: root, block: block, state: state) }
+                        if block.isStory { DayView(day: block) } else if DevBlocks.opens(block) == nil { FilesList(block: block, state: state) } else { DevList(root: root, block: block, state: state) }
                     }
                     .id(root.id).transition(.opacity)
                 } else if days.years == nil {
@@ -91,6 +91,8 @@ struct CalendarHead: View {
     /// "44 GB added or updated. 32 GB is no longer used."
     private func summary(_ block: Block) -> [String] {
         let size = brief(block.bytes)
+        // The colours are next to each thing.
+        if block.isStory { return ["\(size) added or updated.", block.about] }
         let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : "\(size) added or updated."
         guard let unused = block.sizes[.unused] else { return [first] }
         let much = unused == block.bytes ? "All of it" : brief(unused) == size ? "Nearly all of it" : brief(unused)

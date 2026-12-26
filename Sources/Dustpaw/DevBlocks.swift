@@ -39,6 +39,7 @@ enum DevBlocks {
         var added: Date?
         /// A newer version is out.
         var isLate = false
+        var name = ""
     }
 
     static func things(_ leftovers: [Leftover], _ programs: [Program], _ talks: [Conversation], _ gear: [Gear], sizes: [String: Int], owners: [String: Owner], newest: [String: Newest] = [:]) -> [Thing] {
@@ -52,14 +53,14 @@ enum DevBlocks {
             case .build: (Group(.builds, "", "Build files", "folder", .box, "Packages and compiled code. Your tools make them again when they need them."), nil)
             case .temporary: (Group(.temporary, "", "Temporary folders", "folder", .clock, "Where an AI tool puts its drafts during a conversation."), nil)
             }
-            return Thing(id: one.id, bytes: one.bytes, state: one.state, owner: one.owner, family: .projects, group: group, leaf: leaf, marks: [one.owner], added: one.added)
+            return Thing(id: one.id, bytes: one.bytes, state: one.state, owner: one.owner, family: .projects, group: group, leaf: leaf, marks: [one.owner], added: one.added, name: one.kind == .copy ? "\(one.name) › \((one.path as NSString).lastPathComponent)" : one.name)
         } + programs.map { one in
             let owner = owners[one.id] ?? .unknown
             return Thing(id: one.id, bytes: sizes[one.id] ?? 0, state: one.state(), owner: owner, family: one.language == nil ? .tools : .languages,
-                         group: one.language.map { Group(.languages, $0.rawValue, $0.rawValue, "version", .code, $0.about) } ?? Group(.tools, one.filter, one.filter, "tool", .terminalMenu, one.filterAbout), marks: [owner], added: one.installed, isLate: one.newer(newest) != nil)
+                         group: one.language.map { Group(.languages, $0.rawValue, $0.rawValue, "version", .code, $0.about) } ?? Group(.tools, one.filter, one.filter, "tool", .terminalMenu, one.filterAbout), marks: [owner], added: one.installed, isLate: one.newer(newest) != nil, name: one.title)
         } + talks.map { one in
             // Personal: never called unused.
-            Thing(id: one.id, bytes: one.bytes, state: .inUse, owner: .tool(one.tool), family: .talks, group: Group(.talks, one.tool.rawValue, one.tool.rawValue, "conversation", .messages, "What you and \(one.tool.rawValue) wrote to each other."), marks: [.tool(one.tool)], added: one.started)
+            Thing(id: one.id, bytes: one.bytes, state: .inUse, owner: .tool(one.tool), family: .talks, group: Group(.talks, one.tool.rawValue, one.tool.rawValue, "conversation", .messages, "What you and \(one.tool.rawValue) wrote to each other."), marks: [.tool(one.tool)], added: one.started, name: one.title)
         } + gear.map { one in
             Thing(id: one.id, bytes: one.bytes ?? 0, state: one.state(among: gear), owner: Owner(one), family: .gear, group: Group(.gear, one.kind.filter, one.kind.filter, String(one.kind.filter.lowercased().dropLast()), one.kind.icon, one.kind.about), marks: Set(one.tools.map(Owner.tool)), isLate: one.newer(newest) != nil)
         }
