@@ -5,20 +5,17 @@ import Observation
 @MainActor @Observable
 final class FilesModel {
     /// Nil until the first reading is over.
-    var scan: HomeScan? { didSet { draw() } }
+    var scan: HomeScan? { didSet { changes += 1 } }
     /// The files that are there more than once. Nil until someone asks.
-    var copies: [[FileItem]]? { didSet { draw() } }
-    var apps: [AppItem]? { didSet { draw() } }
-    /// How the page is cut.
-    enum Cut: String, CaseIterable { case kind = "Type", place = "Location", twice = "Duplicates" }
-    var cut = Cut.kind { didSet { if cut != oldValue, lens != (cut == .twice ? .twice : .old) { lens = cut == .twice ? .twice : .old } } }
-    /// What the page has in blue.
-    private(set) var lens = FileBlocks.Lens.old { didSet { draw(); if lens == .twice { read(olderThan: 3600) } } }
-    /// The page itself. It changes only when something on it does.
-    private(set) var blocks: Block?
-    /// What they have in blue: they come a little after the choice.
-    private(set) var drawn = FileBlocks.Lens.old
-    @ObservationIgnored private var drawing: Task<Void, Never>?
+    var copies: [[FileItem]]?
+    var apps: [AppItem]? { didSet { changes += 1 } }
+    /// Counts them, for the pages that sort these lists their own way.
+    private(set) var changes = 0
+    /// What the first reading has found so far: someone waits for that one, and sees the places grow.
+    private(set) var early: [FileItem] = []
+    /// What the page shows.
+    enum Cut: String, CaseIterable { case all = "All files", twice = "Duplicates" }
+    var cut = Cut.all { didSet { if cut == .twice, oldValue != .twice { read(olderThan: 3600) } } }
     private(set) var isReading = false
     private(set) var isComparing = false
     /// Files seen by the reading going on.
@@ -79,40 +76,22 @@ final class FilesModel {
             }
             if scan.map({ $0.date < .now - age }) ?? true {
                 (seen, isReading) = (0, true)
-                // Someone waits for the first one only, and sees its blocks grow.
                 let isFirst = scan == nil
                 scan = await Task.detached(priority: isFirst ? .userInitiated : .utility) {
                     var last = Date.now
                     return HomeScan.read(home) { seen, items in
                         guard last.timeIntervalSinceNow < -0.3 else { return }
                         last = .now
-                        let early = isFirst ? FileBlocks.tree(items, apps: [], home: home, now: .distantPast) : nil
-                        Task { @MainActor in self.seen = seen; if let early, self.scan == nil { self.blocks = early } }
+                        Task { @MainActor in self.seen = seen; if isFirst, self.scan == nil { self.early = items } }
                     }
                 }.value
-                isReading = false
+                (early, isReading) = ([], false)
                 readHidden()
             }
-            guard lens == .twice, let scan, copiesDate != scan.date else { return }
+            guard cut == .twice, let scan, copiesDate != scan.date else { return }
             (compared, isComparing) = (0, true)
             copies = await Task.detached(priority: .userInitiated) { HomeScan.copies(in: scan.items) { n in Task { @MainActor in self.compared = n } } }.value
             (copiesDate, isComparing) = (scan.date, false)
-        }
-    }
-
-    /// Cuts the page into blocks, away from the main thread. A page that would look the same is left alone.
-    private func draw() {
-        drawing?.cancel()
-        drawing = Task {
-            // Several lists may change in one go: only the last call is left.
-            guard !Task.isCancelled, let scan else { return }
-            let new = await Task.detached(priority: .userInitiated) { [apps, copies, lens, home] in
-                FileBlocks.tree(scan.items, projects: Set(scan.pieces.filter { $0.kind == .project }.map(\.path)), apps: apps ?? [],
-                                twice: lens == .twice ? Set((copies ?? []).flatMap { $0.dropFirst().map(\.path) }) : nil, home: home)
-            }.value
-            guard !Task.isCancelled else { return }
-            if new != blocks { blocks = new }
-            if drawn != lens { drawn = lens }
         }
     }
 

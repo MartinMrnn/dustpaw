@@ -57,7 +57,7 @@ struct WelcomeView: View {
         withAnimation(.spring(duration: 0.35, bounce: 0)) { pull = 0 }
         go(welcome.index + by)
     }
-    /// The files come out of the cat, stand in blocks, then find their places.
+    /// The files come out of the cat, then find their places.
     private func play(_ page: Welcome.Page) async {
         func after(_ seconds: Double, _ next: KindsArt.Spread) async {
             if !reduceMotion { try? await Task.sleep(for: .seconds(seconds)) }
@@ -67,9 +67,7 @@ struct WelcomeView: View {
         case .hello:
             // The cat first.
             if spread == .inside { await after(0.9, .around); if !Task.isCancelled, !reduceMotion { CatWebView.current?.play("hop") } } else { spread = .around }
-        case .files:
-            spread = .kinds
-            await after(2.2, .places)
+        case .files: spread = .places
         default: spread = .gone
         }
     }
@@ -109,7 +107,7 @@ struct WelcomeView: View {
         let number = [3: "three", 4: "four", 5: "five"][welcome.gates.count] ?? "\(welcome.gates.count)"
         switch page {
         case .hello: return ("Meet Dustpaw.", "See what fills your Mac, and choose what goes.")
-        case .files: return ("What do you keep, and where?", "Files sorts it by type, or by location.\nBlue is what you have not opened for 6 months.")
+        case .files: return ("What do you keep, and where?", "Files shows what fills each place of your Mac.\nBlue is what you have not opened for 6 months.")
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
         case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")
@@ -203,17 +201,17 @@ struct PageDots: View {
 
 // MARK: Files
 
-/// Six kinds of files: around the cat, then in blocks, then where they are on the Mac.
+/// Six kinds of files: around the cat, then where they are on the Mac.
 private struct KindsArt: View {
-    enum Spread { case inside, around, kinds, places, gone }
-    private struct Kind { let icon: Icon, name: String, place: String, height: Double, unused: Double, spot: CGRect, angle: Double }
+    enum Spread { case inside, around, places, gone }
+    private struct Kind { let icon: Icon, place: String, unused: Double, spot: CGRect, angle: Double }
     private static let all: [Kind] = [
-        Kind(icon: .video, name: "Videos", place: "Movies", height: 290, unused: 0.62, spot: CGRect(x: 10, y: 30, width: 160, height: 150), angle: 152),
-        Kind(icon: .photo, name: "Photos", place: "Pictures", height: 232, unused: 0.36, spot: CGRect(x: 178, y: 109, width: 180, height: 71), angle: 28),
-        Kind(icon: .document, name: "Documents", place: "Documents", height: 186, unused: 0.5, spot: CGRect(x: 348, y: 30, width: 162, height: 71), angle: 196),
-        Kind(icon: .appWindow, name: "Apps", place: "Applications", height: 150, unused: 0.3, spot: CGRect(x: 178, y: 30, width: 162, height: 71), angle: -16),
-        Kind(icon: .music, name: "Music", place: "Music", height: 112, unused: 0.4, spot: CGRect(x: 366, y: 109, width: 144, height: 71), angle: 112),
-        Kind(icon: .folder, name: "Hidden", place: "App data", height: 136, unused: 0, spot: CGRect(x: 10, y: 226, width: 190, height: 64), angle: 68)
+        Kind(icon: .video, place: "Movies", unused: 0.62, spot: CGRect(x: 10, y: 30, width: 160, height: 150), angle: 152),
+        Kind(icon: .photo, place: "Pictures", unused: 0.36, spot: CGRect(x: 178, y: 109, width: 180, height: 71), angle: 28),
+        Kind(icon: .document, place: "Documents", unused: 0.5, spot: CGRect(x: 348, y: 30, width: 162, height: 71), angle: 196),
+        Kind(icon: .appWindow, place: "Applications", unused: 0.3, spot: CGRect(x: 178, y: 30, width: 162, height: 71), angle: -16),
+        Kind(icon: .music, place: "Music", unused: 0.4, spot: CGRect(x: 366, y: 109, width: 144, height: 71), angle: 112),
+        Kind(icon: .folder, place: "App data", unused: 0, spot: CGRect(x: 10, y: 226, width: 190, height: 64), angle: 68)
     ]
     @Binding var spread: Spread
     let isHere: Bool
@@ -230,31 +228,24 @@ private struct KindsArt: View {
             }
             .opacity(isPlaces ? 1 : 0).animation(isPlaces ? .easeOut(duration: 0.3).delay(0.1) : .easeIn(duration: 0.15), value: isPlaces)
             ForEach(Self.all.indices, id: \.self) { n in tile(n) }
-            Choice(options: [(false, "Type"), (true, "Location")], chosen: Binding { isPlaces } set: { spread = $0 ? .places : .kinds })
-                .fixedSize().position(x: set.art.midX, y: set.art.minY - 30)
-                .opacity(isHere ? 1 : 0).animation(.easeOut(duration: 0.2), value: isHere)
         }
         .allowsHitTesting(isHere).accessibilityHidden(true)
     }
 
     private func tile(_ n: Int) -> some View {
-        let kind = Self.all[n], frame = frame(n), isBlock = spread != .around && spread != .inside, isPlace = spread == .places || spread == .gone, isDark = isPlace && n == 5
+        let kind = Self.all[n], frame = frame(n), isPlace = spread == .places || spread == .gone, isDark = isPlace && n == 5
         let head = 38.0, isSeen = spread != .inside && spread != .gone
-        let shape = RoundedRectangle(cornerRadius: isBlock ? 9 : 12)
+        let shape = RoundedRectangle(cornerRadius: isPlace ? 9 : 12)
         return ZStack(alignment: .topLeading) {
-            isDark ? Color(hex: 0x303A46) : isBlock && !isPlace ? Theme.backdrop : .white
-            Rectangle().fill(Theme.accent).frame(height: isBlock ? max(0, frame.height - (isPlace ? head : 66)) * kind.unused : 0).frame(maxHeight: .infinity, alignment: .bottom)
+            isDark ? Color(hex: 0x303A46) : .white
+            Rectangle().fill(Theme.accent).frame(height: isPlace ? max(0, frame.height - head) * kind.unused : 0).frame(maxHeight: .infinity, alignment: .bottom)
             IconView(kind.icon).foregroundStyle(isDark ? .white : Theme.accent)
-                .offset(x: isBlock ? isPlace ? 10 : 8 : (frame.width - 20) / 2, y: isBlock ? 10 : (frame.height - 20) / 2)
-            ZStack(alignment: .topLeading) {
-                Text(kind.name).opacity(isPlace ? 0 : 1)
-                Text(kind.place).opacity(isPlace ? 1 : 0)
-            }
-            .font(.system(size: 12, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text).lineLimit(1).minimumScaleFactor(0.75)
-            .frame(width: max(0, frame.width - (isPlace ? 40 : 12)), alignment: .leading).offset(x: isPlace ? 36 : 8, y: isPlace ? 12 : 38).opacity(isBlock ? 1 : 0)
+                .offset(x: isPlace ? 10 : (frame.width - 20) / 2, y: isPlace ? 10 : (frame.height - 20) / 2)
+            Text(kind.place).font(.system(size: 12, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text).lineLimit(1).minimumScaleFactor(0.75)
+            .frame(width: max(0, frame.width - 40), alignment: .leading).offset(x: 36, y: 12).opacity(isPlace ? 1 : 0)
         }
         .frame(width: frame.width, height: frame.height, alignment: .topLeading).clipShape(shape)
-        .background { shape.fill(.white).shadow(color: Theme.text.opacity(isBlock ? 0 : 0.14), radius: 5, y: 2) }
+        .background { shape.fill(.white).shadow(color: Theme.text.opacity(isPlace ? 0 : 0.14), radius: 5, y: 2) }
         .modifier(Floats(isOn: spread == .around && !reduceMotion, seconds: 2.1 + Double(n) * 0.17))
         .scaleEffect(spread == .inside ? 0.5 : 1).opacity(isSeen ? 1 : 0)
         .position(x: frame.midX, y: frame.midY)
@@ -270,7 +261,6 @@ private struct KindsArt: View {
             let side = 48 * k, center = CGPoint(x: set.size.width / 2, y: art.midY + 26 * k), angle = kind.angle * .pi / 180, isOut = spread == .around
             let x = isOut ? 268 * k * cos(angle) : 0, y = isOut ? 104 * k * sin(angle) : 0
             return CGRect(x: center.x + x - side / 2, y: center.y + y - side / 2, width: side, height: side)
-        case .kinds: return inside(CGRect(x: Double(n) * 88, y: 300 - kind.height, width: 80, height: kind.height))
         case .places: return inside(kind.spot)
         case .gone: return inside(kind.spot.offsetBy(dx: reduceMotion ? 0 : -64, dy: 0))
         }

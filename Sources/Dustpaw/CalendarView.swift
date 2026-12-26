@@ -42,7 +42,7 @@ struct CalendarView: View {
             ZStack {
                 if let root = days.root {
                     BlocksView(root: root, words: Days.words) { block, state in
-                        if DevBlocks.opens(block) == nil { FilesList(block: block, state: state, lens: .old) } else { DevList(root: root, block: block, state: state) }
+                        if DevBlocks.opens(block) == nil { FilesList(block: block, state: state) } else { DevList(root: root, block: block, state: state) }
                     }
                     .id("\(days.drawn) \(root.id)").transition(.opacity)
                 } else if days.years == nil {
@@ -55,7 +55,8 @@ struct CalendarView: View {
         }
         .modifier(ReadsAll())
         .onAppear { QuickLook.shared.close() }
-        .onChange(of: [files.blocks, ai.blocks], initial: true) { days.draw(files, ai) }
+        .onChange(of: files.changes, initial: true) { days.draw(files, ai) }
+        .onChange(of: ai.blocks) { days.draw(files, ai) }
         .onChange(of: [files.scan?.date, ai.date]) { days.draw(files, ai) }
         .onChange(of: days.pick) { days.draw(files, ai) }
     }

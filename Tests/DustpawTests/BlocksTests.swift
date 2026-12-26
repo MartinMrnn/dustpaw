@@ -76,7 +76,7 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 }
 
 @Test func voiceOverSaysWhatTheColoursSay() {
-    let block = Block(id: "p", name: "Projects", parts: [leaf("a", 29_500_000_000, 4_700_000_000)]), words = FileBlocks.Lens.old.words
+    let block = Block(id: "p", name: "Projects", parts: [leaf("a", 29_500_000_000, 4_700_000_000)]), words = FileBlocks.words
     #expect(spoken(block, words).replacing("\u{00A0}", with: " ") == "Projects, 34.2 GB, 29.5 GB not opened for 6 months")
     #expect(spoken(leaf("a", 0, 5_000_000), words).replacing("\u{00A0}", with: " ") == "a, 5 MB")
 }
@@ -104,9 +104,9 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
                  file("code/shop/assets/e.mov", 7), file("code/note.mov", 6), file("Documents/f.pdf", 30, .documents), file("code/g.ts", 3, .developer), file(".tool/deep/h.bin", 500, used: long, .documents)]
     let apps = [AppItem(path: "/Applications/Old.app", version: nil, size: 60, changed: long, opened: long, needsPassword: false), AppItem(path: "/Applications/New.app", version: nil, size: 10, changed: .now, opened: nil, needsPassword: false),
                 AppItem(path: "/Applications/Odd.app", version: nil, size: 1, changed: long, opened: nil, needsPassword: false)]
-    let root = FileBlocks.tree(items, projects: ["/home/code/shop"], apps: apps, home: home)
+    let root = FileBlocks.tree(items, apps: apps, home: home)
     #expect(root.parts.map(\.name) == ["Videos", "Apps", "Documents", "Hidden files"], "without the empty ones, the hidden ones last")
-    #expect(root.parts[0].parts.map(\.name) == ["Movies", "Screen recordings", "example.com", "Your projects", "code", "Home folder"])
+    #expect(root.parts[0].parts.map(\.name) == ["Movies", "code", "Screen recordings", "example.com", "Home folder"])
     #expect(root.parts[0].sizes == [.unused: 50, .inUse: 55] && root.parts[0].line == "7 videos.")
     #expect(root.parts[1].sizes == [.unused: 60, .inUse: 10, .unknown: 1] && root.parts[2].bytes == 33)
     #expect(root.parts[3].sizes == [.unknown: 500] && root.parts[3].parts.map(\.name) == [".tool"], "never blue: only the app knows")
@@ -122,12 +122,6 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let day = 86400.0
     func unused(_ days: Double) -> Bool { FileBlocks.tree([file("a.mov", used: .now - days * day)], apps: [], home: home).sizes[.unused] != nil }
     #expect(!unused(178) && unused(186))
-}
-
-@Test func twiceAlwaysKeepsOne() {
-    let items = [file("a.mov", 50), file("b/a.mov", 50), file("c/a.mov", 50), file("d.mov", 9, used: long)]
-    let root = FileBlocks.tree(items, apps: [], twice: ["/home/b/a.mov", "/home/c/a.mov"], home: home)
-    #expect(root.sizes == [.unused: 100, .inUse: 59], "an old file is not in blue here")
 }
 
 @Test func aReadingSaysHowOldItIs() {
@@ -167,26 +161,28 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     try FileManager.default.createDirectory(at: place.appending(path: "Movies"), withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: place) }
     try Data(repeating: 1, count: 1_100_000).write(to: place.appending(path: "Movies/a.mov"))
-    let files = FilesModel(home: place)
+    let files = FilesModel(home: place), rooms = MapModel(), ai = AIModel(home: place)
     files.open()
     func wait(_ until: () -> Bool) async throws { for _ in 0..<500 where !until() { try await Task.sleep(for: .milliseconds(10)) } }
-    try await wait { files.blocks?.count == 1 && files.scan != nil }
-    let date = files.scan!.date
+    try await wait { files.scan != nil }
+    rooms.draw(files, ai); try await wait { rooms.map?.root.count == 1 }
+    let date = files.scan!.date, changes = files.changes
     nonisolated(unsafe) var isDrawnAgain = false
-    withObservationTracking { _ = files.blocks } onChange: { isDrawnAgain = true }
+    withObservationTracking { _ = rooms.map } onChange: { isDrawnAgain = true }
     files.readAgain()
-    try await wait { files.scan!.date != date }; try await Task.sleep(for: .milliseconds(100))
-    #expect(files.scan!.date != date && !isDrawnAgain)
+    try await wait { files.scan!.date != date }; rooms.draw(files, ai); try await Task.sleep(for: .milliseconds(100))
+    #expect(files.scan!.date != date && files.changes > changes && !isDrawnAgain)
     try Data(repeating: 2, count: 1_100_000).write(to: place.appending(path: "Movies/b.mov"))
-    files.readAgain(); try await wait { files.blocks?.count == 2 }
-    #expect(isDrawnAgain && files.blocks?.count == 2)
+    files.readAgain(); try await wait { files.scan!.items.count == 2 }
+    rooms.draw(files, ai); try await wait { rooms.map?.root.count == 2 }
+    #expect(isDrawnAgain && rooms.map?.root.count == 2)
 }
 
 /// The numbers a zoom moves are drawn, not worked out: the page under it is not built again.
 @MainActor @Test func aPageOfBlocksIsQuickToBuild() throws {
     let root = Block(id: "", name: "", parts: (0..<30).map { n in Block(id: "b\(n)", name: "b\(n)", parts: (0..<200).map { leaf("p\($0)", 100 + n, 50) }) })
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
-    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.Lens.old.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
+    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
     // A slow machine must not fail it: what counts is that 8 times more things take about 8 times longer, not 64. Only its own work is timed, not its wait for the processor.
     func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }

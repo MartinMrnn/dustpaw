@@ -2,7 +2,7 @@ import Foundation
 
 /// What is still on this Mac, by the day it arrived: years, then months, days, and the same blocks as on the other pages.
 enum Days {
-    static func words(_ block: Block?) -> BlockWords { block?.isPersonal == true ? FileBlocks.Lens.old.words : DevBlocks.words }
+    static func words(_ block: Block?) -> BlockWords { block?.isPersonal == true ? FileBlocks.words : DevBlocks.words }
 
     /// What the page shows.
     enum Pick: String, CaseIterable, Sendable {

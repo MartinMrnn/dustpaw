@@ -61,15 +61,13 @@ It looks for small fixes, such as hidden files left on your USB drives or settin
 
 ### Shows what is on your Mac
 
-**Files** is a place to look around, not a scan. What you keep is in a few blocks: videos, photos, music, documents, apps, and the hidden files your tools put there. The bigger the block, the more space it takes. Blue is what you have not opened for 6 months. Grey is still in use, and stripes mean that nobody can tell. **Duplicates** asks another question of the same blocks: what is there more than once.
+**Files** is a place to look around, not a scan. It shows your Mac from above: what the Finder shows, and what stays hidden. The bigger the place, the more space it takes. Blue is what you have not opened for 6 months. Each place keeps its spot from one day to the next. Next to it, you read what it is, who puts things there, whether you can remove them, and how much it grew since the last time.
 
-![Files: six blocks for videos, apps, documents, photos, music and hidden files, with what was not opened for 6 months in blue](docs/files.png)
+![Files: seven places and a door in what the Finder shows, six in what stays hidden, and Movies, that grew by 20 GB in ten days](docs/files.png)
 
-Click a block to go inside: your videos open by camera, by site or by folder, then as a list. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow in front of the path, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview, when it was created, changed and opened, then open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back. The last copy of a duplicate always stays.
+Click a place to go inside: your videos, documents, photos and music are in blocks, that open by camera, by site or by folder, then as a list. Grey is still in use, and stripes mean that nobody can tell. Move over a block to see what it holds. The arrows and Return work too. To go back, use the arrow in front of the path, ⌘[, or two fingers to the right on the trackpad: the page follows them. In a list, pick a file to see a preview, when it was created, changed and opened, then open it, show it in the Finder, or move it to the Trash (⌘⌫). Press the space bar to see it bigger, as in the Finder. **Undo** brings the last one back.
 
-**Location** shows the same files where they are: what the Finder shows, and what stays hidden. Each place keeps its spot from one day to the next. Click one to go inside. Next to it, you read what it is, who puts things there, whether you can remove them, and how much it grew since the last time.
-
-![Files, by location: seven places and a door in what the Finder shows, six in what stays hidden, and Movies, that grew by 20 GB in ten days](docs/places.png)
+**Duplicates** lists the files that are there more than once, wherever they are. The last copy always stays.
 
 A place with a dashed edge is a door: what it holds is listed on another page, **AI and dev** or **Clean**, and the arrow at the top left brings you back. **Find anything** looks for a file, an app, a project, a tool or a conversation by its name, and opens the list it is in.
 
@@ -166,7 +164,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 - The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
-- **Location** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
+- **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
 </details>
 
@@ -176,7 +174,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents, Downloads and the libraries of Photos, Music and TV, and nothing reads them until you have answered the welcome page. See `Welcome.swift`. The page names what it could not read.
 - Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. AI and dev shows the projects, the builds, and the temporary folders of AI tools. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
 - A file is blue when it was changed, created and added to its folder more than 6 months ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
-- Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder, or in “Your projects”.
+- Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder.
 - Only files over 1 MB count. A list shows the 500 biggest of its block.
 - Duplicates have the same content, compared in full, whatever their names.
 - Files that stayed in iCloud are not downloaded. See `Files.swift`.

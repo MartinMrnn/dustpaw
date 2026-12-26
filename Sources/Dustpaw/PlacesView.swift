@@ -28,13 +28,14 @@ final class MapModel {
     func draw(_ files: FilesModel, _ ai: AIModel) {
         drawing?.cancel()
         drawing = Task {
-            guard !Task.isCancelled, let scan = files.scan else { return }
-            let home = files.home, apps = files.apps ?? [], pieces = scan.pieces + (files.hidden?.pieces ?? []), own = ai.onMap
-            // Until all is read, a room weighs less than it does.
-            let isWhole = files.hidden != nil && files.apps != nil && ai.date != nil && !files.isReading && !ai.isReading && !scan.refused.contains { FilesModel.asked(in: home).contains($0.path) }
+            let scan = files.scan, items = scan?.items ?? files.early
+            guard !Task.isCancelled, scan != nil || !items.isEmpty else { return }
+            let home = files.home, apps = files.apps ?? [], pieces = (scan?.pieces ?? []) + (files.hidden?.pieces ?? []), own = ai.onMap
+            // Until all is read, a room weighs less than it does, and nothing is said to be old.
+            let isWhole = scan != nil && files.hidden != nil && files.apps != nil && ai.date != nil && !files.isReading && !ai.isReading && !(scan?.refused ?? []).contains { FilesModel.asked(in: home).contains($0.path) }
             let (new, isNew) = await Task.detached(priority: .userInitiated) { [map] in
                 let bundles = Dictionary(apps.compactMap { app in Bundle(path: app.path)?.bundleIdentifier.map { ($0, app.path) } }) { first, _ in first }
-                let new = RoomMap(scan.items, apps, own.things, pieces, leftovers: own.leftovers, names: own.names, held: own.held, bundles: bundles, home: home)
+                let new = RoomMap(items, apps, own.things, pieces, leftovers: own.leftovers, names: own.names, held: own.held, bundles: bundles, home: home, now: scan == nil ? .distantPast : .now)
                 return (new, new != map)
             }.value
             guard !Task.isCancelled else { return }
@@ -83,18 +84,18 @@ struct PlacesView: View {
                 if map.root.parts.isEmpty { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
                 else if model.trail.isEmpty { Plan(map: map).transition(.opacity) } else {
                     BlocksView(root: map.inside, words: Days.words) { block, state in
-                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state, lens: .old) }
+                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state) }
                     }
                     .transition(.opacity)
                 }
             } else { Color.clear }
         }
         .animation(.easeOut(duration: 0.2), value: model.trail.isEmpty)
-        .modifier(ReadsAll())
         .onAppear { if files.storage == nil { Task { await files.weigh(isWhole: false) } } }
         .onDisappear { rooms.search = "" }
-        .onChange(of: [files.blocks, ai.blocks], initial: true) { rooms.draw(files, ai) }
-        .onChange(of: [files.scan?.date, files.hidden?.date, ai.date]) { rooms.draw(files, ai) }
+        .onChange(of: [files.changes, files.early.count], initial: true) { rooms.draw(files, ai) }
+        .onChange(of: ai.blocks) { rooms.draw(files, ai) }
+        .onChange(of: [files.hidden?.date, ai.date]) { rooms.draw(files, ai) }
     }
 }
 
