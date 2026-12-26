@@ -87,9 +87,9 @@ The rest opens on a list. A command line tool says what it does, when it last ra
 
 ### Shows where everything is
 
-**Map** is your Mac seen from above, in two blocks: what the Finder shows, and what stays hidden. Each room keeps its place from one day to the next, and blue rises in it with what is no longer used. The cat stands on the room you look at. Next to it, you read what that room is, who puts things there, whether you can remove them, and how much it grew since the last time. Click a room to go inside.
+**Map** is your Mac seen from above, in two blocks: what the Finder shows, and what stays hidden. Each room keeps its place from one day to the next, and blue rises in it with what is no longer used. Next to it, you read what each room is, who puts things there, whether you can remove them, and how much it grew since the last time. Click a room to go inside.
 
-![The Map: eight rooms the Finder shows, six it hides, and the cat on the Movies room, that grew by 20 GB in ten days](docs/map.png)
+![The Map: eight rooms the Finder shows, six it hides, and the Movies room, that grew by 20 GB in ten days](docs/map.png)
 
 **Find on the map** looks for a file, an app, a project, a tool or a conversation by its name, and shows the room it is in.
 

@@ -9,28 +9,26 @@ struct HeroView: View {
     @Environment(Model.self) private var model
     @Environment(FilesModel.self) private var files
     @Environment(AIModel.self) private var ai
-    @Environment(MapModel.self) private var rooms
     @Environment(\.controlActiveState) private var activeState
     @State private var isConfirming = false
     @State private var isConfirmed = false
 
     var body: some View {
-        let mood = model.mood, perch = stage == nil && model.page == .map && model.trail.isEmpty ? rooms.perch : nil, cat = stage.map { 330 * $0.scale } ?? (perch == nil ? height - 8 : Perched.size)
+        let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
         // It looks around while it reads for the first time.
         let act = [.files, .calendar, .map].contains(model.page) && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: act, framesPerSecond: model.page.isList ? 2 : act == .asleep ? 10 : activeState == .inactive ? 12 : 30, isOutlined: perch != nil)
+            CatView(act: act, framesPerSecond: model.page.isList ? 2 : act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
                     // Contact shadow: puts the cat on the ground.
                     Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058)
                         // The three dots and the "!" float.
-                        .opacity(act == .busy || act == .failed || perch != nil ? 0 : 1)
+                        .opacity(act == .busy || act == .failed ? 0 : 1)
                 }
-                .background { DotHalo(scale: cat / 154).opacity(perch == nil ? 1 : 0) }
-                .modifier(Perched(at: perch, size: CGSize(width: cat * 1.1, height: cat), height: height))
+                .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
             if model.page == .files { FilesHead() } else if model.page == .dev { DevHead() } else if model.page == .calendar { CalendarHead() } else if model.page == .map { MapHead() } else { Words(scale: stage?.scale, isNarrow: isNarrow) }
             if stage == nil, !model.page.hasBlocks { Spacer(minLength: 0) }
@@ -191,24 +189,5 @@ private struct ScoreRing: View {
         .help("Health score")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Mole health score").accessibilityValue("\(score) out of 100")
-    }
-}
-
-/// The same cat, small, on a room of the map. The words take its place next to the title.
-private struct Perched: ViewModifier {
-    /// Its feet, from the top left of the page. Nil at home.
-    let at: CGPoint?
-    let size: CGSize
-    /// Of the hero.
-    let height: CGFloat
-    static let size = 50.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .offset(at.map { CGSize(width: $0.x - 12 - size.width / 2, height: $0.y - size.height * 0.442 - height / 2 - 4) } ?? .zero)
-            .padding(.trailing, at == nil ? 0 : -size.width - 2)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: at)
-            .onChange(of: at) { if at != nil, !reduceMotion { CatWebView.current?.play("hop") } }
     }
 }
