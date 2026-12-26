@@ -119,6 +119,7 @@ final class ToolMac {
     try mac.program("~/.local/bin/alone"); try mac.write("~/.local/bin/env"); try mac.link("~/.local/bin/lost", to: "~/Developer/gone"); try mac.program("~/.local/kit/bin/kit"); try mac.link("~/.local/bin/kit", to: "~/.local/kit/bin/kit"); try mac.program("~/.local/bin/mo")
     #expect(mac.all().map(\.name) == ["alone", "kit", "lost", "mo"])
     let alone = try mac.one("alone"), kit = try mac.one("kit"), lost = try mac.one("lost"), mole = try mac.one("mo")
+    #expect(alone.maker == nil, "nobody signed it")
     #expect(alone.installer == nil && alone.items.count == 1 && alone.command == nil && alone.use == .never)
     #expect(kit.items.isEmpty && kit.command == nil && kit.parts == [], "only a link: what is behind stays")
     #expect(lost.isGone && lost.items.map(\.lastPathComponent) == ["lost"] && lost.signal() == .gone)
@@ -181,7 +182,9 @@ final class ToolMac {
     func values(_ one: Program) -> [String] { one.facts(home: home).map { "\($0.name): \($0.value)" } }
     #expect(values(Program(name: "video", installer: .homebrew, file: URL(fileURLWithPath: "/opt/homebrew/Cellar/video"), version: "8.1", commands: ["a", "b", "c", "d", "e"], installed: day, neededBy: ["subtitles"], others: 2))
         == ["Installed by: Homebrew", "Version: 8.1", "Installed: \(date(day))", "Type: a, b, c and 2 more", "Came along: 2 others", "Needed by: subtitles", "Where: opt › homebrew › Cellar"])
-    #expect(values(Program(name: "x", installer: nil, file: home.appending(path: ".local/bin/x"), commands: ["x"])) == ["Installed by: Unknown, it left no note", "Type: x", "Where: .local › bin"])
+    #expect(values(Program(name: "x", installer: nil, file: home.appending(path: ".local/bin/x"), commands: ["x"])) == ["Installed by: A script or a download", "Type: x", "Where: .local › bin"])
+    var signed = Program(name: "x", installer: nil, file: home.appending(path: ".local/bin/x")); signed.maker = "Some Company, Inc."
+    #expect(values(signed) == ["Installed by: A script or a download", "Made by: Some Company, Inc.", "Where: .local › bin"] && signed.filter == "By hand")
     #expect(values(Program(name: "Python 3.9 libraries", installer: .pip, file: home.appending(path: "Library/Python/3.9"), commands: ["pillow"]))[1] == "Asked for: pillow")
     var lost = Program(name: "x", installer: nil, file: home)
     #expect(lost.risks.count == 1 && Program(name: "x", installer: .go, file: home).risks.isEmpty)
@@ -206,4 +209,11 @@ final class ToolMac {
     #expect(both.back == ["pnpm install", "uv sync"] && both.bytes > first.bytes)
     let words = shop.facts(size: 1, libraries: .init(bytes: 612_000_000, back: ["npm install"]), pending: nil, home: mac.home).first { $0.name == "Libraries" }?.value
     #expect(words == "\(bytes(612_000_000)), “npm install” brings them back")
+}
+
+@Test func aSignatureNamesTheMaker() {
+    #expect(Programs.developer("Developer ID Application: Some Company, Inc. (AB12CD34EF)") == "Some Company, Inc.")
+    #expect(Programs.developer("Developer ID Application: One (Two) (AB12CD34EF)") == "One (Two)")
+    #expect(["Software Signing", "Developer ID Application: Me", "Apple Development: me (AB12CD34EF)"].compactMap(Programs.developer).isEmpty)
+    #expect(Programs.maker(of: URL(fileURLWithPath: "/bin/ls")) == nil && Programs.maker(of: URL(fileURLWithPath: "/no/such/tool")) == nil)
 }

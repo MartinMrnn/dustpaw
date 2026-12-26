@@ -25,7 +25,7 @@ struct ProgramsList: View {
             value: "Last used", sort: .value, filters: block.filters + late(block), things: "tools", empty: .init(icon: .terminalMenu, title: "No tools left"),
             entries: (ai.programs ?? []).filter { wanted.contains($0.id) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }.map { one in
                 let removal = one.removal(ai.starter)
-                return Entry(id: one.id, name: one.name, detail: [one.installer?.rawValue ?? "Installer unknown", one.newer(ai.newest).map { one.version == nil ? "Has an update" : "\(one.version!) → \($0)" }].compactMap { $0 }.joined(separator: " · "), value: one.use.words, order: one.use.order,
+                return Entry(id: one.id, name: one.name, detail: [one.installer?.rawValue ?? one.maker ?? "By hand", one.newer(ai.newest).map { one.version == nil ? "Has an update" : "\(one.version!) → \($0)" }].compactMap { $0 }.joined(separator: " · "), value: one.use.words, order: one.use.order,
                       size: ai.sizes[one.id].map(Double.init), filters: Optional(one.state()).filters.union(one.newer(ai.newest) == nil ? [] : [updateFilter]), tools: one.tools, canLeave: removal.isOurs, leaving: removal.title)
             })
     }
@@ -47,6 +47,9 @@ private struct ProgramDetails: View {
             case .copy(let command): VStack(alignment: .leading, spacing: 6) { Text("To update it, paste this in Terminal.").font(Theme.caption).foregroundStyle(Theme.secondary); CommandToCopy(command: command).id(command) }
             case .trash, .never: EmptyView()
             }
+        }
+        if program.installer == nil, !program.isGone, program.neededBy != ["Dustpaw"] {
+            Text("No installer keeps track of it, so Dustpaw can’t see its updates. If it doesn’t update itself, run the command that installed it again.").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
         let removal = program.removal(ai.starter)
         if case .copy(let command) = removal {
@@ -105,12 +108,14 @@ extension Program {
         case .homebrew: "Homebrew"
         case .npm: "npm"
         case .uv, .pipx, .pip: "Python"
-        default: "Others"
+        case nil: "By hand"
+        case .pnpm, .bun, .rust, .go: "Others"
         }
     }
 
     func facts(home: URL) -> [(name: String, value: String)] {
-        var facts = [("Installed by", installer?.rawValue ?? "Unknown, it left no note")]
+        var facts = [("Installed by", installer?.rawValue ?? "A script or a download")]
+        if let maker { facts.append(("Made by", maker)) }
         if let version { facts.append(("Version", version)) }
         if let installed { facts.append(("Installed", date(installed))) }
         if !commands.isEmpty { facts.append((installer == .pip ? "Asked for" : "Type", commands.count > 4 ? commands.prefix(3).joined(separator: ", ") + " and \(commands.count - 3) more" : commands.joined(separator: ", "))) }

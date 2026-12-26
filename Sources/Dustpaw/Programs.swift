@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// One tool that runs by its name in a terminal, or the libraries of one Python.
 struct Program: Identifiable, Sendable {
@@ -27,6 +28,8 @@ struct Program: Identifiable, Sendable {
     var command: String?
     /// The same, to update it. It is also its name for good.
     var upgrade: String?
+    /// Who signed it, for the ones without an installer.
+    var maker: String?
     /// Its page on GitHub: "owner/name".
     var site: String?
     /// It does not come from the public shop of its installer: nobody else hears its name.
@@ -228,6 +231,7 @@ struct Programs: Sendable {
             if isLink, !FileManager.default.fileExists(atPath: file.path) { (one.isGone, one.parts, one.items) = (true, [], [file]); return one }
             guard isProgram(real), !known.contains(where: (real.path + "/").hasPrefix) else { return nil }
             one.use = Self.use(of: [real])
+            one.maker = Self.maker(of: real)
             // Behind a link, there may be a whole folder that nobody described.
             if isLink { one.parts = [] } else { one.items = [file] }
             return one
@@ -245,6 +249,18 @@ struct Programs: Sendable {
         // It was moved here with an older date: that one may come from another Mac.
         return dates.isEmpty || dates.contains { $0.added.timeIntervalSince($0.run) > 3600 } ? .unknown : .never
     }
+
+    /// The developer Apple gave the certificate to. The file is not read whole, and nothing goes online.
+    static func maker(of program: URL) -> String? {
+        var code: SecStaticCode?, rule: SecRequirement?, info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(program as CFURL, [], &code) == errSecSuccess, let code, SecRequirementCreateWithString("anchor apple generic" as CFString, [], &rule) == errSecSuccess,
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSBasicValidateOnly), rule) == errSecSuccess,
+              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let leaf = ((info as? [String: Any])?[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first else { return nil }
+        return (SecCertificateCopySubjectSummary(leaf) as String?).flatMap(developer)
+    }
+    /// "Developer ID Application: Some Company, Inc. (AB12CD34EF)"
+    static func developer(_ certificate: String) -> String? { certificate.wholeMatch(of: /Developer ID Application: (.+) \([A-Z0-9]{10}\)/).map { String($0.1) } }
 
     /// Nil when a name could mean something else to a terminal.
     static func command(_ start: String, _ words: [String]) -> String? {
