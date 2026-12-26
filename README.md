@@ -83,7 +83,7 @@ AI tools like to work in copies of a project, and leave them there. When you ope
 
 ![Claude Code made 14 copies of shop-app: three dates, two proofs, what goes, what stays, and the free space before and after](docs/copies.png)
 
-The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
+The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely.
 
 ### Shows where everything is
 
@@ -140,10 +140,10 @@ Then drag `Dustpaw.app` into your Applications folder if you want to keep it.
 - **Unknown places are never called safe.**
 - **A report can be used once, within an hour.** After that, you scan again.
 - **What you keep is protected first.** If the list changed since the scan, the cleanup does not start.
-- **The Files and AI pages only move things to the Trash,** one at a time, when you ask. They stay there until you empty it.
+- **Files, projects and copies only go to the Trash,** when you ask. They stay there until you empty it. A command line tool or a plugin is deleted by what installed it, and Dustpaw tells you before you confirm.
 - **No account, no tracking.** Dustpaw goes online only when you check for updates, or update a tool. It sends the names of your tools to the sites they come from, and your country to the App Store. Nothing else.
 
-Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash. Like any cleaner, use it at your own risk and keep a backup.
+Dustpaw decides what to show and what to protect. Mole does the scanning and the deleting. Dustpaw itself only moves things to the Trash, or asks an installer to remove or update a tool. Like any cleaner, use it at your own risk and keep a backup.
 
 ## How it works
 
@@ -227,11 +227,11 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - To update one, the same installer does it, and the version is read again from the disk. A big step, such as from 1 to 2, is done alone, after you have opened what is new.
 - The conversations these tools keep in your home folder. Each tool has its own format, and an update can change it: the page then names the tool it could not read, and still shows the others. See `Conversations.swift`.
 - The repos up to six folders deep in your home folder, and the ones your conversations took place in, wherever they are.
-- A project is “With AI” when one of its last 1,000 commits is signed by an AI tool, when a conversation took place in it, or when it has a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. The details say which. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.
+- The details of a project say where an AI tool left a trace: in its last 1,000 commits, in a conversation that took place in it, or in a file such as `CLAUDE.md`, `AGENTS.md` or `.cursor`. A tool that signs nothing and leaves no file can’t be seen, and Claude Code deletes its conversations after 30 days unless you change that.
 - What Antigravity and Claude made in `~/.gemini/antigravity/scratch` and `~/Library/Application Support/Claude/scratch-workspaces`, with or without Git. Without Git, the date is the one of the last file that changed, outside `node_modules`.
 - Changes and commits to push come from Git, on your Mac only: nothing is fetched, so “to push” compares with the last time you did.
 - The settings of a repo can make Git run commands. Dustpaw looks at them first, and leaves such a repo as “Unknown”. See `Repos.swift`.
-- The lists stay in memory. Only what the Files page read is saved, on your Mac.
+- The lists stay in memory. The few files Dustpaw keeps on your Mac are in “Where the numbers come from”.
 
 </details>
 
@@ -241,8 +241,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Dustpaw always asks before it moves copies, finished projects, build files or temporary folders, and checks each one again right after your answer. See `Dossier.swift`.
 - It also asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
-- Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. Plugins and connectors belong to their tool, so you delete them there.
-- Among command line tools: a program without an installer, after a question, a link whose program is gone, or a Go program. For the others, the page gives the command to copy.
+- Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. A plugin of Claude Code is deleted by Claude Code, after a question. Connectors and the other plugins belong to their tool, so you delete them there.
+- Among command line tools: a program without an installer, after a question, a link whose program is gone, or a Go program. The others don’t go to the Trash: what installed them deletes them, or the page gives the command to copy.
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
