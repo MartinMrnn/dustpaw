@@ -37,6 +37,8 @@ cat > "$app/Info.plist" <<'PLIST'
   <key>NSDesktopFolderUsageDescription</key><string>Dustpaw lists your files and projects, and moves the ones you choose to the Trash.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Dustpaw lists your files and projects, and moves the ones you choose to the Trash.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Dustpaw lists your files and projects, and moves the ones you choose to the Trash.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>Dustpaw weighs your photo library, to show what fills your Mac. It opens none of your pictures.</string>
+  <key>NSAppleMusicUsageDescription</key><string>Dustpaw weighs your songs and films, to show what fills your Mac.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - Dustpaw.app

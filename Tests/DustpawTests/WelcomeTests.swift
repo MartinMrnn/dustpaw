@@ -23,10 +23,10 @@ private final class Knocks: @unchecked Sendable {
     let mac = try Mac(), (welcome, files) = mac.launch("one", refused: "Documents")
     #expect(welcome.pages == Welcome.Page.allCases && !welcome.isUpdate && welcome.page == .hello)
     welcome.go(-1); #expect(welcome.index == 0)
-    welcome.go(1); welcome.go(4); welcome.go(5); #expect(welcome.page == .folders)
+    welcome.go(1); welcome.go(5); welcome.go(6); #expect(welcome.page == .folders)
     #expect(mac.knocks.names.isEmpty && !files.isAllowed, "nothing is read before the answer")
     // Left in the middle, it starts again.
-    let again = mac.launch("one").0; #expect(again.pages.count == 5)
+    let again = mac.launch("one").0; #expect(again.pages.count == 6)
     await welcome.ask()
     #expect(mac.knocks.names == ["Desktop", "Documents", "Downloads"])
     #expect(welcome.doors == [.open, .closed, .open] && welcome.isAnswered && files.isAllowed)
@@ -50,6 +50,18 @@ private final class Knocks: @unchecked Sendable {
     let back = mac.launch("three").0; #expect(!back.isOn && mac.defaults.string(forKey: "knownAs") == "three")
 }
 
+@MainActor @Test func photosAndMusicAreAskedWithTheFoldersWhenThereAreSome() async throws {
+    let mac = try Mac()
+    // As in a French macOS.
+    for path in ["Pictures/Photothèque.photoslibrary", "Pictures/Holidays", "Music/Music/Media.localized"] { try FileManager.default.createDirectory(at: mac.home.appending(path: path), withIntermediateDirectories: true) }
+    let (welcome, files) = mac.launch("one", refused: ".photoslibrary")
+    #expect(welcome.gates.map(\.name) == ["Desktop", "Documents", "Downloads", "Photos", "Music and TV"])
+    #expect(mac.knocks.names.isEmpty && !files.isAllowed)
+    await welcome.ask()
+    #expect(mac.knocks.names == ["Desktop", "Documents", "Downloads", "Photothèque.photoslibrary", "Music"])
+    #expect(welcome.doors == [.open, .open, .open, .closed, .open])
+}
+
 @Test func aFolderThatIsNotThereIsNoRefusal() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "door-\(UUID())")
     #expect(Welcome.knock(folder.path))
@@ -58,4 +70,11 @@ private final class Knocks: @unchecked Sendable {
     #expect(Welcome.knock(folder.path))
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
     #expect(!Welcome.knock(folder.path))
+    // The folder of Music opens, its library does not.
+    let music = folder.deletingLastPathComponent().appending(path: "music-\(UUID())"), library = music.appending(path: "Music Library.musiclibrary")
+    try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: library.path); try? FileManager.default.removeItem(at: music) }
+    #expect(Welcome.knock(music.path))
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: library.path)
+    #expect(!Welcome.knock(music.path))
 }

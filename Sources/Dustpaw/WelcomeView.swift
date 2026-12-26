@@ -91,8 +91,9 @@ struct WelcomeView: View {
         switch page {
         case .hello, .files: Color.clear
         case .dev: CopiesArt(isHere: isHere, k: set.k)
+        case .updates: UpdatesArt(isHere: isHere, k: set.k)
         case .calendar: MonthArt(isHere: isHere, k: set.k)
-        case .folders: DoorsView(doors: welcome.doors)
+        case .folders: DoorsView(gates: welcome.gates, doors: welcome.doors)
         }
     }
 
@@ -105,15 +106,17 @@ struct WelcomeView: View {
         .frame(width: 600, height: WelcomeSet.words, alignment: .top)
     }
     private func said(_ page: Welcome.Page) -> (title: String, line: String) {
+        let number = [3: "three", 4: "four", 5: "five"][welcome.gates.count] ?? "\(welcome.gates.count)"
         switch page {
         case .hello: return ("Meet Dustpaw.", "See what fills your Mac, and choose what goes.")
         case .files: return ("What do you keep, and where?", "Files shows it by kind, or by place.\nBlue is what you have not opened for a year.")
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
+        case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")
         case .folders:
-            if welcome.isAnswered { return ("All set.", welcome.doors.contains(.closed) ? "Dustpaw leaves the others alone. You can change it in\nSystem Settings, Privacy & Security, Files and Folders." : "Your files are being read. The rest is up to you.") }
-            if welcome.isUpdate { return ("Dustpaw is up to date.", "For macOS, a new version is a new app:\nit asks about your folders again.") }
-            return ("May Dustpaw look in here?", "macOS asks once for each folder.\nNothing is deleted without you.")
+            if welcome.isAnswered { return ("All set.", welcome.doors.contains(.closed) ? "Dustpaw leaves the others alone. You can change it in\nSystem Settings, Privacy & Security." : "Your files are being read. The rest is up to you.") }
+            if welcome.isUpdate { return ("Dustpaw is up to date.", "For macOS, a new version is a new app:\nit asks its \(number) questions again.") }
+            return ("May Dustpaw look in here?", "macOS asks \(number) questions, one for each.\nNothing is deleted without you.")
         }
     }
 
@@ -340,6 +343,62 @@ private struct CopiesArt: View {
     }
 }
 
+// MARK: updates
+
+/// Four tools are late. One click, and each gets its new version.
+private struct UpdatesArt: View {
+    let isHere: Bool, k: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 1: they come in. 2: what is new. 3: the click. From 4: one more is done.
+    @State private var step = 0
+    private static let tools: [(name: String, by: String, old: String, new: String)] = [("ripgrep", "Homebrew", "14.1", "14.2"), ("prettier", "npm", "3.4", "3.6"), ("ruff", "uv", "0.8", "0.9"), ("pdf-forms", "Claude Code", "1.2", "1.3")]
+
+    var body: some View {
+        let count = Self.tools.count, done = max(0, step - 3), isOver = done == count
+        VStack(spacing: 9 * k) {
+            HStack {
+                Text(isOver ? "All up to date" : "\(count - done) \(count - done == 1 ? "has" : "have") a newer version").font(.system(size: 14, weight: .semibold)).monospacedDigit().contentTransition(.numericText())
+                Spacer()
+                Text(isOver ? "Done" : "Update \(count)").font(Theme.label).foregroundStyle(.white).frame(width: 92, height: 30)
+                    .background(Theme.accent.opacity(step > 3 ? 0.45 : 1), in: .rect(cornerRadius: 8)).scaleEffect(step == 3 && !reduceMotion ? 0.93 : 1)
+            }
+            .frame(height: 34 * k).opacity(step > 1 ? 1 : 0)
+            ForEach(Self.tools.indices, id: \.self) { n in
+                row(Self.tools[n], isLate: step > 1, isDone: done > n).frame(height: 56 * k)
+                    .offset(y: step > 0 || reduceMotion ? 0 : 14).opacity(step > 0 ? 1 : 0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2).delay(Double(n) * 0.06), value: step > 0)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2), value: step)
+        .task(id: isHere) {
+            // Once out of sight, not on the way out.
+            guard isHere else { try? await Task.sleep(for: .seconds(0.3)); if !Task.isCancelled { step = 0 }; return }
+            for (next, pause) in [(1, 0.25), (2, 0.7), (3, 1.1), (4, 0.35), (5, 0.4), (6, 0.4), (7, 0.4)] {
+                if !reduceMotion { try? await Task.sleep(for: .seconds(pause)) }
+                if Task.isCancelled { return }
+                step = max(step, next)
+            }
+        }
+    }
+
+    private func row(_ tool: (name: String, by: String, old: String, new: String), isLate: Bool, isDone: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        return HStack(spacing: 12) {
+            if tool.by == Tool.claude.rawValue { OwnerMark(owner: .tool(.claude), size: 22) } else { IconView(.terminalMenu).foregroundStyle(Theme.accent).frame(width: 22) }
+            VStack(alignment: .leading, spacing: 0) { Text(tool.name).font(.system(size: 13, weight: .semibold)); Text(tool.by).font(.system(size: 11.5)).foregroundStyle(Theme.secondary) }
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Text(tool.old).foregroundStyle(Theme.secondary).opacity(isDone ? 0 : 1)
+                Text("→").foregroundStyle(Theme.secondary).opacity(isLate && !isDone ? 1 : 0)
+                Text(tool.new).foregroundStyle(isDone ? Theme.text : Theme.accent).opacity(isLate ? 1 : 0)
+                IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill).scaleEffect(isDone || reduceMotion ? 1 : 0.5).opacity(isDone ? 1 : 0)
+            }
+            .font(.system(size: 13, weight: .medium)).monospacedDigit()
+        }
+        .padding(.horizontal, 14).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white, in: shape).overlay { shape.strokeBorder(Theme.line) }
+    }
+}
+
 // MARK: Calendar
 
 /// A month comes in like a wave, fills up, and one day has something to say.
@@ -398,25 +457,26 @@ private struct MonthArt: View {
 
 // MARK: the folders
 
-/// The three macOS asks about, and what it was told.
+/// What macOS asks about, why, and what it was told.
 private struct DoorsView: View {
-    let doors: [Welcome.Door]
-    private static let rooms: [(room: Room, line: String)] = [(.desktop, "What is on your desktop."), (.documents, "What you write and keep."), (.downloads, "What you saved from the web.")]
+    let gates: [Welcome.Gate], doors: [Welcome.Door]
 
     var body: some View {
-        VStack(spacing: 10) {
-            ForEach(Self.rooms.indices, id: \.self) { n in
-                let door = doors[n], isAsking = door == .asking, shape = RoundedRectangle(cornerRadius: 12)
+        // Five of them take the room of three.
+        let isTight = gates.count > 3, side: CGFloat = isTight ? 32 : 40
+        VStack(spacing: isTight ? 7 : 10) {
+            ForEach(gates.indices, id: \.self) { n in
+                let gate = gates[n], door = doors[n], isAsking = door == .asking, shape = RoundedRectangle(cornerRadius: 12)
                 HStack(spacing: 14) {
-                    FolderPicture(room: Self.rooms[n].room).frame(width: 40, height: 40)
+                    FolderPicture(room: gate.room).frame(width: side, height: side)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(Self.rooms[n].room.rawValue).font(Theme.title)
-                        Text(Self.rooms[n].line).font(Theme.body).foregroundStyle(Theme.secondary)
+                        Text(gate.name).font(isTight ? .system(size: 13.5, weight: .semibold) : Theme.title)
+                        Text(gate.why).font(isTight ? Theme.caption : Theme.body).foregroundStyle(Theme.secondary)
                     }
                     Spacer(minLength: 0)
                     answer(door)
                 }
-                .padding(.horizontal, 16).frame(width: 440, height: 70)
+                .padding(.horizontal, 16).frame(width: 440, height: isTight ? 50 : 70)
                 .background(isAsking ? Theme.selection : .white, in: shape).overlay { shape.strokeBorder(isAsking ? Theme.accent : Theme.line) }
                 .accessibilityElement(children: .combine)
             }
@@ -427,7 +487,7 @@ private struct DoorsView: View {
     @ViewBuilder private func answer(_ door: Welcome.Door) -> some View {
         switch door {
         case .next: EmptyView()
-        case .asking: HStack(spacing: 7) { ProgressView().controlSize(.small); Text("macOS is asking…").font(Theme.label).foregroundStyle(Theme.accent) }.transition(.opacity)
+        case .asking: HStack(spacing: 7) { ProgressView().controlSize(.small); Text("Asking…").font(Theme.label).foregroundStyle(Theme.accent) }.transition(.opacity)
         case .open:
             HStack(spacing: 6) { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill); Text("Allowed").font(Theme.label) }.transition(.opacity.combined(with: .scale(scale: 0.95)))
         case .closed: Text("Not allowed").font(Theme.label).foregroundStyle(Theme.secondary).transition(.opacity)

@@ -115,7 +115,7 @@ open /Applications/Dustpaw.app
 
 It installs [Mole](https://github.com/tw93/Mole) too, builds Dustpaw on your Mac in a few minutes, and adds it to your Applications. To update it later: `brew upgrade dustpaw`.
 
-The first time, a few pages show what Dustpaw does, then ask for three folders: Desktop, Documents and Downloads. **Not now** works too. After an update, macOS asks again: it takes the new version for a new app. Dustpaw tells you so first, on one page.
+The first time, a few pages show what Dustpaw does, then says why macOS asks its questions: one each for Desktop, Documents and Downloads, and for Photos and Music if you use them. **Not now** works too. After an update, macOS asks again: it takes the new version for a new app. Dustpaw tells you so first, on one page.
 
 ![The welcome: the cat next to your files, sorted by place, with dots that say which page this is](docs/welcome.png)
 
@@ -173,7 +173,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 <details>
 <summary>What the Files page reads</summary>
 
-- Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents and Downloads, and nothing reads them until you have answered the welcome page. See `Welcome.swift`. The page names what it could not read.
+- Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents, Downloads and the libraries of Photos, Music and TV, and nothing reads them until you have answered the welcome page. See `Welcome.swift`. The page names what it could not read.
 - Dustpaw also weighs your projects, their builds, app data, caches and temporary folders. AI and dev shows the projects, the builds, and the temporary folders of AI tools. It leaves Apple’s own folders in `Library` alone: macOS would ask you about Music and TV. See `Pieces.swift`.
 - A file is blue when it was changed, created and added to its folder more than a year ago, and macOS does not know of a time it was opened since. An app without a date is striped: nothing says whether you use it. So is a hidden file: only the app that put it there knows. See `FileBlocks.swift`.
 - Where a file comes from is what macOS or a camera wrote in it: a screen recording, the site it was downloaded from, the model of the camera. Without that, it is in the block of its folder, or in “Your projects”.
