@@ -7,6 +7,7 @@ struct DustpawApp: App {
     @State private var files: FilesModel
     @State private var ai: AIModel
     @State private var days = DaysModel()
+    @State private var rooms = MapModel(file: .applicationSupportDirectory.appending(path: "Dustpaw/map.json"))
     @State private var trash: Trash
     @State private var installers: Installers
     @State private var updates: UpdatesModel
@@ -29,6 +30,7 @@ struct DustpawApp: App {
                 .environment(files)
                 .environment(ai)
                 .environment(days)
+                .environment(rooms)
                 .environment(trash)
                 .environment(installers)
                 .environment(updates)
@@ -100,9 +102,12 @@ struct RootView: View {
                             ZStack { content }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
+                                // Under the cat, that stands on the map.
+                                .zIndex(-1)
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
+                        .coordinateSpace(.named("page"))
                         .modifier(StageSet(stage: Stage(size: panel)))
                         // Over the cat too: the dimmed page has no edge.
                         .overlayPreferenceValue(CardFrames.self) { frames in
@@ -164,6 +169,7 @@ struct RootView: View {
         case .calendar: CalendarView().transition(.opacity)
         case .files: FilesView().transition(.opacity)
         case .dev: DevView().transition(.opacity)
+        case .map: MapView().transition(.opacity)
         case .history: HistoryView().transition(.opacity)
         case .clean, .optimize:
             if !model.isOnStage, let report = model.report {

@@ -15,6 +15,7 @@ struct SidebarView: View {
             SidebarItem(page: .calendar, icon: .calendar)
             SidebarItem(page: .files, icon: .folder)
             SidebarItem(page: .dev, icon: .toolbox)
+            SidebarItem(page: .map, icon: .map)
             Spacer(minLength: 0)
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

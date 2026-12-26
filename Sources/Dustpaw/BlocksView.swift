@@ -23,7 +23,7 @@ struct Paint: View {
             .overlay { if state == .unknown { Hatch().stroke(Color(hex: 0xBFC7D0), lineWidth: 1.25).clipShape(.rect(cornerRadius: radius)) } }
     }
 }
-private struct Hatch: Shape {
+struct Hatch: Shape {
     func path(in rect: CGRect) -> Path {
         Path { for x in stride(from: rect.minX - rect.height, to: rect.maxX, by: 6) { $0.move(to: CGPoint(x: x, y: rect.maxY)); $0.addLine(to: CGPoint(x: x + rect.height, y: rect.minY)) } }
     }
@@ -309,6 +309,8 @@ struct BlocksHead<Controls: View>: View {
     let page: Page
     let root: Block?
     let eyebrow: String
+    /// On the first page, in place of its name.
+    var headline: String?
     /// One or two sentences.
     let summary: (Block) -> [String]
     let words: (Block?) -> BlockWords
@@ -320,7 +322,7 @@ struct BlocksHead<Controls: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let way = root?.way(model.trail) ?? [], block = way.last, title = block?.name ?? page.rawValue, words = words(block)
+        let way = root?.way(model.trail) ?? [], block = way.last, title = way.count > 1 ? block!.name : headline ?? block?.name ?? page.rawValue, words = words(block)
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 // In a small window, only when it was read.
@@ -348,7 +350,7 @@ struct BlocksHead<Controls: View>: View {
             VStack(alignment: .trailing, spacing: 14) {
                 controls
                 HStack(spacing: 14) {
-                    ForEach(Block.State.allCases.filter { $0 != .unknown || block?.counts[$0] != nil }, id: \.self) { state in
+                    ForEach(Block.State.allCases.filter { words.names[$0] != nil && ($0 != .unknown || block?.counts[$0] != nil) }, id: \.self) { state in
                         HStack(spacing: 6) { Swatch(state: state); Text(words.names[state] ?? "").font(Theme.caption).foregroundStyle(Theme.secondary) }.accessibilityElement(children: .combine)
                     }
                 }

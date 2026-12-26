@@ -85,6 +85,14 @@ AI tools like to work in copies of a project, and leave them there. When you ope
 
 The rest opens on a list. A command line tool says what it does, when it last ran, how much it weighs and what needs it. Update or remove a tool in one click, or all the ones that need it at once. If it needs an administrator password, Dustpaw gives you the command to copy. A conversation comes with its project, date and size, and is never called unused. A project shows what is not committed or pushed yet. An orange dot marks a skill that exists in two versions, or instructions too long to be followed closely. Nothing leaves your Mac.
 
+### Shows where everything is
+
+**Map** is your Mac seen from above, in two blocks: what the Finder shows, and what stays hidden. Each room keeps its place from one day to the next, and blue rises in it with what is no longer used. The cat stands on the room you look at. Next to it, you read what that room is, who puts things there, whether you can remove them, and how much it grew since the last time. Click a room to go inside.
+
+![The Map: eight rooms the Finder shows, six it hides, and the cat on the Movies room, that grew by 20 GB in ten days](docs/map.png)
+
+**Find on the map** looks for a file, an app, a project, a tool or a conversation by its name, and shows the room it is in.
+
 ### Remembers
 
 Past scans and cleanups stay in the history. Click one to read its report again, just as it was that day.
@@ -155,6 +163,8 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 - The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
+- What each room of the Map weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
+- The Map reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
 </details>
 
