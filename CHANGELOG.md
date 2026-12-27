@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 · 2026-12-27 · install without Homebrew
+
+- **Install without Homebrew**: one line in Terminal installs Dustpaw and Mole in your home folder, without an administrator password. The same line updates both. Homebrew still works as before (#159)
+- **Files opens at once**: the page has its shape from the first moment, in **All files**, **Large** and **Duplicates**, and nothing moves when the figures come in (#157)
+- **History: which run is which**: each line has the icon of its page, Clean or Optimize. An orange sign follows only when a run was partial or stopped (#158)
+- **History keeps one month**: older reports of Dustpaw are removed. Mole’s own log stays as it is, and its older lines are no longer shown (#158)
+
 ## 1.12.0 · 2026-12-27 · Dustpaw in the menu bar
 
 - **Dustpaw in the menu bar**: click the cat’s head to see your free storage, your memory, the temperature of the processor, the battery and the speed of your connection. Click **Memory** to see which apps use the most. It takes about 12 MB of memory and reads nothing while it is closed. The first welcome offers it. If you already have Dustpaw, choose **Show in menu bar** in the Dustpaw menu (#152)
