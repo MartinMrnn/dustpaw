@@ -28,7 +28,7 @@
 
 **What AI and dev tools left behind.** Drafts of past conversations, finished copies of your projects, old build files. Each one is checked first, and goes to the Trash.
 
-![A report: 9.06 GB safe to delete, 7.15 GB with a side effect, and what is your call](docs/report.png)
+![A report: 9.06 GB safe to delete, 7.15 GB with a side effect, 7 GB of AI and dev leftovers, and what is your call](docs/report.png)
 
 ## Optimize
 

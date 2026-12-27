@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 · 2026-12-27 · what AI tools left behind
+
+- **Clean: what AI and dev tools left behind**: the report has a new part, **AI and dev leftovers**. It holds the temporary folders of conversations that are over, the copies of projects whose work is all in the main branch, and the build files of projects left alone for 7 days. Nothing is ticked for you, each thing is checked again just before it moves, and it goes to the Trash (#142)
+- **Clean: why it can go, and what changes**: open any card of the report to read it. A button on each line shows the file or the folder in the Finder. Work that exists nowhere else stays in **Your call**, as **Unsaved drafts** (#142)
+- **AI and dev: temporary folders have a name**: a folder of Claude Code that only had a number now shows the title of its conversation, and turns blue when it is over (#142)
+- **Know when everything is up to date**: **Check for updates** says **Up to date** when there is nothing newer, then keeps the date of the last check. When there are updates, it turns blue: it updates your tools, or shows which apps have a newer version. It is now on Files too (#145)
+
 ## 1.9.0 · 2026-12-27 · easier to find your way
 
 - **Files and Map are now one page**: Files opens on the places of your Mac, such as Applications or Downloads, and Map leaves the menu. The details of a place show as soon as you point at it. **Large** keeps the files of 100 MB or more, wherever they are, and **Duplicates** is one list for the whole Mac, by type. What another page already lists is a door to it, with a dashed edge. **Find anything** now also finds your projects, tools and conversations (#99, #108, #117, #122, #123)
