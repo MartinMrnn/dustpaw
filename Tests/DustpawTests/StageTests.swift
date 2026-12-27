@@ -76,6 +76,46 @@ private extension Orbit {
     }
 }
 
+@Test func theCatHasRoomAboveTheSliders() {
+    #expect(Set(Report.order.map { Icon.of($0.value.name) }).count == Report.order.count, "an icon is all that tells a slider")
+    #expect(Setting.places.count == Report.order.count && Setting.places.allSatisfy { abs($0) >= 0.4 && abs($0) <= 1 })
+    for size in [CGSize(width: 864, height: 754), CGSize(width: 724, height: 664), CGSize(width: 1500, height: 1100)] {
+        let stage = Stage(size: size, hasSliders: true), top = Double(stage.cat.y) - stage.catHeight / 2, feet = Double(stage.cat.y) + stage.catHeight / 2
+        #expect(top >= 24 && Double(stage.deck.minY) - feet >= 24, "\(size)")
+        #expect(stage.deck.minX >= 32 && stage.deck.maxX <= size.width - 32 && stage.step >= 32, "\(size)")
+        #expect(stage.deck.maxY < size.height - 200, "the words and the button, \(size)")
+        #expect(abs(stage.slider(9).x - stage.cat.x) < 1e-6, "the middle one is right under the cat")
+    }
+}
+
+@Test func aSliderJoinsTheLineOnceItsSettingIsFine() throws {
+    let checks = "➤ Broken Config Repair\n  ✓ All preference files valid\n➤ Network Cache Refresh\n  ○ Would refresh\n  ✓ DNS cache refreshed\n➤ Prevent Finder .DS_Store\n  ○ .DS_Store prevention enabled\n"
+    func marks(_ sliders: [Setting]) -> [String: Setting.Mark] { Dictionary(uniqueKeysWithValues: sliders.map { ($0.name, $0.mark) }) }
+    #expect(Set(marks(Setting.all(nil, nil, isRunning: false)).values) == [.waiting])
+
+    let check = run(checks, of: .optimize), report = Report(run(checks + "=====\nWould apply 1 optimizations\n=====", of: .optimize))
+    // An older report says nothing about a new check.
+    let during = marks(Setting.all(check, report, isRunning: true))
+    #expect(during["App settings"] == .fine && during["Website addresses"] == .aside && during["USB and network drives"] == .now && during["Usage data"] == .waiting)
+
+    let found = marks(Setting.all(nil, report, isRunning: false))
+    #expect(found["App settings"] == .fine && found["USB and network drives"] == .fix && found["Website addresses"] == .aside)
+    #expect(found["Usage data"] == .aside, "never checked is not fine")
+
+    // The repair starts from there, and the blue ones join the line.
+    let repair = run("➤ Broken Config Repair\n", isPreview: false, of: .optimize), going = marks(Setting.all(repair, report, isRunning: true))
+    #expect(Setting.all(repair, report, isRunning: true).first { $0.name == "App settings" }?.isOn == true, "a fine one never leaves the line")
+    #expect(going["App settings"] == .now && going["USB and network drives"] == .fix && going["Website addresses"] == .aside)
+    let done = run("➤ Prevent Finder .DS_Store\n  ✓ .DS_Store prevention enabled\n➤ Broken Config Repair\n", isPreview: false, of: .optimize)
+    #expect(marks(Setting.all(done, report, isRunning: true))["USB and network drives"] == .fine)
+}
+
+@MainActor @Test func theRingBelongsToClean() {
+    let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: "/usr/bin/true")
+    model.go(.optimize); #expect(model.isOnStage && model.cast == Cast(page: .optimize))
+    model.go(.clean); #expect(model.cast.things.count == Run.areas.count && model.cast.parts == Run.areas.count)
+}
+
 /// The list says "npm cache", the report has cards.
 @Test func aFindGoesToItsCard() {
     let list = "=== X ===\n/Users/me/Library/Caches/Google/Chrome/Default  # 1.42GB\n/Users/me/.npm/_cacache  # 2.14GB\n/Users/me/Library/Caches/Homebrew/downloads  # 1.3GB\n"

@@ -242,8 +242,8 @@ extension Icon {
     private static let cards: [String: Icon] = [
         "Browser caches": .externalLink, "App caches": .layers, "macOS caches": .laptop, "Logs and crash reports": .activity, "Developer caches": .terminal, "Files in the Trash": .trash, "Recent items list": .timer, "Other files": .folderOpen,
         "Docker data": .database, "OrbStack data": .database, "AI agent worktrees": .layers, "Finished copies": .copy, "Temporary folders": .clock, "Unsaved drafts": .clock, "Build files": .box, "iPhone simulators": .laptop,
-        "File previews": .folderOpen, "Saved windows": .layoutDashboard, "Website addresses": .externalLink, "Mail, Safari and Messages": .database, "USB and network drives": .cable, "Hidden settings": .layers, "Network connection": .wifi,
-        "Folder access": .lockSolid, "Spotlight search": .search, "Search rules": .minus, "macOS upkeep": .laptop, "Finder favorites": .layoutDashboard, "Disk check": .hardDrive, "Login items": .arrowUp, "Download history": .arrowDown,
+        "File previews": .folderOpen, "Saved windows": .layoutDashboard, "Website addresses": .externalLink, "Mail, Safari and Messages": .database, "USB and network drives": .cable, "Hidden settings": .eyeOff, "Network connection": .wifi,
+        "Folder access": .lockSolid, "Spotlight search": .search, "Search rules": .list, "macOS upkeep": .laptop, "Finder favorites": .star, "Disk check": .hardDrive, "Login items": .arrowUp, "Download history": .arrowDown,
         "Background programs": .cpu, "Notifications": .info, "Usage data": .pieChart, "App settings": .layers,
     ]
 }

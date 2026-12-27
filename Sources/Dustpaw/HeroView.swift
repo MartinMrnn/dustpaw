@@ -14,7 +14,7 @@ struct HeroView: View {
     @State private var isConfirmed = false
 
     var body: some View {
-        let mood = model.mood, cat = stage.map { 330 * $0.scale } ?? height - 8
+        let mood = model.mood, cat = stage?.catHeight ?? height - 8
         // It looks around while it reads for the first time.
         let act = [.files, .calendar].contains(model.page) && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
@@ -29,6 +29,7 @@ struct HeroView: View {
                 }
                 .background { DotHalo(scale: cat / 154) }
                 .accessibilityHidden(true)
+            if let stage, stage.hasSliders { SlidersView(stage: stage).padding(.top, stage.deck.minY - stage.cat.y - cat / 2) }
             if model.page == .files { FilesHead() } else if model.page == .dev { DevHead() } else if model.page == .calendar { CalendarHead() } else { Words(scale: stage?.scale, isNarrow: isNarrow) }
             if stage == nil, !model.page.hasBlocks { Spacer(minLength: 0) }
             (stage == nil && isNarrow && model.page != .overview ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
