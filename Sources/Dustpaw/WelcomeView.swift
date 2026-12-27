@@ -3,6 +3,7 @@ import SwiftUI
 /// The first minute. One cat goes through all the pages, and what comes out of it becomes the blocks of the app.
 struct WelcomeView: View {
     @Environment(Welcome.self) private var welcome
+    @Environment(Keeper.self) private var keeper
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the six kinds of files are.
     @State private var spread = KindsArt.Spread.inside
@@ -92,6 +93,7 @@ struct WelcomeView: View {
         case .dev: CopiesArt(isHere: isHere, k: set.k)
         case .updates: UpdatesArt(isHere: isHere, k: set.k)
         case .calendar: MonthArt(isHere: isHere, k: set.k)
+        case .menuBar: MenuBarArt(isHere: isHere, k: set.k)
         case .folders: DoorsView(gates: welcome.gates, doors: welcome.doors)
         }
     }
@@ -112,6 +114,7 @@ struct WelcomeView: View {
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
         case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")
+        case .menuBar: return ("Your Mac, at a glance.", "Dustpaw can stay in the menu bar: storage, memory,\ntemperature, battery and a speed test.")
         case .folders:
             if welcome.isAnswered { return ("All set.", welcome.doors.contains(.closed) ? "Dustpaw leaves the others alone. You can change it in\nSystem Settings, Privacy & Security." : "Your files are being read. The rest is up to you.") }
             if welcome.isUpdate { return ("Dustpaw is up to date.", "For macOS, a new version is a new app:\nit asks its \(number) questions again.") }
@@ -119,19 +122,20 @@ struct WelcomeView: View {
         }
     }
 
-    /// The first one stays where it is from page to page. On the last one, the two of them share the middle.
+    /// The first one stays where it is from page to page. With a question, the two of them share the middle.
     private var buttons: some View {
-        let isLast = welcome.page == .folders, isPair = isLast && !welcome.isAnswered
-        return Button(isLast ? welcome.isAnswered ? "Open Dustpaw" : welcome.isAsking ? "macOS is asking…" : "Look into them" : "Continue") { next() }
+        let isLast = welcome.page == .folders, isMenu = welcome.page == .menuBar, isPair = isMenu || isLast && !welcome.isAnswered
+        return Button(isLast ? welcome.isAnswered ? "Open Dustpaw" : welcome.isAsking ? "macOS is asking…" : "Look into them" : isMenu ? "Keep it there" : "Continue") { next() }
             .buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 168).keyboardShortcut(.defaultAction).disabled(welcome.isAsking)
             .overlay(alignment: .leading) {
-                Button("Not now") { withAnimation(.easeOut(duration: 0.3)) { welcome.notNow() } }.buttonStyle(ActionButtonStyle()).frame(width: 96).keyboardShortcut(.cancelAction)
+                Button("Not now") { if isMenu { go(welcome.index + 1) } else { withAnimation(.easeOut(duration: 0.3)) { welcome.notNow() } } }.buttonStyle(ActionButtonStyle()).frame(width: 96).keyboardShortcut(.cancelAction)
                     .offset(x: -104).opacity(isPair ? 1 : 0).disabled(!isPair || welcome.isAsking).accessibilityHidden(!isPair)
             }
             .offset(x: isPair ? 52 : 0)
             .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: isPair)
     }
     private func next() {
+        if welcome.page == .menuBar { Task { await keeper.turn(on: true) } }
         guard welcome.page == .folders else { return go(welcome.index + 1) }
         guard !welcome.isAnswered else { return withAnimation(.easeOut(duration: 0.3)) { welcome.end() } }
         Task {
@@ -291,6 +295,49 @@ private struct Floats: ViewModifier {
     let isOn: Bool, seconds: Double
     func body(content: Content) -> some View {
         content.phaseAnimator(isOn ? [0.0, -5.0] : [0.0]) { view, up in view.offset(y: up) } animation: { _ in .easeInOut(duration: seconds) }
+    }
+}
+
+// MARK: menu bar
+
+/// The corner of a screen, with the real panel in small.
+private struct MenuBarArt: View {
+    let isHere: Bool, k: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var speed = SpeedTest.Face(speed: .init(), phase: .download, note: "1 of 2")
+    /// Nobody's Mac.
+    private static let vitals = Vitals(free: 213e9, disk: 494e9, used: 9.8 * 1_073_741_824, memory: 16 * 1_073_741_824, busy: 12, heat: 47, power: .init(percent: 78, isPlugged: false, isCharging: false, minutes: 402))
+
+    var body: some View {
+        let small = 0.53 * k
+        ZStack(alignment: .topTrailing) {
+            Color(hex: 0xDCE3EB)
+            HStack(spacing: 12) {
+                Image(nsImage: CatHead.image(width: 19)).padding(.horizontal, 7).frame(height: 22).background(Theme.text.opacity(0.1), in: .rect(cornerRadius: 5))
+                IconView(.wifi)
+                Text("14:32").font(Theme.label).monospacedDigit()
+            }
+            .padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).background(.white.opacity(0.72))
+            BarView(vitals: Self.vitals, speed: speed, apps: [], isMemory: .constant(false))
+                .background { RoundedRectangle(cornerRadius: 18).fill(.white).shadow(color: Theme.text.opacity(0.18), radius: 20, y: 12) }
+                .scaleEffect(small, anchor: .topTrailing).frame(width: BarView.width * small, alignment: .topTrailing).padding(.trailing, 34).padding(.top, 33)
+        }
+        .frame(width: 520 * k, height: 300 * k, alignment: .topTrailing).clipShape(.rect(cornerRadius: 14))
+        .allowsHitTesting(false).accessibilityHidden(true)
+        .task(id: isHere) {
+            guard isHere else { return }
+            // As a real one: fast at first, then it settles. Down, up, and what it is good for.
+            var one = SpeedTest.Speed(latency: 14, server: "defra1-edge.aaplimg.com")
+            for step in 0..<40 {
+                if !reduceMotion { try? await Task.sleep(for: .milliseconds(step == 0 ? 500 : 90)) }
+                if Task.isCancelled { return }
+                let isUp = step >= 20, part = reduceMotion ? 1 : 1 - exp(-Double(step % 20) / 4)
+                if isUp { one.up = 210 * part } else { one.down = 565 * part }
+                speed = .init(speed: one, phase: isUp ? .upload : .download, note: isUp ? "2 of 2" : "1 of 2")
+            }
+            (one.down, one.up) = (565, 210)
+            speed = .init(speed: one, note: "tested just now")
+        }
     }
 }
 

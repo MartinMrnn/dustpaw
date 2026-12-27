@@ -19,13 +19,19 @@ enum Icon: String, CaseIterable {
     /// Everywhere else, 16 pt.
     case refresh, pause, play, cpu, memoryStick = "memory-stick", hardDrive = "hard-drive", wifi, batteryLow = "battery-low", batteryMedium = "battery-medium", batteryFull = "battery-full", batteryCharging = "battery-charging", activity, search, check, chevronRight = "chevron-right", arrowDown = "arrow-down", arrowUp = "arrow-up", warningSolid = "warning-solid", circleCheckSolid = "circle-check-solid", circleXSolid = "circle-x-solid", circleMinusSolid = "circle-minus-solid", lockSolid = "lock-solid", handSolid = "hand-solid", sparklesSolid = "sparkles-solid", externalLink = "external-link", folderOpen = "folder-open", trash, expand, layoutDashboard = "layout-dashboard", minus, thermometer, circuitBoard = "circuit-board", layers, arrowDownUp = "arrow-down-up", bluetooth, timer, brushCard = "brush-card", pieChart = "pie-chart", package, cake, info, terminal, gaugeCard = "gauge-card", database, cable, laptop
     /// Settings, 16 pt. Drawn for Dustpaw too.
-    case list, star, eyeOff = "eye-off", phone
+    case list, star, eyeOff = "eye-off", phone, call, tv, gamepad, broadcast, cloud
 
     /// Each one is drawn for a single size: shown at another one, it would blur.
     var size: Double { [.gauge, .appWindow, .hardDriveMenu, .clock, .copy, .brush, .brushSolid, .sliders, .history, .messages, .folderGit, .terminalMenu, .folder, .video, .document, .photo, .music, .globe, .dots, .toolbox, .plug, .person, .box, .calendar, .map, .code].contains(self) ? 20 : 16 }
 
-    @MainActor var image: NSImage { Self.images[self]! }
-    @MainActor private static let images = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.draw()) })
+    @MainActor var image: NSImage {
+        if let image = Self.images[self] { return image }
+        let new = draw()
+        Self.images[self] = new
+        return new
+    }
+    /// Only the ones that were shown: the menu bar needs ten of them.
+    @MainActor private static var images: [Icon: NSImage] = [:]
 
     /// macOS draws SVG masks at 1x. So: the masked shape, minus what its mask hides, then the rest on top.
     private func draw() -> NSImage {
@@ -88,6 +94,11 @@ enum Icon: String, CaseIterable {
         .batteryCharging: ##"<path d="M5.03 3.75 L8.46 3.75 C11.71 3.75 12.25 4.3 12.25 7.72 L12.25 8.26 C12.25 11.2 11.71 11.75 8.46 11.75 L5.03 11.75 C1.78 11.75 1.25 11.2 1.25 8.26 L1.25 7.72 C1.25 4.3 1.78 3.75 5.03 3.75 Z"/><path d="M12.25 6.25 L12.97 6.25 A1.4 1.4 0 0 1 14.25 7.80 L14.25 8.19 A1.4 1.4 0 0 1 12.97 9.25 L12.25 9.25"/><path d="M6.72 6.49 L5.64 7.71 A0.32 0.32 0 0 0 5.88 8.25 L6.52 8.25 A0.16 0.16 0 0 1 6.67 8.40 L6.42 8.92 A0.21 0.21 0 0 0 6.77 9.08 L7.85 8.27 A0.32 0.32 0 0 0 7.61 7.75 L6.98 7.75 A0.16 0.16 0 0 1 6.82 7.51 L7.07 6.73 A0.21 0.21 0 0 0 6.72 6.49 Z" fill="currentColor" stroke="none"/>"##,
         .activity: ##"<path d="M1.76 8.25 L4.25 8.25 L6.12 3.67 L9.87 12.82 L11.74 8.25 L14.24 8.25"/>"##,
         .search: ##"<circle cx="6.87" cy="6.87" r="5.61"/><path d="M11.14 11.14 L14.06 14.06"/>"##,
+        .call: ##"<rect x="1.75" y="4.25" width="8.5" height="7.5" rx="1.75"/><path d="M10.25 7.25 L14.25 5 L14.25 11 L10.25 8.75"/>"##,
+        .tv: ##"<rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.75"/><path d="M5.75 14 H10.25"/>"##,
+        .gamepad: ##"<path d="M5 4.25 L11 4.25 A3.25 3.25 0 0 1 14.25 7.5 L14.25 10.1 A1.65 1.65 0 0 1 11.45 11.25 L10.25 10.25 L5.75 10.25 L4.55 11.25 A1.65 1.65 0 0 1 1.75 10.1 L1.75 7.5 A3.25 3.25 0 0 1 5 4.25 Z"/><path d="M4.5 7.25 H6.5 M5.5 6.25 V8.25 M10.5 7.25 H10.51"/>"##,
+        .broadcast: ##"<path d="M8 8 H8.01 M5.5 10.5 A3.54 3.54 0 0 1 5.5 5.5 M10.5 5.5 A3.54 3.54 0 0 1 10.5 10.5 M3.4 12.6 A6.5 6.5 0 0 1 3.4 3.4 M12.6 3.4 A6.5 6.5 0 0 1 12.6 12.6"/>"##,
+        .cloud: ##"<path d="M4.75 12.25 A3 3 0 0 1 4.6 6.26 A3.75 3.75 0 0 1 11.7 6.9 A2.7 2.7 0 0 1 11.5 12.25 Z"/>"##,
         .check: ##"<path d="M2.8 8.41 L4.95 10.56 C5.60 11.21 6.65 11.21 7.30 10.56 L13.2 4.67"/>"##,
         .chevronRight: ##"<path d="M6.12 4.25 L8.69 6.82 C9.34 7.47 9.34 8.52 8.69 9.17 L6.12 11.74"/>"##,
         .arrowDown: ##"<path d="M8.25 3.10 L8.25 12.21 M3.76 8.40 L7.09 11.73 C7.73 12.37 8.76 12.37 9.40 11.73 L12.73 8.40"/>"##,

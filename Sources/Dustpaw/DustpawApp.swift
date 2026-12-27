@@ -1,6 +1,11 @@
 import SwiftUI
 
+/// One program, two apps: the window, and the menu bar.
 @main
+enum Start {
+    @MainActor static func main() { if Bundle.main.bundleIdentifier == Keeper.name { MenuBarApp.run() } else { DustpawApp.main() } }
+}
+
 struct DustpawApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: Model
@@ -13,6 +18,7 @@ struct DustpawApp: App {
     @State private var updates: UpdatesModel
     @State private var welcome: Welcome
     @State private var speed = SpeedTest()
+    @State private var keeper = Keeper()
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -40,13 +46,21 @@ struct DustpawApp: App {
                 .environment(updates)
                 .environment(welcome)
                 .environment(speed)
+                .environment(keeper)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start(); speed.watch() }
+                // A test can have run in the menu bar.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in speed.reload() }
+                .task { await keeper.refresh() }
+                .alert(keeper.failure ?? "", isPresented: Binding { keeper.failure != nil } set: { if !$0 { keeper.failure = nil } }) {}
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Toggle("Show in menu bar", isOn: Binding { keeper.isOn } set: { isOn in Task { await keeper.turn(on: isOn) } })
+            }
             CommandGroup(before: .toolbar) {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn)
             }

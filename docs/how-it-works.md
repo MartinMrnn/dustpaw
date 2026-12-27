@@ -27,6 +27,30 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
 - **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
+## The menu bar
+
+It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open.
+
+- **Show in menu bar**, in the Dustpaw menu, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
+- **Quit** closes it until the next login.
+- A figure turns amber, then red, as in Overview. Storage: 80% full, then 90% with less than 30 GB free. Battery: 20%, then 10%. Processor: 85 °C, then 100 °C. Memory: when macOS says it runs short.
+- Turn it off before you uninstall Dustpaw, or that file stays. It does nothing on its own.
+
+The speed test runs macOS's own `networkQuality`, against Apple's servers, when you ask: download for 8 seconds, then upload for 8 seconds. When the connection comes from a phone, it stops at 100 MB in all. Download is green from 50 Mbps and amber from 10, upload from 20 and 5. The latency is the one to Apple's server, before the line is busy.
+
+What the connection is good for:
+
+| | Needs | From |
+|---|---|---|
+| Video calls | 4 Mbps each way, 150 ms | Zoom, 1080p |
+| 4K streaming | 15 Mbps | Netflix |
+| Gaming | 25 Mbps, 50 ms | Common advice for consoles |
+| Going live | 8 Mbps of upload | Twitch, 1080p at 60 frames per second, with some room |
+| Cloud gaming | 45 Mbps, 50 ms | GeForce NOW in 4K, that accepts up to 80 ms |
+| Local AI | 200 Mbps | A 14 GB model in 10 minutes |
+
+macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
+
 ## What the Files page reads
 
 - Your home folder, hidden folders included, except `Library`, the Trash, and what is inside `node_modules` and `.git`. macOS asks you before Dustpaw can see Desktop, Documents, Downloads and the libraries of Photos, Music and TV, and nothing reads them until you have answered the welcome page. See `Welcome.swift`. The page names what it could not read.

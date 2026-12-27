@@ -41,5 +41,19 @@ cat > "$app/Info.plist" <<'PLIST'
   <key>NSAppleMusicUsageDescription</key><string>Dustpaw weighs your songs and films, to show what fills your Mac.</string>
 </dict></plist>
 PLIST
+# Dustpaw in the menu bar: the same program under another name, or macOS would take one for the other.
+menu="$app/Helpers/DustpawMenu.app/Contents"
+mkdir -p "$menu/MacOS" "$menu/Resources"
+cp "$bin/Dustpaw" "$menu/MacOS/DustpawMenu"
+cp "$app/Resources/Dustpaw.icns" "$menu/Resources/"
+cp "$app/Info.plist" "$menu/Info.plist"
+plutil -replace CFBundleName -string "Dustpaw menu bar" "$menu/Info.plist"
+plutil -replace CFBundleIdentifier -string local.dustpaw.menu "$menu/Info.plist"
+plutil -replace CFBundleExecutable -string DustpawMenu "$menu/Info.plist"
+plutil -insert LSUIElement -bool true "$menu/Info.plist"
+for key in Desktop Documents Downloads; do plutil -remove "NS${key}FolderUsageDescription" "$menu/Info.plist"; done
+plutil -remove NSPhotoLibraryUsageDescription "$menu/Info.plist"
+plutil -remove NSAppleMusicUsageDescription "$menu/Info.plist"
+codesign --force --sign - "$app/Helpers/DustpawMenu.app"
 codesign --force --sign - Dustpaw.app
 echo "Ready: $PWD/Dustpaw.app"
