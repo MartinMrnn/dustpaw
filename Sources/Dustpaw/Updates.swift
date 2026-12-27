@@ -200,6 +200,9 @@ final class UpdatesModel {
     private struct Saved: Codable { let date: Date; let newest: [String: Newest] }
 
     private(set) var isChecking = false
+    /// For two seconds after a check, the button says what it found.
+    private(set) var isAnswering = false
+    @ObservationIgnored private var rest: Task<Void, Never>?
     /// The last time a site answered. Nil when nobody ever asked.
     private(set) var date: Date?
     /// What leaves this Mac, to read before the first time.
@@ -217,7 +220,8 @@ final class UpdatesModel {
 
     func check() async {
         guard !isChecking else { return }
-        isChecking = true
+        rest?.cancel()
+        (isChecking, isAnswering) = (true, false)
         defer { isChecking = false }
         let programs = ai.programs ?? [], gear = ai.gear ?? [], apps = files.apps ?? [], now = Date.now
         let answers = await Updates(starter: ai.starter, ask: ask).all(programs, gear, apps), silent = answers.values.count { $0 == .silent }
@@ -235,18 +239,22 @@ final class UpdatesModel {
         if let file, let data = try? JSONEncoder().encode(Saved(date: now, newest: ai.newest)) { try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try? data.write(to: file, options: .atomic) }
         let late = (programs as [any Updatable] + gear + apps).count { $0.newer(ai.newest) != nil }
         if silent > 0 { trash.refuse("\(silent == 1 ? "1 did" : "\(silent) did") not answer. The last answer stays, with its date.") }
-        // Each page writes it next to its title: this one is for VoiceOver.
-        else { AccessibilityNotification.Announcement(lateWords(late)).post() }
+        else {
+            isAnswering = true
+            rest = Task { try? await Task.sleep(for: .seconds(2.2)); if !Task.isCancelled { isAnswering = false } }
+            AccessibilityNotification.Announcement(late == 0 ? "Up to date" : "\(late) to update").post()
+        }
     }
 }
 
 /// What a page says of all it holds, and when a site last answered for it. Nil when none ever did.
-func updateWords(_ all: [any Updatable], _ newest: [String: Newest]) -> (text: String, late: Int, date: Date)? {
-    guard let date = all.compactMap({ newest[$0.key] }).filter({ $0.version != nil }).map(\.date).max() else { return nil }
-    let late = all.count { $0.newer(newest) != nil }
-    return (lateWords(late), late, date)
+func updateWords(_ all: [any Updatable], _ newest: [String: Newest]) -> (text: String, isFine: Bool, date: Date)? {
+    let known = all.compactMap { newest[$0.key] }, late = all.count { $0.newer(newest) != nil }
+    guard let date = known.map(\.date).max() else { return nil }
+    if late > 0 { return ("\(late) to update", false, date) }
+    let isFine = known.contains { $0.version != nil }
+    return (isFine ? "Up to date" : "Can’t tell", isFine, date)
 }
-private func lateWords(_ late: Int) -> String { late == 0 ? "Up to date" : late == 1 ? "1 has a newer version" : "\(late) have a newer version" }
 
 /// What the page of one thing says of its updates. Nil when nobody ever asked.
 func updateWords(_ one: some Updatable, _ newest: [String: Newest]) -> String? {

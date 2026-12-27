@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Dustpaw
 
@@ -178,9 +178,37 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     #expect(updateWords([late, fine], ai.newest) == nil, "nobody asked yet")
     await updates.check()
     let page = try #require(updateWords([fine], ai.newest)), all = try #require(updateWords([late, fine, unknown], ai.newest))
-    #expect(page.late == 0 && page.date == updates.date && page.text == "Up to date")
-    #expect(all.late == 1 && all.text == "1 has a newer version")
-    #expect(updateWords([unknown], ai.newest) == nil, "a site that does not know it proves nothing")
+    #expect(page.text == "Up to date" && page.isFine && page.date == updates.date && updates.isAnswering)
+    #expect(all.text == "1 to update" && !all.isFine)
+    let none = try #require(updateWords([unknown], ai.newest))
+    #expect(none.text == "Can’t tell" && !none.isFine, "a site that does not know it proves nothing")
+    net.isDown = true
+    await updates.check()
+    #expect(!updates.isAnswering, "nobody answered: the note says it")
+}
+
+/// Whatever it says, nothing around it moves.
+@MainActor @Test func theUpdateButtonNeverChangesItsSize() {
+    var widths: [CGFloat] = []
+    for isNarrow in [false, true] {
+        func size(_ state: UpdateLabel.State) -> CGSize {
+            NSHostingView(rootView: Button {} label: { UpdateLabel(state: state) }.buttonStyle(ActionButtonStyle()).fixedSize().environment(\.isNarrow, isNarrow)).fittingSize
+        }
+        let ages: [Double] = [0, 59 * 60, 23 * 3600, 364 * 86400], new = size(.new)
+        var others: [CGSize] = [size(.late(1)), size(.late(1280)), size(.checking(nil))]
+        for age in ages {
+            let date = Date.now - age
+            others += [size(.idle(date)), size(.checking(date)), size(.answer("Up to date", isFine: true, date)), size(.answer("1280 to update", isFine: false, date))]
+        }
+        #expect(new.height == 34 && others.allSatisfy { $0 == new })
+        widths.append(new.width)
+    }
+    #expect(widths[0] > widths[1] + 30, "a small window leaves its room to the title")
+}
+
+@Test func aShortDateSaysTheSame() {
+    let now = Date.now, words = [10.0, 60, 59 * 60, 3600, 86399, 86400 * 12].map { briefAgo(now - $0, now: now) }
+    #expect(words == ["just now", "1m ago", "59m ago", "1h ago", "23h ago", "12d ago"])
 }
 
 @MainActor @Test func offlineTheLastAnswerStays() async throws {

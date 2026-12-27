@@ -117,6 +117,7 @@ struct RootView: View {
                                 .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
                         .modifier(StageSet(stage: Stage(size: panel)))
+                        .environment(\.isNarrow, panel.width < 800)
                         // Out by the door that led here. The pages of blocks have their own.
                         .modifier(SwipesBack { !model.page.hasBlocks && model.behind(nil) != nil } move: { _ in } end: { if $0 { model.goBack(nil) } })
                         // Over the cat too: the dimmed page has no edge.
