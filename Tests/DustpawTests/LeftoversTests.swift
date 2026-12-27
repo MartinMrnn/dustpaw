@@ -208,6 +208,21 @@ private let shopTalk = "11111111-2222-3333-4444-555555555555", otherTalk = "9999
     #expect(found.first { $0.kind == .build }?.worked == week - 60)
 }
 
+@MainActor @Test func aScanNeverMakesMacOSAsk() async throws {
+    let home = try Home(), _ = try home.shop(), id = shopTalk
+    try home.write("places/claude-501/shop/\(id)/a.txt", "x"); try home.write(".claude/projects/-shop/\(id).jsonl", "{}\n"); try home.write(".claude/sessions/.keep", "")
+    try home.write("code/shop/package.json", "{}"); try home.write("code/shop/node_modules/a.js", "x")
+    let defaults = try #require(UserDefaults(suiteName: "dustpaw-\(UUID())")), files = FilesModel(home: home.url, places: [Place(folder: home.url.appending(path: "places"), kind: .temporary)], defaults: defaults)
+    #expect(await files.pieces().map(\.kind) == [.temporary] && !files.isAllowed && files.scan == nil)
+    let ai = AIModel(home: home.url, root: home.url), few = await ai.leftovers(in: files.pieces(), isWhole: false)
+    #expect(ai.repos == nil && few.allSatisfy { $0.kind != .project && $0.kind != .copy })
+    // Once a page may read the home folder.
+    files.read(); let pieces = await files.pieces()
+    #expect(files.scan != nil && pieces.contains { $0.kind == .build } && pieces.contains { $0.kind == .temporary })
+    let all = await ai.leftovers(in: pieces, isWhole: true)
+    #expect(Set(all.map(\.kind)).isSuperset(of: [.project, .copy, .build]) && !ai.isReading)
+}
+
 @Test func buildFilesLeaveWithTheirProjectOrAlone() async throws {
     let home = try Home(), copy = try home.shop(), shop = Repo(folder: home.url.appending(path: "code/shop"), signed: .init(count: 1, all: 2, names: ["Claude Code"]))
     func build(_ path: String) -> Piece { Piece(path: home.url.appending(path: path).path, kind: .build, bytes: 1000, changed: .now) }

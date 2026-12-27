@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct DustpawApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var model = Model()
+    @State private var model: Model
     @State private var files: FilesModel
     @State private var ai: AIModel
     @State private var days = DaysModel()
@@ -16,6 +16,7 @@ struct DustpawApp: App {
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let files = FilesModel(home: home, places: Place.all(home: home), apps: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")], file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
+        _model = State(initialValue: Model(leftovers: { await ai.leftovers(in: files.pieces(), isWhole: files.isAllowed) }))
         _files = State(initialValue: files)
         _welcome = State(initialValue: Welcome(files: files))
         _ai = State(initialValue: ai)

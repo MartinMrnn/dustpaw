@@ -118,7 +118,8 @@ struct YourCall: Sendable {
             return card(name, about.text, name == Self.builds ? own + builds : own)
         }
         var yours: [Report.Row] = rows.compactMap { row in
-            guard row.canGo else { return row }
+            // "Used in the last 7 days." would sit next to the ones that can go.
+            guard row.canGo else { return row.name == Self.builds && leftovers.contains { $0.name == row.name && $0.files?.isEmpty == false } ? nil : row }
             if row.name == Self.builds { return nil }
             return row.name == Self.worktrees ? card(row.name, row.text, (row.files ?? []).filter { !gone.contains($0.parts[0]) }) : row
         }
