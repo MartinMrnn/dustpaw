@@ -193,7 +193,9 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
     model.go(.files); model.open(["Videos", "folder Movies"], state: .unused)
     #expect(model.trail.count == 2 && model.state == .unused && model.page.hasBlocks && !model.page.isList)
-    model.go(.files); #expect(model.trail.isEmpty && model.state == nil, "a click in the menu goes back to the top")
+    model.open(["Applications", "Apps"], onlyUpdates: true); let first = model.updatesAsked
+    model.open(model.trail, onlyUpdates: true); #expect(first > 0 && model.updatesAsked > first, "asked again on the same list, it turns to them again")
+    model.go(.files); #expect(model.trail.isEmpty && model.state == nil && model.updatesAsked == 0, "a click in the menu goes back to the top")
     model.open(["Videos"]); model.go(.clean); model.go(.files); #expect(model.trail.isEmpty)
 }
 

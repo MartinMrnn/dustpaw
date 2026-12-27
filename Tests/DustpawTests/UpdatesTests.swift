@@ -191,11 +191,11 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
 @MainActor @Test func theUpdateButtonNeverChangesItsSize() {
     var widths: [CGFloat] = []
     for isNarrow in [false, true] {
-        func size(_ state: UpdateLabel.State) -> CGSize {
-            NSHostingView(rootView: Button {} label: { UpdateLabel(state: state) }.buttonStyle(ActionButtonStyle()).fixedSize().environment(\.isNarrow, isNarrow)).fittingSize
+        func size(_ state: UpdateFace.State) -> CGSize {
+            NSHostingView(rootView: UpdateFace(state: state, check: {}, act: {}).environment(\.isNarrow, isNarrow)).fittingSize
         }
         let ages: [Double] = [0, 59 * 60, 23 * 3600, 364 * 86400], new = size(.new)
-        var others: [CGSize] = [size(.late(1)), size(.late(1280)), size(.checking(nil))]
+        var others: [CGSize] = [size(.late("Update 1…", isChecking: false)), size(.late("See 1280 updates", isChecking: true)), size(.checking(nil))]
         for age in ages {
             let date = Date.now - age
             others += [size(.idle(date)), size(.checking(date)), size(.answer("Up to date", isFine: true, date)), size(.answer("1280 to update", isFine: false, date))]

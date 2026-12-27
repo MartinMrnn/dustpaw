@@ -438,4 +438,7 @@ private struct SoughtKey: EnvironmentKey { static let defaultValue: String? = ni
 extension EnvironmentValues {
     /// The line a list opens on.
     var sought: String? { get { self[SoughtKey.self] } set { self[SoughtKey.self] = newValue } }
+    /// More than 0: a list opens on what has an update.
+    var updatesAsked: Int { get { self[UpdatesAskedKey.self] } set { self[UpdatesAskedKey.self] = newValue } }
 }
+private struct UpdatesAskedKey: EnvironmentKey { static let defaultValue = 0 }

@@ -119,7 +119,11 @@ final class Model {
     private(set) var state: Block.State?
     /// What someone looked for: the list opens on it.
     private(set) var sought: String?
-    func open(_ trail: [String], state: Block.State? = nil, sought: String? = nil) { (self.state, self.sought, self.trail) = (state, sought, trail) }
+    /// How many times someone asked for only what has an update: the list turns to it, even when it is already there.
+    private(set) var updatesAsked = 0
+    func open(_ trail: [String], state: Block.State? = nil, sought: String? = nil, onlyUpdates: Bool = false) {
+        (self.state, self.sought, updatesAsked, self.trail) = (state, sought, onlyUpdates ? updatesAsked + 1 : 0, trail)
+    }
 
     struct Place: Equatable { let page: Page, trail: [String] }
     /// The last one that led to another page, and where it led.
