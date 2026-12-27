@@ -36,7 +36,7 @@
 
 ## History
 
-**Every cleanup, and what it freed.** Past reports open again, just as they were that day.
+**Your past cleanups, and what they freed.** The last 20 reports open again, just as they were that day.
 
 ![History: past scans, cleanups and fixes, with their dates and what they freed](docs/history.png)
 
