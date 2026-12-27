@@ -74,6 +74,7 @@ struct History: Decodable {
             guard let m = runId.prefixMatch(of: /(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/) else { return nil }
             return Mole.dates.date(from: "\(m.1)-\(m.2)-\(m.3) \(m.4):\(m.5):\(m.6)")
         }
+        var date: Date { ended ?? started ?? .distantPast }
     }
     struct Logs: Decodable { let operations: String }
     let sessions: [Session]

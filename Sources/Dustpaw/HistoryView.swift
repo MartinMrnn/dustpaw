@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// Everything Mole did, newest first.
+/// What Mole did in the past month, newest first.
 struct HistoryView: View {
     @Environment(Model.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("History").font(.system(size: 22, weight: .semibold)).padding(.horizontal, 24).accessibilityAddTraits(.isHeader)
-            Text(model.sessions.isEmpty ? "No scans yet" : "Your past scans and cleanups")
+            Text(model.sessions.isEmpty ? "Nothing in the past month" : "Your scans, cleanups and tune-ups of the past month")
                 .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 2).padding(.bottom, 14)
             ScrollView {
                 // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
-                LazyVStack(spacing: 2) { ForEach(model.sessions.prefix(50)) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
+                LazyVStack(spacing: 2) { ForEach(model.sessions) { HistoryRow(session: $0, report: model.report(for: $0)) } }.padding(.horizontal, 14)
             }
         }
         .padding(.top, 24)
@@ -53,9 +53,12 @@ private struct HistoryRow: View {
     var body: some View {
         Button { if let report { model.open(report) } } label: {
             HStack(spacing: 10) {
-                IconView(session.isPreview ? .search : isGood ? .check : .warningSolid)
-                    .foregroundStyle(session.isPreview ? Theme.secondary : isGood ? Mood.Level.good.fill : Mood.Level.warning.fill)
-                Text(title).font(Theme.label).frame(maxWidth: .infinity, alignment: .leading)
+                if let action = session.action { IconView(action.icon).foregroundStyle(Theme.secondary) }
+                HStack(spacing: 6) {
+                    Text(title).font(Theme.label)
+                    if !session.isPreview, !isGood { IconView(.warningSolid).foregroundStyle(Mood.Level.warning.fill) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text((session.ended ?? report?.date).map(day) ?? "Interrupted").foregroundStyle(Theme.secondary).frame(width: 150, alignment: .leading)
                 Text(figure).monospacedDigit().foregroundStyle(session.isPreview ? Theme.secondary : Mood.Level.good.ink).frame(width: 84, alignment: .trailing)
                 IconView(.chevronRight).foregroundStyle(Theme.secondary).opacity(report == nil ? 0 : 1)

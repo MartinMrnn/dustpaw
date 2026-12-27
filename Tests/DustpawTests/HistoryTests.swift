@@ -112,3 +112,58 @@ private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemove
         model.go(.history); model.open(report); #expect(model.isOld != stays && model.heading == (stays ? .clean : .history))
     }
 }
+
+private let monthAgo = Calendar.current.date(byAdding: .month, value: -1, to: .now)!
+private func dated(_ report: Report, _ date: Date) -> Report { var report = report; report.date = date; return report }
+
+/// Older reports leave the file too, whichever page would have shown them.
+@MainActor @Test func reportsAreKeptOneMonth() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    func saved() throws -> [Report.ID] { try JSONDecoder().decode([Report].self, from: Data(contentsOf: file)).map(\.id) }
+    let over = dated(done(cleaned), monthAgo - 60), under = dated(done(cleaned), monthAgo + 60)
+    try JSONEncoder().encode([over, under]).write(to: file)
+    let model = Model(file: file, mole: nil)
+    model.go(.clean)
+    var left = try saved()
+    #expect(model.last?.id == under.id && left == [under.id])
+
+    // The only one is too old: the page is as on the first day, and a scan still ends well.
+    try JSONEncoder().encode([over]).write(to: file)
+    let alone = Model(file: file, mole: nil)
+    alone.go(.clean)
+    #expect(alone.last == nil && alone.report == nil && alone.isOnStage)
+    #expect(alone.pending(.clean) == nil && alone.lastTime(.clean) == nil && alone.sessions.isEmpty)
+    left = try saved()
+    #expect(left.isEmpty)
+    alone.finish(done(found, isPreview: true))
+    #expect(alone.report?.canApply == true)
+
+    // Dustpaw stays open for weeks: the next page forgets what got too old since.
+    alone.finish(over); alone.go(.optimize)
+    left = try saved()
+    #expect(alone.reports.count == 1 && left.count == 1)
+}
+
+@MainActor @Test func aBusyMonthKeepsEveryReport() {
+    let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), model = Model(file: file, mole: nil)
+    defer { try? FileManager.default.removeItem(at: file) }
+    for _ in 0..<30 { model.finish(done(found, isPreview: true)) }
+    #expect(model.reports.count == 30 && Model(file: file, mole: nil).reports.count == 30)
+}
+
+/// Mole's log is Mole's: its older lines are only left out.
+@MainActor @Test func molesOlderLinesAreNotShown() async throws {
+    let mac = try Mac(), log = mac.folder.appending(path: "sessions")
+    func line(_ id: String, _ end: Date?) -> String { #"{"command":"clean","run_id":"\#(id)","ended_at":\#(end.map { "\"\(Mole.dates.string(from: $0))\"" } ?? "null"),"items":1,"size":"1GB"}"# }
+    func start(_ date: Date) -> String { Mole.dates.string(from: date).filter(\.isNumber) + "-1" }
+    let lines = [line("under", monthAgo + 60), line(start(monthAgo + 60), nil), line("over", monthAgo - 60), line(start(monthAgo - 60), nil)].joined(separator: ",")
+    try lines.write(to: log, atomically: true, encoding: .utf8)
+    let model = mac.model()
+    #expect(model.sessions.isEmpty)
+    model.cancel(); try await wait { !model.history.isEmpty }
+    #expect(model.sessions.map(\.runId) == ["under", start(monthAgo + 60)])
+    #expect(model.history.count == 4, "the board still knows the last cleanup")
+    let after = try String(contentsOf: log, encoding: .utf8)
+    #expect(after == lines)
+}
