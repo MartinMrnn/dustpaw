@@ -20,14 +20,26 @@ struct FilesView: View {
         .onAppear { QuickLook.shared.close() }
     }
     @ViewBuilder private var large: some View {
-        let root = files.large ?? FileBlocks.coming
-        if !root.parts.isEmpty { BlocksView(root: root, words: { _ in FileBlocks.words }) { FilesList(block: $0, state: $1) } }
-        else { Message(title: "Nothing to show", text: "No file takes 100 MB.") { IconView(.folderOpen) } }
+        if files.large?.parts.isEmpty == true { Message(title: "Nothing to show", text: "No file takes 100 MB.") { IconView(.folderOpen) } }
+        else { Awaited(root: files.large, coming: files.coming(.large)) { BlocksView(root: $0, words: { _ in FileBlocks.words }) { FilesList(block: $0, state: $1) } } }
     }
     @ViewBuilder private var twice: some View {
-        if let root = files.twice, root.count > 0 { BlocksView(root: root, words: { _ in FileBlocks.twiceWords }) { block, _ in CopiesList(block: block) } }
-        else if files.twice == nil || files.isComparing { Message(title: "Looking for copies", text: "Comparing \(count(files.compared, "file"))") { ProgressView().controlSize(.small) } }
-        else { Message(title: "Nothing is here twice", text: "Files under 1 MB are not compared.") { IconView(.copy) } }
+        let root = files.twice.flatMap { $0.count > 0 ? $0 : nil }
+        if root == nil, files.twice != nil, !files.isComparing { Message(title: "Nothing is here twice", text: "Files under 1 MB are not compared.") { IconView(.copy) } }
+        else { Awaited(root: root, coming: files.coming(.twice)) { BlocksView(root: $0, words: { _ in FileBlocks.twiceWords }) { block, _ in CopiesList(block: block) } } }
+    }
+}
+
+/// Blocks that were awaited on this page keep their places until it is left.
+private struct Awaited<Content: View>: View {
+    let root: Block?
+    let coming: Block
+    @ViewBuilder let content: (Block) -> Content
+    @State private var shape: Block?
+
+    var body: some View {
+        content(root.map { root in shape.map(root.placed) ?? root } ?? shape ?? coming)
+            .onAppear { if root == nil { shape = coming } }
     }
 }
 
@@ -35,10 +47,17 @@ struct FilesView: View {
 struct RefusedLine: View {
     @Environment(FilesModel.self) private var files
     @Environment(\.openURL) private var openURL
+    /// The page was opened before the reading: the line keeps its place until it is left.
+    @State private var isAwaited = false
     var body: some View {
-        if let scan = files.scan, let notice = Listing.Notice(refused: scan.refused, home: files.home) {
-            NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }.padding(.horizontal, 24)
+        Group {
+            if let scan = files.scan, let notice = Listing.Notice(refused: scan.refused, home: files.home) {
+                NoticeLine(text: notice.text, link: notice.link) { if let url = notice.url { openURL(url) } }
+            } else if files.scan == nil, files.mayBeRefused {
+                NoticeLine(text: " ", link: nil) {}.overlay(alignment: .leading) { Coming(width: 220, height: 9, radius: 4).padding(.leading, 10) }.onAppear { isAwaited = true }
+            } else if isAwaited { NoticeLine(text: "macOS let Dustpaw read all your folders.", link: nil) {} }
         }
+        .padding(.horizontal, 24)
     }
 }
 

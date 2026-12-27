@@ -376,10 +376,12 @@ struct BlocksHead<Controls: View>: View {
                 .font(.system(size: 12.5)).frame(height: BackButton.size).padding(.leading, model.behind(root) == nil ? 0 : BackButton.size + 8)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 26, weight: .semibold)).tracking(-0.5).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
-                    // On two lines, one sentence each.
+                    // On two lines, one sentence each when they fit. Never three: they would touch the page.
                     let lines = block.map(summary) ?? [" "]
-                    ViewThatFits(in: .horizontal) { Text(lines.joined(separator: " ")).fixedSize(); VStack(alignment: .leading, spacing: 1) { ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) } } }
+                    ViewThatFits(in: .horizontal) { Text(lines.joined(separator: " ")).fixedSize(); VStack(alignment: .leading, spacing: 1) { ForEach(lines, id: \.self) { Text($0).fixedSize() } }; Text(lines.joined(separator: " ")).lineLimit(2).minimumScaleFactor(0.8) }
                         .font(.system(size: 14)).foregroundStyle(Theme.secondary).monospacedDigit()
+                        // Always two lines high: the title stays where it is when the words change.
+                        .frame(height: 35, alignment: .topLeading)
                 }
             }
             // One text after the other, never two at once.
@@ -391,7 +393,8 @@ struct BlocksHead<Controls: View>: View {
             VStack(alignment: .trailing, spacing: 14) {
                 controls
                 HStack(spacing: 14) {
-                    ForEach(Block.State.allCases.filter { words.names[$0] != nil && ($0 != .unknown || block?.counts[$0] != nil) }, id: \.self) { state in
+                    // The one that may be missing comes first: the others stay where they are.
+                    ForEach([Block.State.unknown, .unused, .inUse].filter { words.names[$0] != nil && ($0 != .unknown || block?.counts[$0] != nil) }, id: \.self) { state in
                         HStack(spacing: 6) { Swatch(state: state); Text(words.names[state] ?? "").font(Theme.caption).foregroundStyle(Theme.secondary) }.accessibilityElement(children: .combine)
                     }
                 }

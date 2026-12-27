@@ -11,8 +11,14 @@ final class MapModel {
     var search = "" { didSet { if search != oldValue { look() } } }
     /// Nil without a search.
     private(set) var found: [RoomMap.Name]?
-    /// The one to start with has the most to give back.
-    var first: Room? { map?.root.parts.max { ($0.sizes[.unused] ?? 0, $1.name) < ($1.sizes[.unused] ?? 0, $0.name) }.flatMap { Room(rawValue: $0.id) } }
+    /// The one to start with has the most to give back. It stays: the panel never changes on its own.
+    private(set) var first: Room?
+    /// What keeps its place while it is read: the rooms of the last time, or any that may come.
+    private var awaited: Set<Room>
+    /// The rooms on the page.
+    var places: Set<Room> { awaited.union(map?.root.parts.compactMap { Room(rawValue: $0.id) } ?? []) }
+    /// From then on, a room without anything is an empty one.
+    private(set) var isRead = false
 
     private let file: URL?
     @ObservationIgnored private var drawing: Task<Void, Never>?
@@ -21,8 +27,13 @@ final class MapModel {
     /// `file` keeps what each room weighed. Without one, nothing is kept.
     init(file: URL? = nil) {
         self.file = file
-        if let file, let last = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(MapDays.self, from: $0) }) { days = last }
+        let last = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(MapDays.self, from: $0) } ?? MapDays()
+        days = last
+        awaited = last.rooms ?? Set(Room.allCases.filter { $0 != .homebrew || $0.folder(.homeDirectory) != nil })
     }
+
+    /// Empty rooms leave between two visits, never under the eyes.
+    func tidy() { if isRead { awaited = [] } }
 
     /// Away from the main thread. A page that would look the same is left alone.
     func draw(_ files: FilesModel, _ ai: AIModel) {
@@ -32,7 +43,8 @@ final class MapModel {
             guard !Task.isCancelled, scan != nil || !items.isEmpty else { return }
             let home = files.home, apps = files.apps ?? [], pieces = (scan?.pieces ?? []) + (files.hidden?.pieces ?? []), own = ai.onMap
             // Until all is read, a room weighs less than it does, and nothing is said to be old.
-            let isWhole = scan != nil && files.hidden != nil && files.apps != nil && ai.date != nil && !files.isReading && !ai.isReading && !(scan?.refused ?? []).contains { FilesModel.asked(in: home).contains($0.path) }
+            let isRead = scan != nil && files.hidden != nil && files.apps != nil && ai.date != nil && !files.isReading
+            let isWhole = isRead && !ai.isReading && !(scan?.refused ?? []).contains { FilesModel.asked(in: home).contains($0.path) }
             let (new, isNew) = await Task.detached(priority: .userInitiated) { [map] in
                 let bundles = Dictionary(apps.compactMap { app in Bundle(path: app.path)?.bundleIdentifier.map { ($0, app.path) } }) { first, _ in first }
                 let new = RoomMap(items, apps, own.things, pieces, leftovers: own.leftovers, names: own.names, held: own.held, bundles: bundles, home: home, now: scan == nil ? .distantPast : .now)
@@ -40,6 +52,8 @@ final class MapModel {
             }.value
             guard !Task.isCancelled else { return }
             if isNew { map = new; look() }
+            if isRead { self.isRead = true }
+            if scan != nil, first.map({ new.block($0) == nil }) ?? true { first = new.root.parts.max { ($0.sizes[.unused] ?? 0, $1.name) < ($1.sizes[.unused] ?? 0, $0.name) }.flatMap { Room(rawValue: $0.id) } }
             guard isWhole else { return }
             days.keep(new, on: .now)
             guard let file else { return }
@@ -80,15 +94,13 @@ struct PlacesView: View {
 
     var body: some View {
         ZStack {
-            if let map = rooms.map {
-                if map.root.parts.isEmpty { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
-                else if model.trail.isEmpty { Plan(map: map).transition(.opacity) } else {
-                    BlocksView(root: map.inside, words: Days.words) { block, state in
-                        if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state) }
-                    }
-                    .transition(.opacity)
+            if let map = rooms.map, map.root.parts.isEmpty, rooms.isRead { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
+            else if let map = rooms.map, !model.trail.isEmpty {
+                BlocksView(root: map.inside, words: Days.words) { block, state in
+                    if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state) }
                 }
-            } else { Color.clear }
+                .transition(.opacity)
+            } else { Plan(map: rooms.map ?? .unread).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.2), value: model.trail.isEmpty)
         .onAppear { if files.storage == nil { Task { await files.weigh(isWhole: false) } } }
@@ -116,21 +128,27 @@ private struct Plan: View {
 
     var body: some View {
         GeometryReader { geo in page(geo) }
-            .onAppear { isFocused = true }
+            .onAppear { isFocused = true; rooms.tidy() }
             .onDisappear { wait?.cancel() }
+    }
+
+    /// Nil while it is being read.
+    private func bytes(_ room: Room) -> Int? {
+        if room == .macOS { return files.storage?.shares[room.rawValue] }
+        if let block = map.block(room) { return block.bytes }
+        return rooms.isRead ? 0 : nil
     }
 
     // In small parts: Swift 6.0 gives up on a long one.
     private func page(_ geo: GeometryProxy) -> some View {
-        let system: Int = files.storage?.shares["macOS"] ?? 0
-        var all: Set<Room> = Set(map.root.parts.compactMap { Room(rawValue: $0.id) })
-        if system > 0 { all.insert(.macOS) }
+        var all: Set<Room> = rooms.places
+        if bytes(.macOS) != 0 { all.insert(.macOS) }
         let isSmall = geo.size.width < 860, side: CGFloat = isSmall ? 204 : 232
         let width: CGFloat = geo.size.width - 2 * Self.margin - side - 16, height: CGFloat = geo.size.height - 18
         let floor = Floor(all, in: CGSize(width: width, height: height)), chosen = self.chosen(all)
         return HStack(alignment: .top, spacing: 16) {
-            plan(floor, chosen, system, isSmall: isSmall)
-            VStack(spacing: 0) { search; panel(chosen, system).frame(maxHeight: .infinity) }.frame(width: side).background(Theme.backdrop, in: .rect(cornerRadius: 13))
+            plan(floor, chosen, isSmall: isSmall)
+            VStack(spacing: 0) { search; panel(chosen).frame(maxHeight: .infinity) }.frame(width: side).background(Theme.backdrop, in: .rect(cornerRadius: 13))
         }
         .padding(.horizontal, Self.margin).padding(.bottom, 18)
     }
@@ -140,11 +158,11 @@ private struct Plan: View {
         return rooms.first
     }
 
-    private func plan(_ floor: Floor, _ chosen: Room?, _ system: Int, isSmall: Bool) -> some View {
+    private func plan(_ floor: Floor, _ chosen: Room?, isSmall: Bool) -> some View {
         ZStack(alignment: .topLeading) {
             block(floor.blocks[0], isSmall ? "In the Finder" : "What the Finder shows", isDark: false)
             block(floor.blocks[1], "What stays hidden", isDark: true)
-            ForEach(Room.allCases.filter { floor.rooms[$0] != nil }, id: \.self) { room in button(room, floor.rooms[room]!, chosen, system) }
+            ForEach(Room.allCases.filter { floor.rooms[$0] != nil }, id: \.self) { room in button(room, floor.rooms[room]!, chosen) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onContinuousHover { point($0, floor) }
@@ -153,9 +171,9 @@ private struct Plan: View {
         .onMoveCommand { move($0, floor, chosen) }
         .onKeyPress(.return) { chosen.map(go); return .handled }
     }
-    private func button(_ room: Room, _ frame: CGRect, _ chosen: Room?, _ system: Int) -> some View {
-        let block = map.block(room), bytes: Int = block?.bytes ?? system, isFound: Bool = rooms.found.map { $0.contains { $0.room == room } } ?? true
-        let label: String = room.door.map { "\(room.rawValue), \(brief(bytes)), opens \($0.page.rawValue)" } ?? block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(brief(system)), locked"
+    private func button(_ room: Room, _ frame: CGRect, _ chosen: Room?) -> some View {
+        let block = map.block(room), bytes = bytes(room), isFound: Bool = rooms.found.map { $0.contains { $0.room == room } } ?? true
+        let label: String = room.door.map { "\(room.rawValue), \(weight(bytes)), opens \($0.page.rawValue)" } ?? block.map { spoken($0, Days.words($0)) } ?? "\(room.rawValue), \(weight(bytes))\(room == .macOS ? ", locked" : "")"
         return Button { go(room) } label: { RoomCard(room: room, block: block, bytes: bytes, faces: map.faces[room] ?? [], size: frame.size).equatable() }
             .buttonStyle(.plain)
             .overlay { if room == chosen { RoundedRectangle(cornerRadius: 12).strokeBorder(room.isHidden ? .white : Theme.accent, lineWidth: 2.5).padding(-3.5) } }
@@ -207,7 +225,7 @@ private struct Plan: View {
         .padding(.horizontal, 10).frame(height: 34).background(.white, in: .rect(cornerRadius: 8)).padding([.horizontal, .top], 8)
     }
 
-    @ViewBuilder private func panel(_ chosen: Room?, _ system: Int) -> some View {
+    @ViewBuilder private func panel(_ chosen: Room?) -> some View {
         if let found = rooms.found {
             if found.isEmpty { Message(title: "Nothing matches “\(rooms.search)”", text: "Files under 1 MB are not listed.") { IconView(.search) } } else {
                 ScrollView {
@@ -216,7 +234,7 @@ private struct Plan: View {
             }
         } else if let chosen {
             VStack(alignment: .leading, spacing: 12) {
-                ScrollView { RoomFacts(room: chosen, block: map.block(chosen), bytes: map.block(chosen)?.bytes ?? system, grown: rooms.days.grown(chosen, map)).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
+                ScrollView { RoomFacts(room: chosen, block: map.block(chosen), bytes: bytes(chosen), grown: rooms.days.grown(chosen, map)).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                 VStack(spacing: 8) {
                     if let door = chosen.door {
                         Button("Open \(door.page.rawValue)") { go(chosen) }.buttonStyle(ActionButtonStyle(kind: .primary))
@@ -227,6 +245,15 @@ private struct Plan: View {
                     } else if map.block(chosen) != nil { Button("Go in") { go(chosen) }.buttonStyle(ActionButtonStyle(kind: .primary)) }
                     if let folder = chosen.folder(files.home) { Button("Show in the Finder") { NSWorkspace.shared.open(folder) }.buttonStyle(ActionButtonStyle()) }
                 }
+            }
+            .padding(16)
+        } else {
+            VStack(alignment: .leading, spacing: 20) {
+                Coming(width: 110, height: 16)
+                ForEach(0..<3, id: \.self) { _ in VStack(alignment: .leading, spacing: 8) { Coming(width: 80, height: 9, radius: 4); Coming(height: 12, radius: 4) } }
+                Spacer(minLength: 0)
+                // The two buttons.
+                VStack(spacing: 8) { Coming(height: 34, radius: 8); Coming(height: 34, radius: 8) }
             }
             .padding(16)
         }
@@ -260,11 +287,20 @@ private struct FoundRow: View {
     }
 }
 
+/// Nil while it is being read. Smaller things are not listed: nothing says that it is empty.
+private func weight(_ bytes: Int?) -> String { bytes.map { $0 == 0 ? "under 1 MB" : brief($0) } ?? "being read" }
+/// In words, or where they will be.
+private struct Weight: View {
+    let bytes: Int?
+    var more = "", isDark = false
+    var body: some View { if let bytes { Text((bytes == 0 ? "Under 1 MB" : brief(bytes)) + more) } else { Coming(width: 44, height: 9, radius: 4).opacity(isDark ? 0.35 : 1).padding(.vertical, 3) } }
+}
+
 /// Its name, its weight, and how much of it is in blue.
 private struct RoomCard: View, Equatable {
     let room: Room
     let block: Block?
-    let bytes: Int
+    let bytes: Int?
     let faces: [String]
     let size: CGSize
 
@@ -277,7 +313,7 @@ private struct RoomCard: View, Equatable {
         let isDark = room.isHidden, shape = RoundedRectangle(cornerRadius: 9)
         return VStack(alignment: .leading, spacing: 1) {
             Text(room.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text)
-            Text(brief(bytes)).font(.system(size: 12)).foregroundStyle(isDark ? Color(hex: 0xB9C2CD) : Theme.secondary).monospacedDigit()
+            Weight(bytes: bytes, isDark: isDark).font(.system(size: 12)).foregroundStyle(isDark ? Color(hex: 0xB9C2CD) : Theme.secondary).monospacedDigit()
             Spacer(minLength: 0)
             // A name cut short leads nowhere.
             ViewThatFits(in: .horizontal) { Text("\(page.rawValue) →"); Text("Open →") }.font(.system(size: size.width < 90 ? 10.5 : 12, weight: .medium)).foregroundStyle(isDark ? Color(hex: 0x9CC7FF) : Theme.accent)
@@ -298,7 +334,7 @@ private struct RoomCard: View, Equatable {
                 HStack(spacing: 8) {
                     if !isDark { FolderPicture(room: room).frame(width: 20, height: 20) }
                     Text(room.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink)
-                    Text(brief(bytes) + (room == .macOS ? ", locked" : "")).font(.system(size: 12)).foregroundStyle(soft)
+                    Weight(bytes: bytes, more: room == .macOS ? ", locked" : "", isDark: isDark).font(.system(size: 12)).foregroundStyle(soft)
                     Spacer(minLength: 0)
                     if room == .macOS { IconView(.lockSolid).foregroundStyle(soft) } else if let unused { Text("\(brief(unused)) not opened").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent) }
                 }
@@ -306,12 +342,12 @@ private struct RoomCard: View, Equatable {
             } else {
                 // It rises under the name, never over it.
                 let head = isLarge ? 62.0 : 48.0
-                if let unused, bytes > 0 {
+                if let unused, let bytes, bytes > 0 {
                     Rectangle().fill(isDark ? Color(hex: 0x1F6FEB) : Theme.accent).frame(height: max(5, (size.height - head) * Double(unused) / Double(bytes))).frame(maxHeight: .infinity, alignment: .bottom)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(room.rawValue).font(.system(size: isLarge ? 17 : 13, weight: .semibold)).foregroundStyle(ink)
-                    Text(brief(bytes)).font(.system(size: isLarge ? 14 : 12)).foregroundStyle(soft).monospacedDigit()
+                    Weight(bytes: bytes, isDark: isDark).font(.system(size: isLarge ? 14 : 12)).foregroundStyle(soft).monospacedDigit()
                 }
                 .lineLimit(1).minimumScaleFactor(0.75).padding(.leading, isLarge ? 14 : size.width < 90 ? 8 : 10).padding(.trailing, 4).padding(.top, isLarge ? 12 : 8)
                 let left = size.height - head - 10, side = min(isLarge ? 84 : isDark ? 26 : 44, left, size.width - 20)
@@ -351,14 +387,14 @@ struct FolderPicture: View {
 private struct RoomFacts: View {
     let room: Room
     let block: Block?
-    let bytes: Int
+    let bytes: Int?
     let grown: (bytes: Int, since: Date)?
 
     var body: some View {
         let words = room.words, unused = block?.sizes[.unused]
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) { Text(room.rawValue).font(.system(size: 18, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader); Spacer(minLength: 6); Text(brief(bytes)).font(.system(size: 15, weight: .semibold)).monospacedDigit().fixedSize() }
+                HStack(alignment: .firstTextBaseline) { Text(room.rawValue).font(.system(size: 18, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader); Spacer(minLength: 6); Weight(bytes: bytes).font(.system(size: 15, weight: .semibold)).monospacedDigit().fixedSize() }
                 if let place = words.place { Text(place).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.secondary).textSelection(.enabled) }
                 if let grown { Text("\(brief(grown.bytes)) more than on \(grown.since.formatted(.dateTime.month(.wide).day().locale(english)))").font(Theme.caption).foregroundStyle(Theme.text).padding(.top, 3) }
                 if room.door == nil, let unused, let block { HStack(spacing: 6) { Swatch(state: .unused); Text("\(brief(unused)) \(Days.words(block).label(.unused))").font(Theme.caption) }.padding(.top, 3) }
