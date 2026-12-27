@@ -197,6 +197,7 @@ extension Repos.Risk {
         case .copies(let names): names.count == 1 ? "Its other working copy, \(names[0]), stops working without it." : "Its \(names.count) other working copies stop working without it."
         case .history: "It has no Git history: this may be the only copy."
         case .inUse: "Its conversation in Claude still works in this folder."
+        case .drafts(let n): "It holds \(n == 1 ? "a project" : "\(n) projects"), with work that exists nowhere else."
         }
     }
 }

@@ -13,7 +13,7 @@ struct CardView: View {
     static func id(_ kind: Report.Kind, _ row: Report.Row) -> String { "\(kind.rawValue)/\(row.name)" }
 
     private var isSmall: Bool { height < 130 }
-    private var opens: Bool { (row.files?.count ?? 0) > 1 }
+    private var opens: Bool { (row.files?.count ?? 0) > 1 || row.about(kind) != nil && row.files?.isEmpty == false }
     private var picked: Double { canPick ? model.weight(of: row) : kind.goes ? row.bytes : 0 }
     private var isOn: Bool { canPick ? row.picks.contains(where: model.selection.contains) : kind.goes }
 
@@ -30,7 +30,7 @@ struct CardView: View {
                 Text(row.name).font(.system(size: isSmall ? 12.5 : 13, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 if opens {
                     Button(action: open) { IconView(.chevronRight).frame(width: 10).foregroundStyle(isHovered ? Theme.accent : Mood.Level.asleep.fill).contentShape(.rect.inset(by: -6)) }
-                        .buttonStyle(.plain).centeredOnText().offset(x: isHovered ? 2 : 0).accessibilityLabel("Show the files of \(row.name)")
+                        .buttonStyle(.plain).centeredOnText().offset(x: isHovered ? 2 : 0).accessibilityLabel("More about \(row.name)")
                 } else if let place {
                     Button { NSWorkspace.shared.activateFileViewerSelecting([place]) } label: { IconView(.folderOpen).foregroundStyle(isHovered ? Theme.accent : Mood.Level.asleep.fill).contentShape(.rect) }
                         .buttonStyle(.plain).centeredOnText().help("Show in Finder").accessibilityLabel("Show \(row.name) in Finder")
@@ -66,7 +66,7 @@ struct CardView: View {
         return row.text.isEmpty ? row.contents : row.text
     }
     private var place: URL? {
-        guard !model.isOld, kind == .yours || kind == .kept, let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
+        guard !model.isOld, [.yours, .leftovers, .kept].contains(kind), let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(fileURLWithPath: path)
     }
 }
@@ -74,7 +74,7 @@ struct CardView: View {
 extension Report.Kind {
     /// Blue goes or is gone, grey stays on the disk.
     var goes: Bool { [.removed, .binned, .safe, .notice].contains(self) }
-    var isWeighed: Bool { [.safe, .notice, .removed, .binned, .undone, .kept, .yours].contains(self) }
+    var isWeighed: Bool { [.safe, .notice, .leftovers, .removed, .binned, .undone, .kept, .yours].contains(self) }
 }
 
 extension Report {
@@ -241,7 +241,7 @@ extension Icon {
     static func of(_ card: String) -> Icon { cards[card] ?? .package }
     private static let cards: [String: Icon] = [
         "Browser caches": .externalLink, "App caches": .layers, "macOS caches": .laptop, "Logs and crash reports": .activity, "Developer caches": .terminal, "Files in the Trash": .trash, "Recent items list": .timer, "Other files": .folderOpen,
-        "Docker data": .database, "OrbStack data": .database, "AI agent worktrees": .layers, "iPhone simulators": .laptop,
+        "Docker data": .database, "OrbStack data": .database, "AI agent worktrees": .layers, "Finished copies": .copy, "Temporary folders": .clock, "Unsaved drafts": .clock, "Build files": .box, "iPhone simulators": .laptop,
         "File previews": .folderOpen, "Saved windows": .layoutDashboard, "Website addresses": .externalLink, "Mail, Safari and Messages": .database, "USB and network drives": .cable, "Hidden settings": .layers, "Network connection": .wifi,
         "Folder access": .lockSolid, "Spotlight search": .search, "Search rules": .minus, "macOS upkeep": .laptop, "Finder favorites": .layoutDashboard, "Disk check": .hardDrive, "Login items": .arrowUp, "Download history": .arrowDown,
         "Background programs": .cpu, "Notifications": .info, "Usage data": .pieChart, "App settings": .layers,
@@ -262,17 +262,27 @@ struct OpenCard: View {
     @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isOpen = false
+    @State private var places: [Report.Pick: [String]] = [:]
     @AccessibilityFocusState private var isRead: Bool
 
     private var files: [Report.File] { row.files ?? [] }
+    private static let title: CGFloat = 17
     private static let line = 42.0, gap = 4.0, visible = 8
     private var width: CGFloat { min(origin.width * 2 + 12, room.width - 32) }
+    private func height(of text: String) -> CGFloat {
+        text.isEmpty ? 0 : ceil((text as NSString).boundingRect(with: CGSize(width: width - 28, height: 200), options: .usesLineFragmentOrigin, attributes: [.font: NSFont.systemFont(ofSize: 12)]).height)
+    }
     private var textHeight: CGFloat {
-        row.text.isEmpty ? 0 : ceil((row.text as NSString).boundingRect(with: CGSize(width: width - 28, height: 60), options: .usesLineFragmentOrigin, attributes: [.font: NSFont.systemFont(ofSize: 12)]).height)
+        guard let about = row.about(kind) else { return height(of: row.text) }
+        let why: CGFloat = height(of: about.why), after: CGFloat = height(of: about.after), titles: CGFloat = 2 * Self.title
+        return why + after + titles + 16
     }
 
     private var frame: CGRect {
-        let height = min(86 + (row.text.isEmpty ? 0 : textHeight + 2) + Double(min(files.count, Self.visible)) * (Self.line + Self.gap), room.height - 28)
+        // One sum at a time: Swift 6.0 gives up on all of it at once.
+        let text: CGFloat = textHeight == 0 ? 0 : textHeight + 2
+        let lines: CGFloat = CGFloat(min(files.count, Self.visible)) * CGFloat(Self.line + Self.gap)
+        let height: CGFloat = min(86 + text + lines, room.height - 28)
         return CGRect(x: max(16, min(origin.minX, room.width - width - 16)), y: max(14, min(origin.minY, room.height - height - 14)), width: width, height: height)
     }
 
@@ -295,11 +305,31 @@ struct OpenCard: View {
         .onAppear {
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.34, bounce: 0.12)) { isOpen = true }
             isRead = true
+            if let report = model.report, !model.isOld { places = report.places(isPending: report.id == model.pending(report.action)?.id) }
         }
     }
 
     private func close() {
         withAnimation(.easeIn(duration: reduceMotion ? 0.12 : 0.18)) { isOpen = false } completion: { model.card = nil }
+    }
+
+    /// The sentence of the card gives way to the whole explanation.
+    @ViewBuilder private var text: some View {
+        if let about = row.about(kind) {
+            let titles = Report.Row.titles(kind)
+            VStack(alignment: .leading, spacing: 8) { half(titles.why, about.why); half(titles.after, about.after) }
+                .padding(.top, 4).opacity(isOpen ? 1 : 0)
+                .background(alignment: .topLeading) { if !isOpen { Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(width: origin.width - 28, alignment: .leading).accessibilityHidden(true) } }
+        } else if !row.text.isEmpty {
+            Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary)
+        }
+    }
+    private func half(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: 12, weight: .medium)).frame(height: Self.title, alignment: .topLeading)
+            Text(text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(height: height(of: text), alignment: .topLeading)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var content: some View {
@@ -316,11 +346,11 @@ struct OpenCard: View {
                 Text(row.name).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader).accessibilityFocused($isRead)
             }
             .frame(height: 17).padding(.top, 7)
-            if !row.text.isEmpty { Text(row.text).font(Theme.caption).foregroundStyle(Theme.secondary).frame(height: textHeight, alignment: .topLeading).padding(.top, 2) }
+            text.frame(height: textHeight, alignment: .topLeading).padding(.top, textHeight == 0 ? 0 : 2)
             ScrollView {
                 let canGo = row.canGo
                 // Only the lines in sight: all of them at once froze the app on a card of hundreds of files.
-                LazyVStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, canPick: canPick && (!canGo || $0.canGo == true), share: $0.bytes / max(files[0].bytes, 1)) } }
+                LazyVStack(spacing: Self.gap) { ForEach(files) { FileLine(file: $0, row: row, paths: places[.init(card: row.name, file: $0.name)] ?? [], canPick: canPick && (!canGo || $0.canGo == true), share: $0.bytes / max(files[0].bytes, 1)) } }
             }
             .scrollBounceBehavior(.basedOnSize)
             .opacity(isOpen ? 1 : 0)
@@ -333,6 +363,8 @@ struct OpenCard: View {
 private struct FileLine: View {
     let file: Report.File
     let row: Report.Row
+    /// Where it is, the heaviest first.
+    let paths: [String]
     let canPick: Bool
     /// Against the heaviest of the card.
     let share: Double
@@ -342,6 +374,13 @@ private struct FileLine: View {
     private var pick: Report.Pick { .init(card: row.name, file: file.name) }
     private var isOn: Bool { canPick && model.selection.contains(pick) }
 
+    /// One window: what is next to the heaviest, or the folder above when it is gone.
+    private func show() {
+        let folder = (paths[0] as NSString).deletingLastPathComponent, there = paths.filter { ($0 as NSString).deletingLastPathComponent == folder && FileManager.default.fileExists(atPath: $0) }
+        let shown = there.isEmpty ? Array(Item.above(paths[0]).filter(FileManager.default.fileExists).prefix(1)) : there
+        NSWorkspace.shared.activateFileViewerSelecting(shown.map { URL(fileURLWithPath: $0) })
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             if canPick { PickBox(picks: [pick], label: "\(file.name), \(bytes(file.bytes))") }
@@ -349,6 +388,10 @@ private struct FileLine: View {
             Text(file.name).font(Theme.label).lineLimit(1).truncationMode(.middle).accessibilityHidden(canPick)
             Spacer(minLength: 8)
             Text(file.bytes > 0 ? bytes(file.bytes) : "").font(Theme.figure).accessibilityHidden(canPick)
+            if !paths.isEmpty {
+                Button(action: show) { IconView(.folderOpen).foregroundStyle(isHovered ? Theme.accent : Mood.Level.asleep.fill).contentShape(.rect.inset(by: -8)) }
+                    .buttonStyle(.plain).help("Show in Finder").accessibilityLabel("Show \(file.name) in Finder")
+            }
         }
         .padding(.horizontal, 10).frame(height: 42)
         .background(alignment: .leading) { GeometryReader { geo in (isOn ? Color(hex: 0xD6E7FF) : Color(hex: 0xE6EBF1)).frame(width: file.bytes > 0 ? max(4, geo.size.width * share) : 0) } }

@@ -35,6 +35,7 @@ final class AIModel {
     @ObservationIgnored private var pieces: [Piece]?
     @ObservationIgnored private var isJudged = false
     @ObservationIgnored private var read = Date.distantPast
+    @ObservationIgnored private var reading: Task<Void, Never>?
     /// What may count on a language. Nil until the home folder has been read: before that, one could look unused.
     @ObservationIgnored private var users: Programs.Users?
 
@@ -46,8 +47,19 @@ final class AIModel {
         if let pieces { (self.pieces, isJudged) = (pieces, false) }
         guard !isReading else { return }
         isReading = true
-        draw()
-        Task { while await refresh() {}; isReading = false }
+        // A cleanup may have moved some of it to the Trash.
+        forgetMissing()
+        reading = Task { while await refresh() {}; isReading = false }
+    }
+    /// What the tools left behind, for a scan of Clean. Projects are only looked for once the home folder may be read: macOS would ask.
+    func leftovers(in pieces: [Piece], isWhole: Bool) async -> [Leftover] {
+        guard isWhole else {
+            let judge = await judge()
+            return await Task.detached { await judge.all([], pieces, Traces()) }.value
+        }
+        open(pieces)
+        await reading?.value
+        return leftovers ?? []
     }
     func reload() { read = .distantPast; open() }
 
@@ -161,8 +173,11 @@ final class AIModel {
 
     /// Asks macOS at once: a program may have started since.
     private func judge() async -> Leftovers {
-        let home = home, talks = conversations ?? []
-        return await Task.detached { Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, running: Conversations(home: home).running()) }.value
+        let home = home, known = conversations
+        return await Task.detached {
+            let talks = known ?? Conversations(home: home).all().found
+            return Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, rooms: Conversations(home: home).rooms(), running: Conversations(home: home).running())
+        }.value
     }
     func again(_ ones: [Leftover]) async -> [Leftover] {
         let judge = await judge()

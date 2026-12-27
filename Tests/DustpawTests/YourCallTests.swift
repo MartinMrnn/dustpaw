@@ -23,7 +23,7 @@ private final class Desk: Sendable {
     /// "locked" folders are refused, like those macOS keeps to itself.
     func yourCall(open: Set<String> = []) -> YourCall {
         let url = url
-        return YourCall(home: home, isOpen: { id in open.contains(id) || FileManager.default.fileExists(atPath: url.appending(path: id).path) }) { item in
+        return YourCall(home: home, tmp: url.appending(path: "tmp").path, used: { InUse([]) }, now: { .now + 8 * 86_400 }, isOpen: { id in open.contains(id) || FileManager.default.fileExists(atPath: url.appending(path: id).path) }) { item in
             if item.path.contains("locked") { throw CocoaError(.fileWriteNoPermission) }
             let there = url.appending(path: "bin/\(UUID())"), log = url.appending(path: "order")
             try FileManager.default.moveItem(at: item, to: there)
@@ -69,9 +69,9 @@ private final class Desk: Sendable {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mo)
     }
     /// Scanned, on the Clean page.
-    @MainActor func model(_ lines: String, end: String? = nil) async throws -> Model {
+    @MainActor func model(_ lines: String, end: String? = nil, found: [Leftover] = []) async throws -> Model {
         if let end { try mole(lines, end: end) } else { try mole(lines) }
-        let model = Model(file: url.appending(path: "reports.json"), mole: mo, yourCall: yourCall())
+        let model = Model(file: url.appending(path: "reports.json"), mole: mo, yourCall: yourCall(), leftovers: { found })
         model.go(.clean); model.preview(.clean)
         try await wait { !model.isRunning }
         return model
@@ -199,6 +199,20 @@ private let docker = "Library/Containers/com.docker.docker/Data"
 // MARK: the move
 
 private extension Desk {
+    /// A temporary folder of Claude Code, with its conversation.
+    func room(_ number: String, talk: String, repo: Bool = false) throws -> Leftover {
+        let path = url.appending(path: "tmp/claude-501/s/\(number)").path
+        try FileManager.default.createDirectory(atPath: path + "/scratchpad/try", withIntermediateDirectories: true)
+        try Data("draft".utf8).write(to: URL(fileURLWithPath: path + "/scratchpad/try/a.txt"))
+        for folder in [".claude/sessions", ".claude/projects/-shop"] { try self.folder(folder) }
+        try Data((#"{"type":"attachment","attachment":{"type":"environment"},"rendered":[{"content":"Scratchpad directory: \#(path)/scratchpad"}]}"# + "\n").utf8).write(to: URL(fileURLWithPath: "\(home)/.claude/projects/-shop/\(talk).jsonl"))
+        if repo { try git("init", "-q", "-b", "main", in: "../tmp/claude-501/s/\(number)/scratchpad/try") }
+        return Leftover(kind: .temporary, path: path, name: "Fix the login", root: path, bytes: 5000, repos: repo ? [path + "/scratchpad/try"] : [], state: repo ? .inUse : .unused, isOver: true)
+    }
+    /// The conversation goes on, in this very process.
+    func goOn(_ talk: String) throws { try Data(#"{"pid":\#(getpid()),"sessionId":"\#(talk)"}"#.utf8).write(to: URL(fileURLWithPath: "\(home)/.claude/sessions/1.json")) }
+    func copy(_ name: String) -> Leftover { Leftover(kind: .copy, path: "\(home)/dev/web/.claude/worktrees/\(name)", name: "web", root: "", bytes: 700, state: .unused) }
+
     @MainActor func include(_ model: Model, _ card: String) async throws {
         let row = try #require(model.report?.block(.yours)?.rows.first { $0.name == card })
         model.toggle(row.picks)
@@ -210,7 +224,7 @@ private extension Desk {
 @MainActor @Test func moleGoesFirst() async throws {
     let desk = try Desk(), there = try desk.folder(docker); try desk.folder("dev/notes/target")
     let model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)\n  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge\n  ⊙ Codex runtimes · 1GB · ~/.cache/codex-runtimes")
-    #expect(model.report?.block(.yours)?.rows.filter(\.canGo).map(\.name) == ["Docker data", "Build files"])
+    #expect(model.report?.block(.yours)?.rows.filter(\.canGo).map(\.name) == ["Docker data"] && model.report?.block(.leftovers)?.rows.map(\.name) == ["Build files"])
     try await desk.include(model, "Docker data"); model.apply()
     try await wait { !model.isRunning }
     let r = try #require(model.report)
@@ -224,7 +238,10 @@ private extension Desk {
 @MainActor @Test func theTrashAloneNeedsNoMole() async throws {
     let desk = try Desk(); try desk.folder("dev/notes/target")
     let model = try await desk.model("  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge")
-    try await desk.include(model, "Build files")
+    let picks = try #require(model.report?.block(.leftovers)?.rows.first?.picks)
+    #expect(model.selection.isDisjoint(with: picks), "never ticked on its own")
+    model.toggle(picks)
+    #expect(model.question == nil && model.asking.isEmpty && model.selection.isSuperset(of: picks), "the card already says why")
     let all = model.selection; model.selection = all.filter { $0.card == "Build files" }
     #expect(model.mood.detail == "2.1\u{00A0}MB to the Trash.")
     // Ticked after the last word, while the page fades out: it stays.
@@ -245,6 +262,132 @@ private extension Desk {
     let (moved, refused) = await call.move(rows, told: [:])
     #expect(moved.first?.files?.map(\.name) == ["notes / target"] && refused.first?.files?.map(\.name) == ["locked / node_modules"])
     #expect(refused.first?.text == CocoaError(.fileWriteNoPermission).localizedDescription && desk.exists("dev/locked/node_modules") && !desk.exists("dev/notes/target"))
+}
+
+// MARK: what the tools left behind
+
+private let talk = "11111111-2222-3333-4444-555555555555", other = "99999999-2222-3333-4444-555555555555"
+
+@Test func provenThingsHaveAPartOfTheirOwn() async throws {
+    let desk = try Desk(), call = desk.yourCall()
+    try desk.project("web", copies: ["fix-login", "search"]); try desk.folder("dev/notes/target"); try desk.folder("dev/shop/node_modules")
+    let rows = await call.cards(steps("  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge\n"), purge: "✓ [DRY RUN] \(desk.home)/dev/notes/target, 2.1MB\n✓ [DRY RUN] \(desk.home)/dev/shop/node_modules, 9MB\n")
+    let room = try desk.room("111111111111", talk: talk), twin = try desk.room("222222222222", talk: other)
+    // Someone worked in the shop this week: Dustpaw knows better than Mole.
+    let shop = Leftover(kind: .build, path: "\(desk.home)/dev/shop/node_modules", name: "shop", root: "", bytes: 9, worked: .now + 7 * 86_400, state: .unused)
+    let (leftovers, yours) = await call.sort([desk.copy("fix-login"), room, twin, shop], rows)
+    #expect(leftovers.map(\.name) == ["Build files", "Temporary folders", "Finished copies"])
+    #expect(leftovers[0].files?.map(\.name) == ["notes / target"] && leftovers[2].files?.map(\.name) == ["web / fix-login"] && leftovers[2].bytes == 700)
+    #expect(Set(leftovers[1].picks).count == 2, "two conversations with one title: a box each")
+    #expect(leftovers.allSatisfy { !$0.text.isEmpty && $0.canGo })
+    #expect(yours.map(\.name) == ["AI agent worktrees"] && yours[0].files?.map(\.name) == ["web / search"] && !yours[0].text.isEmpty, "never in both")
+    #expect(await call.sort([], []).leftovers.isEmpty)
+}
+
+@Test func everyCardSaysWhyAndWhatItChanges() throws {
+    // All that `canGo` lets through, and all the ways Mole's own finds are sorted.
+    let own = ["Docker data", "OrbStack data", "Xcode archives", "Xcode builds", "iPhone simulators", "iPhone backups", "LM Studio models", "pnpm packages", "macOS installer", "AI agent worktrees", "Unsaved drafts"]
+    for card in own { #expect(Report.Row(name: card, text: "", files: [.init(name: card, bytes: 1, parts: [], canGo: true)]).about(.yours) != nil, "\(card)") }
+    for card in ["Temporary folders", "Finished copies", "Build files"] { #expect(Report.Row(name: card, text: "", files: [.init(name: card, bytes: 1, parts: [], canGo: true)]).about(.leftovers) != nil, "\(card)") }
+    let list = """
+    === Everything ===
+    /Users/me/Library/Caches/Google/Chrome/Default  # 1GB
+    /Users/me/Library/Caches/com.example.notes  # 1GB
+    /Users/me/Library/Caches/com.apple.helpd  # 1GB
+    /Users/me/Library/Logs/Example/a.log  # 1GB
+    /Users/me/.npm/_cacache  # 1GB
+    /Users/me/.Trash/old  # 1GB
+    /Users/me/.lesshst  # 1GB
+    /opt/example  # 1GB
+    === App leftovers ===
+    /Users/me/Library/Application Support/Gone  # 1GB
+    """
+    let report = Report(Run(action: .clean, isPreview: true), items: Item.preview(list)), rows = report.choices.flatMap(\.rows)
+    #expect(rows.count == 9)
+    for block in report.choices { for row in block.rows { #expect(row.about(block.kind) != nil, "\(row.name)") } }
+    #expect(Report.Row(name: "Build files", text: "Used in the last 7 days.", files: []).about(.yours) == nil && rows[0].about(.removed) == nil)
+}
+
+@MainActor @Test func eachLineKnowsWhereItIs() async throws {
+    let desk = try Desk(), room = try desk.room("111111111111", talk: talk), there = try desk.folder(docker)
+    let report = try #require(try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)", found: [room]).report)
+    try Data("=== Browsers ===\n/a/Google/Chrome/Small  # 1MB\n/a/Google/Chrome/Big  # 1GB\n/a/Slack/Caches/x  # 1GB\n".utf8).write(to: URL(fileURLWithPath: desk.list))
+    #expect(report.places(isPending: true) == [.init(card: "Browser caches", file: "Chrome cache"): ["/a/Google/Chrome/Big", "/a/Google/Chrome/Small"], .init(card: "Temporary folders", file: "Fix the login"): [room.path], .init(card: "Docker data", file: "Docker data"): [there]])
+    #expect(report.places(isPending: false).count == 2, "Mole's list is the one of the last scan")
+}
+
+@Test func onlyFoldersOfATemporaryPlaceCanGo() throws {
+    let desk = try Desk(), call = desk.yourCall(), room = try desk.room("111111111111", talk: talk).path
+    #expect(call.canGo("Temporary folders", room) && call.canGo("Unsaved drafts", room))
+    for path in [(room as NSString).deletingLastPathComponent, room + "/scratchpad", desk.home, "\(desk.home)/dev"] { #expect(!call.canGo("Temporary folders", path)) }
+    try desk.project("web", copies: ["search"])
+    #expect(call.canGo("Finished copies", "\(desk.home)/dev/web/.claude/worktrees/search") && !call.canGo("Finished copies", "\(desk.home)/dev/web"), "never the project itself")
+}
+
+@MainActor @Test func aLeftoverGoesOnceItsConversationIsOver() async throws {
+    let desk = try Desk(), room = try desk.room("111111111111", talk: talk), still = try desk.room("222222222222", talk: other)
+    let model = try await desk.model("", found: [room, still]), card = try #require(model.report?.block(.leftovers)?.rows.first)
+    #expect(card.name == "Temporary folders" && card.files?.count == 2 && model.selection.isDisjoint(with: card.picks))
+    // Taken up again after the scan.
+    try desk.goOn(other)
+    model.toggle(card.picks); model.apply()
+    try await wait { !model.isRunning }
+    let r = try #require(model.report)
+    #expect(desk.order == ["mole", "trash 111111111111"] && FileManager.default.fileExists(atPath: still.path))
+    #expect(r.block(.binned)?.bytes == 5000 && r.block(.undone)?.rows.first?.text == "It changed since the scan. Scan again.")
+}
+
+@MainActor @Test func whatWasNotChosenIsKept() async throws {
+    let desk = try Desk(), room = try desk.room("111111111111", talk: talk), model = try await desk.model("", found: [room])
+    model.apply()
+    try await wait { !model.isRunning }
+    #expect(desk.order == ["mole"] && model.report?.block(.kept)?.rows.map(\.name) == ["Temporary folders"] && model.report?.block(.leftovers) == nil)
+    let again = try JSONDecoder().decode([Report].self, from: Data(contentsOf: desk.url.appending(path: "reports.json")))
+    #expect(again.first?.block(.leftovers)?.rows.first?.picks.count == 1, "the scan is still there after a restart")
+}
+
+@MainActor @Test func unsavedDraftsAskFirst() async throws {
+    let desk = try Desk(), room = try desk.room("111111111111", talk: talk, repo: true), model = try await desk.model("", found: [room])
+    #expect(model.report?.block(.leftovers) == nil)
+    let card = try #require(model.report?.block(.yours)?.rows.first)
+    #expect(card.name == "Unsaved drafts" && card.files?.map(\.name) == ["Fix the login"])
+    model.toggle(card.picks); try await wait { model.question != nil }
+    #expect(model.question?.text == "It holds a project, with work that exists nowhere else." && model.selection.isDisjoint(with: card.picks))
+    model.include(try #require(model.question)); model.question = nil
+    // One more project since the question.
+    try desk.folder("../tmp/claude-501/s/111111111111/more"); try desk.git("init", "-q", in: "../tmp/claude-501/s/111111111111/more")
+    model.apply(); try await wait { !model.isRunning }
+    #expect(model.report?.block(.undone)?.rows.first?.text == "It changed since you checked it. Scan again." && FileManager.default.fileExists(atPath: room.path))
+}
+
+@Test func draftsGoWhenTheUserSaidSo() async throws {
+    let desk = try Desk(), call = desk.yourCall(), room = try desk.room("111111111111", talk: talk, repo: true)
+    let row = try #require(await call.sort([room], []).yours.first), told = await call.question(row, row.picks).told
+    #expect(await call.move([row], told: [:]).moved.isEmpty, "never without the question")
+    try desk.goOn(talk)
+    #expect(await call.move([row], told: told).moved.isEmpty, "it goes on")
+    let now = await call.question(row, row.picks)
+    #expect(now.text == "Its conversation in Claude still works in this folder.")
+    #expect(await call.move([row], told: now.told).moved.isEmpty)
+    try FileManager.default.removeItem(atPath: "\(desk.home)/.claude/sessions/1.json")
+    #expect(await call.move([row], told: told).moved.count == 1 && desk.order == ["trash 111111111111"])
+}
+
+@Test func whatExistsOnlyThereStaysAndNothingIsHalfMoved() async throws {
+    let desk = try Desk(), call = desk.yourCall()
+    try desk.project("web", copies: ["fix-login"])
+    let path = "dev/web/.claude/worktrees/fix-login"
+    try Data(".env\nlocked\n".utf8).write(to: URL(fileURLWithPath: "\(desk.home)/dev/web/.git/info/exclude"))
+    try Data("key".utf8).write(to: URL(fileURLWithPath: "\(desk.home)/\(path)/.env"))
+    let row = try #require(await call.sort([desk.copy("fix-login")], []).leftovers.first)
+    // The Trash takes the first files, then refuses one.
+    try desk.folder("\(path)/zlocked"); try Data("two\n".utf8).write(to: URL(fileURLWithPath: "\(desk.home)/\(path)/zlocked/a.txt"))
+    try desk.git("add", ".", in: path); try desk.git("commit", "-q", "-m", "More", in: path); try desk.git("merge", "-q", "fix-login", in: "dev/web")
+    #expect(await call.move([row], told: [:]).refused.first?.text == CocoaError(.fileWriteNoPermission).localizedDescription)
+    #expect(desk.exists("\(path)/notes.txt") && desk.exists("\(path)/.git") && desk.exists("\(path)/.env"), "all of it is back")
+    try desk.git("rm", "-rq", "zlocked", in: path); try desk.git("commit", "-q", "-m", "Less", in: path); try desk.git("merge", "-q", "fix-login", in: "dev/web")
+    #expect(await call.move([row], told: [:]).moved.count == 1)
+    #expect(desk.exists("\(path)/.env") && !desk.exists("\(path)/notes.txt"), "what exists only here stays")
 }
 
 @Test func everythingIsLookedAtAgainBeforeItMoves() async throws {

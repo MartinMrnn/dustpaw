@@ -167,6 +167,8 @@ final class Model {
     private let sensors: @Sendable (Set<WidgetKind>) -> Sensors.Reading
     private let mole: String?
     private let yourCall: YourCall
+    /// What the tools of a developer left behind, looked for while Mole scans.
+    private let leftovers: () async -> [Leftover]
     /// Asked before something of the user's own is ticked, or why it cannot be.
     var question: YourCall.Question?
     var refusal: String?
@@ -184,11 +186,12 @@ final class Model {
     var hasMole: Bool { mole != nil }
     var isRunning: Bool { run != nil && failure == nil }
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, yourCall: YourCall = YourCall(), sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
+    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, yourCall: YourCall = YourCall(), leftovers: @escaping () async -> [Leftover] = { [] }, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
         self.file = file
         self.defaults = defaults
         self.mole = mole
         self.yourCall = yourCall
+        self.leftovers = leftovers
         self.sensors = sensors
         ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
@@ -523,6 +526,7 @@ final class Model {
         }
         let (gone, exit) = AsyncStream<Void>.makeStream()
         if let preview, new.action == .clean { Task { await watch(new, preview.owned(promised), promised) } }
+        let search = new.isPreview && new.action == .clean ? Task { await leftovers() } : nil
         work = Task {
             var stop: String?, hasStarted = false
             do {
@@ -543,10 +547,10 @@ final class Model {
                 let path = done.action == .clean ? done.listPath : nil
                 // Mole says there are old build folders, but only this lists them. A dry run: nothing is deleted.
                 let purge = done.steps.contains { $0.status == .review && $0.name == "Build artifacts" } ? try? await Mole.output(["purge", "--dry-run"], executable: mole) : nil
-                let yours = await yourCall.cards(done.steps, purge: purge ?? "")
+                let rows = await yourCall.cards(done.steps, purge: purge ?? ""), (leftovers, yours) = await yourCall.sort(search?.value ?? [], rows)
                 await loadHistory()
                 if Task.isCancelled { return }
-                end(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], yours: yours))
+                end(Report(done, items: path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Item.preview($0) } ?? [], leftovers: leftovers, yours: yours))
             } else if hasStarted {
                 let isStopped = Task.isCancelled
                 // On its own: this task may be cancelled, and what was deleted must be told all the same.

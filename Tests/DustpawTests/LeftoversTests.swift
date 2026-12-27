@@ -140,6 +140,92 @@ private func judge(_ home: Home, _ one: Leftover, used: InUse? = InUse([]), titl
     #expect(await judge(home, one, titles: [id: "Login"]).state == .inUse, "its commits exist nowhere else")
 }
 
+/// A line of Claude Code, with where this conversation keeps its drafts.
+private func note(_ room: String) -> String { #"{"type":"attachment","attachment":{"type":"environment"},"rendered":[{"role":"user","content":" - Shell: zsh\n - Scratchpad directory: \#(room)/scratchpad, always use it"}]}"# + "\n" }
+private let shopTalk = "11111111-2222-3333-4444-555555555555", otherTalk = "99999999-2222-3333-4444-555555555555"
+
+@Test func aNumberedFolderBelongsToTheConversationThatNamesIt() async throws {
+    let home = try Home(), room = home.url.appending(path: "tmp/claude-501/s/111111111111").path
+    // The other one only talks about that folder, then says where its own is.
+    let quote = #"{"type":"attachment","attachment":{"type":"file","name":"environment"},"rendered":[{"role":"user","content":"Scratchpad directory: \#(room)/scratchpad"}]}"# + "\n"
+    try home.write(".claude/projects/-shop/\(shopTalk).jsonl", quote.replacing("111111111111", with: "333333333333") + note(room))
+    try home.write(".claude/projects/-other/\(otherTalk).jsonl", quote + note("/private/tmp/claude-501/s/222222222222"))
+    let rooms = Conversations(home: home.url).rooms()
+    #expect(rooms == [plain(room): [shopTalk], "/tmp/claude-501/s/222222222222": [otherTalk]])
+
+    try home.write("tmp/claude-501/s/111111111111/scratchpad/a.txt", "x")
+    let one = Leftover(kind: .temporary, path: room, name: "", root: room)
+    func judged(_ running: Set<String>?, _ rooms: [String: Set<String>]) async -> Leftover { await Leftovers(home: home.url, used: InUse([]), rooms: rooms, running: running, now: later).judged(one) }
+    #expect(await judged([], rooms).state == .unused)
+    #expect(await judged([], rooms).isOver)
+    #expect(await judged([shopTalk], rooms).state == .inUse, "it goes on")
+    #expect(await judged([shopTalk], rooms).isOver == false)
+    #expect(await judged([], [:]).state == .unknown, "nothing says whose it is")
+    #expect(await judged(nil, rooms).isOver == false, "Claude Code does not say")
+    #expect(await judged([otherTalk], [plain(room): [shopTalk, otherTalk]]).state == .inUse, "a copy of the conversation goes on in it")
+}
+
+@Test func aNumberedFolderHasTheTitleOfItsConversation() async throws {
+    let room = "/private/tmp/claude-501/s/111111111111", lost = "/private/tmp/claude-501/s/222222222222"
+    let pieces = [room, lost].map { Piece(path: $0, kind: .temporary, bytes: 1000, changed: .now) }
+    let all = await Leftovers(home: URL(fileURLWithPath: "/nowhere"), used: InUse([]), titles: [shopTalk: "Fix the login"], rooms: [plain(room): [shopTalk]], now: later).all([], pieces, Traces())
+    #expect(all.map(\.name) == ["Fix the login", "222222222222"])
+}
+
+@Test func workInsideATemporaryFolderIsTheUsersCall() async throws {
+    let home = try Home(), path = home.url.appending(path: "tmp/\(shopTalk)").path
+    // The folder itself is a project.
+    try home.write("tmp/\(shopTalk)/a.txt", "x"); try home.git("init", "-q", "-b", "main", in: "tmp/\(shopTalk)")
+    let judge = Leftovers(home: home.url, used: InUse([]), now: later), one = await judge.fresh(.temporary, path)
+    #expect(one.repos == [path] && one.isOver && one.state != .unused)
+    #expect(one.isUnsaved(later) && !one.isOffered(later))
+    #expect(!one.isUnsaved(.now), "it changed today")
+    let piece = Piece(path: "/private/tmp/claude-501/shop/\(shopTalk)", kind: .temporary, bytes: 1, changed: .now, hasGit: true)
+    #expect(await judge.all([], [piece], Traces()).first?.repos == [piece.path])
+}
+
+@Test func aScanOffersWhatWasLeftAlone() async throws {
+    let day = 86_400.0, now = Date.now
+    func one(_ kind: Leftover.Kind, changed: Double = 0, worked: Double = 0, state: Block.State = .unused) -> Leftover { Leftover(kind: kind, path: "/a", name: "a", root: "/a", changed: now - changed * day, worked: now - worked * day, state: state) }
+    #expect(one(.temporary, changed: 1.1).isOffered(now) && !one(.temporary, changed: 0.9).isOffered(now))
+    #expect(one(.build, changed: 0, worked: 7.1).isOffered(now) && !one(.build, changed: 30, worked: 6.9).isOffered(now), "what counts is the project")
+    #expect(one(.copy).isOffered(now), "a copy has its own day")
+    #expect(!one(.project, changed: 900).isOffered(now), "a project is not a leftover")
+    for state in [Block.State.inUse, .unknown] { #expect(!one(.copy, state: state).isOffered(now)) }
+}
+
+@Test func aBuildFollowsItsProject() async throws {
+    let home = try Home(), week = Date.now + 8 * 86_400
+    _ = try home.shop(); try home.write("code/shop/package.json", "{}"); try home.write("code/shop/app/node_modules/a.js", "x"); try home.write("code/shop/app/package.json", "{}")
+    let path = home.url.appending(path: "code/shop/app/node_modules").path, root = home.url.appending(path: "code/shop").path
+    let one = await Leftovers(home: home.url, used: InUse([]), now: week).fresh(.build, path)
+    #expect(one.root == root && one.isOffered(week) && !one.isOffered(.now))
+    // A file right in the project.
+    try FileManager.default.setAttributes([.modificationDate: week - 3600], ofItemAtPath: root + "/index.js")
+    #expect(await Leftovers(home: home.url, used: InUse([]), now: week).fresh(.build, path).isOffered(week) == false)
+    #expect(await Leftovers(home: home.url, used: InUse([root]), now: week + 30 * 86_400).fresh(.build, path).state == .inUse)
+    let found = await Leftovers(home: home.url, used: InUse([]), now: week).all([Repo(folder: URL(fileURLWithPath: root))], [Piece(path: root, kind: .project, bytes: 1, changed: week - 60, hasGit: true), Piece(path: path, kind: .build, bytes: 1, changed: .distantPast)], Traces())
+    #expect(found.first { $0.kind == .build }?.worked == week - 60)
+}
+
+@MainActor @Test func aScanNeverMakesMacOSAsk() async throws {
+    let home = try Home(), _ = try home.shop(), id = shopTalk
+    try home.write("places/claude-501/shop/\(id)/a.txt", "x"); try home.write(".claude/projects/-shop/\(id).jsonl", "{}\n"); try home.write(".claude/sessions/.keep", "")
+    try home.write("code/shop/package.json", "{}"); try home.write("code/shop/node_modules/a.js", "x")
+    let defaults = try #require(UserDefaults(suiteName: "dustpaw-\(UUID())")), files = FilesModel(home: home.url, places: [Place(folder: home.url.appending(path: "places"), kind: .temporary)], defaults: defaults)
+    #expect(await files.pieces().map(\.kind) == [.temporary] && !files.isAllowed && files.scan == nil)
+    let ai = AIModel(home: home.url, root: home.url), few = await ai.leftovers(in: files.pieces(), isWhole: false)
+    #expect(ai.repos == nil && few.allSatisfy { $0.kind != .project && $0.kind != .copy })
+    // Once a page may read the home folder.
+    files.read(); let pieces = await files.pieces()
+    #expect(files.scan != nil && pieces.contains { $0.kind == .build } && pieces.contains { $0.kind == .temporary })
+    let all = await ai.leftovers(in: pieces, isWhole: true)
+    #expect(Set(all.map(\.kind)).isSuperset(of: [.project, .copy, .build]) && !ai.isReading)
+    // Clean moved it to the Trash: the page of AI and dev does not wait for its next reading.
+    try FileManager.default.removeItem(at: home.url.appending(path: "code/shop/node_modules")); ai.open()
+    #expect(ai.leftovers?.isEmpty == false && ai.leftovers?.contains { $0.kind == .build } == false)
+}
+
 @Test func buildFilesLeaveWithTheirProjectOrAlone() async throws {
     let home = try Home(), copy = try home.shop(), shop = Repo(folder: home.url.appending(path: "code/shop"), signed: .init(count: 1, all: 2, names: ["Claude Code"]))
     func build(_ path: String) -> Piece { Piece(path: home.url.appending(path: path).path, kind: .build, bytes: 1000, changed: .now) }

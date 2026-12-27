@@ -37,9 +37,10 @@ struct ReportCards: View {
         VStack(alignment: .leading, spacing: gap) {
             ForEach(report.blocks, id: \.kind) { block in
                 // No checkbox for all of "Your call": each one is its own question.
-                let canPick = isPending && report.isPickable && block.kind.goes, isAsked = isPending && block.kind == .yours && block.rows.contains(where: \.canGo)
+                let isLeft = isPending && block.kind == .leftovers, isBinned = isLeft || isPending && block.kind == .yours && block.rows.contains(where: \.canGo)
+                let canPick = isLeft || isPending && report.isPickable && block.kind.goes
                 VStack(alignment: .leading, spacing: 8) {
-                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : isOld && block.kind == .kept ? "Kept that day" : block.kind.title, note: isAsked ? "Goes to the Trash" : "", canPick: canPick)
+                    BlockTitle(block: block, title: report.action == .optimize && block.kind == .undone ? "Not applied" : isOld && block.kind == .kept ? "Kept that day" : block.kind.title, note: isBinned ? "Goes to the Trash" : "", canPick: canPick)
                     grid(block) { row in
                         if block.kind == .fine { Chip(name: row.name) }
                         else if block.kind == .onDemand { OnDemand(row: row, canRun: report.isPreview && !isOld) }
@@ -106,6 +107,7 @@ extension Report.Kind {
         switch self {
         case .safe: "Safe to delete"
         case .notice: "Has a side effect"
+        case .leftovers: "AI and dev leftovers"
         case .left: "Not fully cleaned"
         case .undone: "Not deleted"
         case .removed: "Cleaned"
@@ -126,6 +128,7 @@ extension Report.Kind {
         case .notice, .left: (.warningSolid, Mood.Level.warning.fill)
         case .improvement: (.sparklesSolid, Theme.accent)
         case .yours: (.handSolid, Theme.secondary)
+        case .leftovers: (.terminal, Theme.secondary)
         case .kept: (.lockSolid, Theme.secondary)
         case .onDemand: (.info, Theme.secondary)
         case .binned: (.trash, Theme.secondary)

@@ -26,6 +26,8 @@
 
 **Then a report, sorted by risk.** Safe to delete, has a side effect, or your call. You choose what goes, down to a single file.
 
+**What AI and dev tools left behind.** Drafts of past conversations, finished copies of your projects, old build files. Each one is checked first, and goes to the Trash.
+
 ![A report: 9.06 GB safe to delete, 7.15 GB with a side effect, and what is your call](docs/report.png)
 
 ## Optimize

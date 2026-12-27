@@ -48,7 +48,8 @@ final class FilesModel {
     private var hiding: Task<Void, Never>?
     private let defaults: UserDefaults
     @ObservationIgnored private var copiesDate: Date?
-    @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var comparing: Task<Void, Never>?
 
     private let weigher: @Sendable (URL, Bool) async -> Storage
 
@@ -74,11 +75,19 @@ final class FilesModel {
     func readAgain() { readApps(); read(olderThan: 0) }
     private func readApps() { Task { apps = await Task.detached { [folders] in HomeScan.apps(in: folders) }.value } }
 
+    /// Every piece found on this Mac, for a scan of Clean. Without the home folder until a page was allowed to read it: macOS would ask.
+    func pieces() async -> [Piece] {
+        if isAllowed { read(); await reading?.value }
+        readHidden()
+        await hiding?.value
+        return (scan?.pieces ?? []) + (hidden?.pieces ?? [])
+    }
+
     /// One reading at a time.
     func read(olderThan age: Double = 300) {
-        let home = home, before = work
+        let home = home, before = reading, last = comparing
         isAllowed = true
-        work = Task {
+        let reading = Task {
             await before?.value
             if scan == nil, let file, let last = await Task.detached(operation: { Reading(file) }).value {
                 (scan, hidden) = (last.scan, last.hidden)
@@ -98,6 +107,12 @@ final class FilesModel {
                 (early, isReading) = ([], false)
                 readHidden()
             }
+        }
+        self.reading = reading
+        // A scan does not wait for the copies.
+        comparing = Task {
+            await reading.value
+            await last?.value
             guard cut == .twice, let scan, copiesDate != scan.date else { return }
             (compared, isComparing) = (0, true)
             copies = await Task.detached(priority: .userInitiated) { HomeScan.copies(in: scan.items) { n in Task { @MainActor in self.compared = n } } }.value

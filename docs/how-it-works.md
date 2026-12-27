@@ -6,7 +6,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 ## Before a cleanup
 
-- Nothing is cleaned without a report on screen and your confirmation. Caches are deleted for good. What is “Your call” goes to the Trash.
+- Nothing is cleaned without a report on screen and your confirmation. Caches are deleted for good. “AI and dev leftovers” and what is “Your call” go to the Trash.
 - Tasks that need an admin password are skipped, and unknown places are never called safe.
 - A report can be used once, within an hour. After that, you scan again.
 - What you keep is protected first. If the list changed since the scan, the cleanup does not start.
@@ -61,7 +61,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - A copy made by an AI tool is blue when everything in it is committed, all of it is in the main branch, and no program works in it. A merge that made one commit out of many counts too: Dustpaw compares the files.
 - A project is finished when the same is true of all its branches, nothing is stashed, it has no other working copy, it is online, and nothing changed for 6 months.
 - Build files are recognized by a `CACHEDIR.TAG`, or by the file next to them that makes them again, such as `package.json` or `Cargo.toml`. They are blue when no program works in the project.
-- A temporary folder of Claude Code is blue when its conversation is over, no program works in it, and each project inside passes the test of a copy.
+- A temporary folder of Claude Code is blue when its conversation is over, no program works in it, and each project inside passes the test of a copy. Some of these folders only have a number: Claude Code writes in each conversation which one is its own, and Dustpaw reads that line.
 - A tool is blue when it has not run for 90 days, or never in 30 days, and nothing needs it. A skill, when Claude Code has not used it for 90 days, or when its folder is gone. A connector, when its program is gone.
 - A conversation is never blue: it is personal. What Dustpaw could not check is striped, never blue. See `Leftovers.swift`.
 - Whether a program works in a folder comes from macOS: the folder each of your programs is in, and the files it has open. See `InUse.swift`.
@@ -95,9 +95,16 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
+From “AI and dev leftovers” in Clean, after Mole is done:
+
+- What AI and dev shows in blue: copies made by AI tools, temporary folders left alone for a day, and build files of projects left alone for 7 days. Also the build files `mo purge` would offer, when nobody works in their project.
+- Nothing is ticked for you, and there is no question: open a card to read why it can go, what changes, and to see each thing in the Finder. What is not proven stays in “Your call”. Finished projects and conversations stay in AI and dev.
+- Dustpaw reads them while Mole scans. Your projects are only read once you have let Dustpaw read your files: before that, macOS would ask in the middle of a scan.
+- Each one is checked again just before the move, and files that exist only there stay where they are. See `YourCall.swift` and `Leftovers.swift`.
+
 From “Your call” in Clean, after Mole is done:
 
-- The data of Docker and OrbStack, Xcode archives and builds, iPhone simulators and backups, LM Studio models, pnpm packages, macOS installers, the working copies of AI agents, and the build files `mo purge` would offer: projects left alone for 7 days.
+- The data of Docker and OrbStack, Xcode archives and builds, iPhone simulators and backups, LM Studio models, pnpm packages, macOS installers, the working copies of AI agents, and the temporary folders of past conversations with work that exists nowhere else.
 - Only from the folder each of them is known to use, never through a link. Anything else Mole reports has no checkbox.
 - Dustpaw looks again just before the move: the app must be closed, and a working copy must not hold anything new. If Mole stops before the end, nothing moves.
 - The space is free once you empty the Trash. See `YourCall.swift`.
