@@ -87,7 +87,9 @@
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 14.5 or later, and [Homebrew](https://brew.sh).
+You need a Mac with Apple silicon and macOS 14.5 or later.
+
+### With Homebrew
 
 ```bash
 brew tap MartinMrnn/dustpaw https://github.com/MartinMrnn/dustpaw
@@ -96,7 +98,20 @@ ln -sf "$(brew --prefix dustpaw)/Dustpaw.app" /Applications/
 open /Applications/Dustpaw.app
 ```
 
-Homebrew builds it on your Mac in a few minutes, and installs Mole with it. To update: `brew upgrade dustpaw`.
+[Homebrew](https://brew.sh) builds it on your Mac in a few minutes, and installs Mole with it. To update: `brew upgrade dustpaw`.
+
+### Without Homebrew
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MartinMrnn/dustpaw/main/install.sh | bash
+open ~/Applications/Dustpaw.app
+```
+
+No administrator password. [The script](install.sh) puts Dustpaw, already built, in `~/Applications`. It then runs [Mole’s own installer](https://github.com/tw93/Mole#quick-start), which puts Mole in `~/.local/bin`. If Homebrew already installed Mole, it stays as it is.
+
+To update both, run the first line again, then quit Dustpaw and open it again.
+
+Dustpaw is not notarized by Apple. A Mac managed by a company can refuse to open it.
 
 ## Safety
 
