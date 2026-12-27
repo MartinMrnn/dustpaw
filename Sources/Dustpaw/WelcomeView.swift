@@ -11,7 +11,7 @@ struct WelcomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let set = WelcomeSet(size: geo.size), page = welcome.page
+            let set = WelcomeSet(size: geo.size, doors: welcome.gates.count, isAlone: welcome.pages.count == 1), page = welcome.page
             ZStack(alignment: .topLeading) {
                 Color.white
                 cat(set, page)
@@ -19,10 +19,11 @@ struct WelcomeView: View {
                     KindsArt(spread: $spread, isHere: page == .files, set: set)
                     ForEach(welcome.pages, id: \.self) { one in
                         let way = way(one)
+                        // The last page is one column: the words, then the folders.
                         art(one, set, isHere: way == 0).frame(width: 520 * set.k, height: 300 * set.k).modifier(Turn(way: way, delay: 0))
-                            .position(x: set.art.midX, y: set.art.midY)
+                            .position(x: one == .folders ? geo.size.width / 2 : set.art.midX, y: one == .folders ? set.list : set.art.midY)
                         words(one, set).modifier(Turn(way: way, delay: 0.04))
-                            .position(x: geo.size.width / 2, y: set.art.maxY + 40 + WelcomeSet.words / 2)
+                            .position(x: geo.size.width / 2, y: one == .folders ? set.said : set.art.maxY + 40 + WelcomeSet.words / 2)
                     }
                 }
                 .offset(x: reduceMotion ? 0 : pull * -60).opacity(1 - abs(pull) * 0.4)
@@ -75,13 +76,13 @@ struct WelcomeView: View {
     // MARK: what is on it
 
     private func cat(_ set: WelcomeSet, _ page: Welcome.Page) -> some View {
-        let isAlone = page == .hello, height = (isAlone ? 290 : 176) * set.k
+        let isAlone = page == .hello, isLast = page == .folders, height = isLast ? set.cat : (isAlone ? 290 : 176) * set.k
         let act: Mood.Act = page != .folders ? .clean : welcome.isAnswered ? .cheering : .asking
         return CatView(act: act).frame(width: height * 1.1, height: height)
             .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
             .background(alignment: .bottom) { GroundShadow(cat: height) }
             .background { DotHalo(scale: height / 154) }
-            .position(x: isAlone ? set.size.width / 2 : set.art.minX - 105 * set.k, y: set.art.maxY - height / 2 + (isAlone ? 0 : 8 * set.k))
+            .position(x: isAlone || isLast ? set.size.width / 2 : set.art.minX - 105 * set.k, y: isLast ? set.top + height / 2 : set.art.maxY - height / 2 + (isAlone ? 0 : 8 * set.k))
             .accessibilityHidden(true)
     }
 
@@ -118,17 +119,17 @@ struct WelcomeView: View {
         }
     }
 
-    /// The first one stays where it is from page to page.
+    /// The first one stays where it is from page to page. On the last one, the two of them share the middle.
     private var buttons: some View {
-        let isLast = welcome.page == .folders
+        let isLast = welcome.page == .folders, isPair = isLast && !welcome.isAnswered
         return Button(isLast ? welcome.isAnswered ? "Open Dustpaw" : welcome.isAsking ? "macOS is asking…" : "Look into them" : "Continue") { next() }
             .buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 168).keyboardShortcut(.defaultAction).disabled(welcome.isAsking)
             .overlay(alignment: .leading) {
-                let isShown = isLast && !welcome.isAsking && !welcome.isAnswered
                 Button("Not now") { withAnimation(.easeOut(duration: 0.3)) { welcome.notNow() } }.buttonStyle(ActionButtonStyle()).frame(width: 96).keyboardShortcut(.cancelAction)
-                    .offset(x: -104).opacity(isShown ? 1 : 0).disabled(!isShown).accessibilityHidden(!isShown)
+                    .offset(x: -104).opacity(isPair ? 1 : 0).disabled(!isPair || welcome.isAsking).accessibilityHidden(!isPair)
             }
-            .animation(.easeOut(duration: 0.2), value: isLast)
+            .offset(x: isPair ? 52 : 0)
+            .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: isPair)
     }
     private func next() {
         guard welcome.page == .folders else { return go(welcome.index + 1) }
@@ -155,14 +156,24 @@ struct WelcomeSet: Equatable {
     let size: CGSize, k: Double, art: CGRect
     /// A title and two lines.
     static let words = 96.0
-    /// The middle of it.
-    var button: Double { art.maxY + 40 + Self.words + 32 }
-    init(size: CGSize) {
+    /// The middle of the buttons.
+    let button: Double
+    /// The last page, from top to bottom: the cat, then the middle of the words and of the list.
+    let top: Double, cat: Double, said: Double, list: Double
+    init(size: CGSize, doors: Int, isAlone: Bool) {
         let width = Double(size.width), height = Double(size.height)
         k = max(0.78, min(1.35, (height - 300) / 470, (width - 120) / 740))
         // Under the art: the words, the button and the dots.
         let top = max(56, (height - 300 * k - 226) / 2 + 6)
         (self.size, art) = (size, CGRect(x: width / 2 - 165 * k, y: top, width: 520 * k, height: 300 * k))
+        let rows = DoorsView.height(doors), first = top + 300 * k + 40 + Self.words + 32
+        // Up from the button, that does not move: in a small window, the cat takes what is left.
+        let feet = first - 16 - 20 - rows - 14 - Self.words - 10
+        cat = min(122 * k, feet - 24)
+        // Without the other pages, the column has the middle of the window.
+        let start = feet - cat, drop = isAlone ? (height - first - 16 - start) / 2 : 0
+        button = first + drop; self.top = start + drop
+        said = self.top + cat + 10 + Self.words / 2; list = said + Self.words / 2 + 14 + rows / 2
     }
 }
 
@@ -446,13 +457,15 @@ private struct MonthArt: View {
 // MARK: the folders
 
 /// What macOS asks about, why, and what it was told.
-private struct DoorsView: View {
+struct DoorsView: View {
     let gates: [Welcome.Gate], doors: [Welcome.Door]
+    /// Five of them take the room of three.
+    private static func row(_ count: Int) -> (height: Double, gap: Double) { count > 3 ? (46, 6) : (70, 10) }
+    static func height(_ count: Int) -> Double { Double(count) * (row(count).height + row(count).gap) - row(count).gap }
 
     var body: some View {
-        // Five of them take the room of three.
-        let isTight = gates.count > 3, side: CGFloat = isTight ? 32 : 40
-        VStack(spacing: isTight ? 7 : 10) {
+        let isTight = gates.count > 3, side: CGFloat = isTight ? 30 : 40, row = Self.row(gates.count)
+        VStack(spacing: row.gap) {
             ForEach(gates.indices, id: \.self) { n in
                 let gate = gates[n], door = doors[n], isAsking = door == .asking, shape = RoundedRectangle(cornerRadius: 12)
                 HStack(spacing: 14) {
@@ -461,10 +474,12 @@ private struct DoorsView: View {
                         Text(gate.name).font(isTight ? .system(size: 13.5, weight: .semibold) : Theme.title)
                         Text(gate.why).font(isTight ? Theme.caption : Theme.body).foregroundStyle(Theme.secondary)
                     }
+                    // The answer comes later: nothing moves for it.
+                    .lineLimit(1)
                     Spacer(minLength: 0)
-                    answer(door)
+                    answer(door).fixedSize()
                 }
-                .padding(.horizontal, 16).frame(width: 440, height: isTight ? 50 : 70)
+                .padding(.horizontal, 16).frame(width: 480, height: row.height)
                 .background(isAsking ? Theme.selection : .white, in: shape).overlay { shape.strokeBorder(isAsking ? Theme.accent : Theme.line) }
                 .accessibilityElement(children: .combine)
             }

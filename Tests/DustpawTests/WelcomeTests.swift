@@ -89,3 +89,20 @@ private final class Knocks: @unchecked Sendable {
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: library.path)
     #expect(!Welcome.knock(music.path))
 }
+
+@Test func theLastPageIsOneColumn() {
+    for size in [CGSize(width: 1080, height: 770), CGSize(width: 940, height: 680), CGSize(width: 1500, height: 1000)] {
+        for doors in 3...5 {
+            let rows = DoorsView.height(doors), among = WelcomeSet(size: size, doors: doors, isAlone: false), alone = WelcomeSet(size: size, doors: doors, isAlone: true)
+            #expect(among.button == WelcomeSet(size: size, doors: 3, isAlone: false).button, "the button stays from page to page")
+            for set in [among, alone] {
+                let feet = set.top + set.cat, words = set.said - WelcomeSet.words / 2, last = set.list + rows / 2
+                #expect(set.top >= 20 && words - feet >= 8, "\(size) \(doors)")
+                #expect(set.list - rows / 2 - set.said - WelcomeSet.words / 2 >= 12 && set.button - 16 - last >= 16, "\(size) \(doors)")
+                #expect(set.button + 16 < Double(size.height) - 60, "\(size) \(doors)")
+            }
+            let below = Double(size.height) - alone.button - 16
+            #expect(abs(alone.top - below) < 1, "on its own, it has the middle")
+        }
+    }
+}
