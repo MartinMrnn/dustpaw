@@ -54,6 +54,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - The App Store is asked about the apps that come from it. Other apps are asked at the address they give for their own updates. The button opens the App Store or the app: Dustpaw doesn’t update apps itself.
 - A tool that comes from a private address, or from a folder of yours, keeps its name on this Mac. It says “Can’t tell”, as do Bun, Go, and what left no note.
 - pip and Cargo give you a command to copy: updating a library can break the others, and Cargo builds each tool on your Mac.
+- Each page then says whether all it holds is up to date, or how many have a newer version, and when it was checked.
 - Without an answer, the last one stays, with its date. See `Updates.swift`.
 
 ## What AI and dev reads, and when something turns blue

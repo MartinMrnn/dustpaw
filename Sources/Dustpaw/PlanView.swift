@@ -168,9 +168,11 @@ struct AskUpdatesView: View {
     }
 }
 
-/// "Check for updates", then "Update 14…" when the page has some.
+/// "Check for updates", then "Update 14…" when the page has some, or that there is nothing to do.
 struct UpdateButton: View {
     var programs: [Program] = [], gear: [Gear] = []
+    /// Each one updates in its own way: here, only how many.
+    var apps: [AppItem] = []
     @Environment(AIModel.self) private var ai
     @Environment(Installers.self) private var installers
     @Environment(UpdatesModel.self) private var updates
@@ -181,8 +183,23 @@ struct UpdateButton: View {
             HStack(spacing: 7) { ProgressView().controlSize(.small).scaleEffect(0.8); Text("Checking") }.font(Theme.label).foregroundStyle(Theme.secondary).frame(height: 34).padding(.horizontal, 10).accessibilityElement(children: .combine)
         } else if late > 0 {
             Button("Update \(late)…") { installers.update(programs, gear) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
+        } else if let words = updateWords((programs as [any Updatable]) + gear + apps, ai.newest) {
+            TimelineView(.everyMinute) { _ in
+                let checked = ago(words.date, "Checked")
+                Button { updates.click() } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            if words.late == 0 { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill) }
+                            Text(words.text).font(Theme.label)
+                        }
+                        HStack(spacing: 4) { Text(checked).font(Theme.caption); IconView(.refresh) }.foregroundStyle(Theme.secondary)
+                    }
+                    .frame(height: 34).padding(.leading, 4).contentShape(.rect)
+                }
+                .buttonStyle(.plain).fixedSize().help("Check again").accessibilityLabel("\(words.text). \(checked). Check again")
+            }
         } else {
-            Button("Check for updates") { updates.click() }.buttonStyle(ActionButtonStyle()).fixedSize().help(updates.date.map { ago($0, "Checked") } ?? "")
+            Button("Check for updates") { updates.click() }.buttonStyle(ActionButtonStyle()).fixedSize()
         }
     }
 }

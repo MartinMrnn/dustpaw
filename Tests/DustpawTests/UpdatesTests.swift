@@ -167,6 +167,22 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     #expect(updates.isAsking && net.asked.isEmpty && mac.asked.isEmpty && updates.date == nil)
 }
 
+/// A check that finds nothing used to say nothing when something was late on another page.
+@MainActor @Test func aPageSaysWhenAllOfItIsUpToDate() async throws {
+    let mac = try ToolMac(), net = Net(["https://pypi.org/pypi/black/json": #"{"info":{"version":"1.2"}}"#, "https://pypi.org/pypi/ruff/json": #"{"info":{"version":"3.0"}}"#]), (ai, _, make) = desk(mac, net)
+    for (name, version) in [("black", "1.0"), ("ruff", "3.0"), ("lost", "1.0")] {
+        try mac.write("~/.local/share/uv/tools/\(name)/uv-receipt.toml", ""); try mac.library("~/.local/share/uv/tools/\(name)/lib/python3.13/site-packages", name, version)
+    }
+    await ai.renew()
+    let updates = make(), late = try mac.one("black"), fine = try mac.one("ruff"), unknown = try mac.one("lost")
+    #expect(updateWords([late, fine], ai.newest) == nil, "nobody asked yet")
+    await updates.check()
+    let page = try #require(updateWords([fine], ai.newest)), all = try #require(updateWords([late, fine, unknown], ai.newest))
+    #expect(page.late == 0 && page.date == updates.date && page.text == "Up to date")
+    #expect(all.late == 1 && all.text == "1 has a newer version")
+    #expect(updateWords([unknown], ai.newest) == nil, "a site that does not know it proves nothing")
+}
+
 @MainActor @Test func offlineTheLastAnswerStays() async throws {
     let mac = try ToolMac(), net = Net(["https://pypi.org/pypi/black/json": #"{"info":{"version":"1.2"}}"#]), (ai, trash, make) = desk(mac, net)
     try mac.write("~/.local/share/uv/tools/black/uv-receipt.toml", ""); try mac.library("~/.local/share/uv/tools/black/lib/python3.13/site-packages", "black", "1.0")

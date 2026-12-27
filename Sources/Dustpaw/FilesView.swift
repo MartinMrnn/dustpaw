@@ -54,7 +54,7 @@ struct FilesHead: View {
         BlocksHead(page: .files, root: root ?? Self.empty, eyebrow: eyebrow, headline: Page.files.rawValue, summary: summary, words: words,
                    read: files.isComparing ? .going("Comparing \(count(files.compared, "file"))") : lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
             if model.trail.isEmpty { Choice(options: FilesModel.Cut.allCases.map { ($0, $0.rawValue) }, chosen: Binding { files.cut } set: { files.cut = $0 }) }
-            else if root?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() }
+            else if root?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton(apps: files.apps ?? []) }
         }
     }
     private static let empty = Block(id: "files", name: Page.files.rawValue, things: [])

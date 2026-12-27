@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 
@@ -234,9 +235,18 @@ final class UpdatesModel {
         if let file, let data = try? JSONEncoder().encode(Saved(date: now, newest: ai.newest)) { try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try? data.write(to: file, options: .atomic) }
         let late = (programs as [any Updatable] + gear + apps).count { $0.newer(ai.newest) != nil }
         if silent > 0 { trash.refuse("\(silent == 1 ? "1 did" : "\(silent) did") not answer. The last answer stays, with its date.") }
-        else if late == 0 { trash.tell("All that Dustpaw can check is up to date.") }
+        // Each page writes it next to its title: this one is for VoiceOver.
+        else { AccessibilityNotification.Announcement(lateWords(late)).post() }
     }
 }
+
+/// What a page says of all it holds, and when a site last answered for it. Nil when none ever did.
+func updateWords(_ all: [any Updatable], _ newest: [String: Newest]) -> (text: String, late: Int, date: Date)? {
+    guard let date = all.compactMap({ newest[$0.key] }).filter({ $0.version != nil }).map(\.date).max() else { return nil }
+    let late = all.count { $0.newer(newest) != nil }
+    return (lateWords(late), late, date)
+}
+private func lateWords(_ late: Int) -> String { late == 0 ? "Up to date" : late == 1 ? "1 has a newer version" : "\(late) have a newer version" }
 
 /// What the page of one thing says of its updates. Nil when nobody ever asked.
 func updateWords(_ one: some Updatable, _ newest: [String: Newest]) -> String? {
