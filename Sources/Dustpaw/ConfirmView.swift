@@ -8,7 +8,7 @@ struct ConfirmView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var deleted: [Report.Row] { report.choices.flatMap(\.rows).filter { !report.isPickable || $0.picks.contains(where: model.selection.contains) } }
-    private var binned: [Report.Row] { (report.block(.yours)?.rows ?? []).filter { $0.canGo && $0.picks.contains(where: model.selection.contains) } }
+    private var binned: [Report.Row] { report.own.filter { $0.canGo && $0.picks.contains(where: model.selection.contains) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

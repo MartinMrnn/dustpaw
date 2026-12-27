@@ -44,7 +44,7 @@ struct Repos: Sendable {
     enum Pending: Equatable { case unknown, known(changes: Int, toPush: Int?) }
 
     /// What would be lost with a repo.
-    enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]), history, inUse }
+    enum Risk: Equatable { case unknown, changes, commits, loose, copies([String]), history, inUse, drafts(Int) }
 
     /// What a project downloads again. `back` is nil when nothing there says how.
     struct Libraries: Equatable { let bytes: Int; let back: [String]? }

@@ -106,6 +106,7 @@ extension Report.Kind {
         switch self {
         case .safe: "Safe to delete"
         case .notice: "Has a side effect"
+        case .leftovers: "Dev leftovers"
         case .left: "Not fully cleaned"
         case .undone: "Not deleted"
         case .removed: "Cleaned"
@@ -126,6 +127,7 @@ extension Report.Kind {
         case .notice, .left: (.warningSolid, Mood.Level.warning.fill)
         case .improvement: (.sparklesSolid, Theme.accent)
         case .yours: (.handSolid, Theme.secondary)
+        case .leftovers: (.terminal, Theme.secondary)
         case .kept: (.lockSolid, Theme.secondary)
         case .onDemand: (.info, Theme.secondary)
         case .binned: (.trash, Theme.secondary)

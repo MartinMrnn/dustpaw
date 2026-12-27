@@ -66,7 +66,7 @@ struct CardView: View {
         return row.text.isEmpty ? row.contents : row.text
     }
     private var place: URL? {
-        guard !model.isOld, kind == .yours || kind == .kept, let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
+        guard !model.isOld, [.yours, .leftovers, .kept].contains(kind), let path = row.files?.first?.parts.first, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(fileURLWithPath: path)
     }
 }
@@ -74,7 +74,7 @@ struct CardView: View {
 extension Report.Kind {
     /// Blue goes or is gone, grey stays on the disk.
     var goes: Bool { [.removed, .binned, .safe, .notice].contains(self) }
-    var isWeighed: Bool { [.safe, .notice, .removed, .binned, .undone, .kept, .yours].contains(self) }
+    var isWeighed: Bool { [.safe, .notice, .leftovers, .removed, .binned, .undone, .kept, .yours].contains(self) }
 }
 
 extension Report {
@@ -241,7 +241,7 @@ extension Icon {
     static func of(_ card: String) -> Icon { cards[card] ?? .package }
     private static let cards: [String: Icon] = [
         "Browser caches": .externalLink, "App caches": .layers, "macOS caches": .laptop, "Logs and crash reports": .activity, "Developer caches": .terminal, "Files in the Trash": .trash, "Recent items list": .timer, "Other files": .folderOpen,
-        "Docker data": .database, "OrbStack data": .database, "AI agent worktrees": .layers, "iPhone simulators": .laptop,
+        "Docker data": .database, "OrbStack data": .database, "AI agent worktrees": .layers, "Finished copies": .copy, "Temporary folders": .clock, "Unsaved drafts": .clock, "Build files": .box, "iPhone simulators": .laptop,
         "File previews": .folderOpen, "Saved windows": .layoutDashboard, "Website addresses": .externalLink, "Mail, Safari and Messages": .database, "USB and network drives": .cable, "Hidden settings": .layers, "Network connection": .wifi,
         "Folder access": .lockSolid, "Spotlight search": .search, "Search rules": .minus, "macOS upkeep": .laptop, "Finder favorites": .layoutDashboard, "Disk check": .hardDrive, "Login items": .arrowUp, "Download history": .arrowDown,
         "Background programs": .cpu, "Notifications": .info, "Usage data": .pieChart, "App settings": .layers,
