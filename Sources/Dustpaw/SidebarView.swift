@@ -8,8 +8,8 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 1) {
             SidebarItem(page: .overview, icon: .gauge)
             group("Checkup")
-            SidebarItem(page: .clean, icon: .brush, selected: .brushSolid)
-            SidebarItem(page: .optimize, icon: .sliders)
+            SidebarItem(page: .clean, icon: Action.clean.icon, selected: .brushSolid)
+            SidebarItem(page: .optimize, icon: Action.optimize.icon)
             SidebarItem(page: .history, icon: .history)
             group("Your Mac")
             SidebarItem(page: .files, icon: .folder)

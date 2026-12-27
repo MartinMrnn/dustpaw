@@ -78,7 +78,10 @@ enum Page: String, CaseIterable {
     var isList: Bool { self != .overview && action == nil && !hasBlocks }
     var action: Action? { self == .clean ? .clean : self == .optimize ? .optimize : nil }
 }
-extension Action { var page: Page { self == .clean ? .clean : .optimize } }
+extension Action {
+    var page: Page { self == .clean ? .clean : .optimize }
+    var icon: Icon { self == .clean ? .brush : .sliders }
+}
 
 @MainActor @Observable
 final class Model {
@@ -175,7 +178,7 @@ final class Model {
     var selection: Set<Report.Pick> = []
     /// The card opened to see its files.
     var card: String?
-    /// The kept ones, oldest first.
+    /// Those of the past month, oldest first.
     private(set) var reports: [Report]
 
     private var applied: Report.ID?
@@ -213,6 +216,7 @@ final class Model {
         ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
         reports = (try? JSONDecoder().decode([Report].self, from: Data(contentsOf: file))) ?? []
         selection = Self.safest(pending(.clean))
+        forget()
     }
 
     private static func safest(_ report: Report?) -> Set<Report.Pick> { report?.picks(.safe) ?? [] }
@@ -242,6 +246,8 @@ final class Model {
             if failure != nil, page != self.page, current != nil { run = nil; failure = nil }
             // A run going on still needs the report it comes from.
             if let action = self.page.action, page != self.page, !isOld, current == nil { shown.remove(action) }
+            // Dustpaw may stay open for weeks.
+            forget()
             reopened = report
             card = nil
             isCelebrating = false
@@ -413,7 +419,7 @@ final class Model {
     /// Keeps the report, and announces it when its page is closed. Returns what is left of a checkup.
     @discardableResult
     func finish(_ report: Report) -> Action? {
-        reports = (reports + [report]).suffix(20)
+        reports.append(report)
         shown.insert(report.action)
         save()
         if report.action == .clean, report.isPreview { selection = Self.safest(report); told = [:]; question = nil }
@@ -488,10 +494,19 @@ final class Model {
         Task { await loadHistory() }
     }
 
+    /// The history goes back one month.
+    private static var start: Date { Calendar.current.date(byAdding: .month, value: -1, to: .now)! }
+    /// Dustpaw's own reports are removed for good. Mole's log is Mole's: `sessions` only leaves its older lines out.
+    private func forget() {
+        let start = Self.start, recent = reports.filter { $0.date > start }
+        if recent.count < reports.count { reports = recent; save() }
+    }
+
     /// Mole's own, and what went to the Trash without it.
     var sessions: [History.Session] {
+        let start = Self.start
         let own = reports.filter(\.isWithoutMole).map { History.Session(command: "clean", runId: $0.id.uuidString, endedAt: Mole.dates.string(from: $0.date), items: nil, size: nil) }
-        return own.isEmpty ? history : (history + own).sorted { ($0.ended ?? $0.started ?? .distantPast) > ($1.ended ?? $1.started ?? .distantPast) }
+        return (own.isEmpty ? history : (history + own).sorted { $0.date > $1.date }).filter { $0.date > start }
     }
 
     /// Mole's end falls within the run of the report, or its start when it was stopped: two short runs may follow each other closely.

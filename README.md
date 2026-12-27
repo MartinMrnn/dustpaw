@@ -38,7 +38,7 @@
 
 ## History
 
-**Your past cleanups, and what they freed.** The last 20 reports open again, just as they were that day.
+**Your scans, cleanups and tune-ups of the past month.** Each line has the icon of its page, and its report opens again, just as it was that day.
 
 ![History: past scans, cleanups and fixes, with their dates and what they freed](docs/history.png)
 

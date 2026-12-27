@@ -21,7 +21,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Before: the list of paths Mole writes at each scan, without the paths it counts twice.
 - After: Mole’s own log of deletions, so what was really removed.
 - The sorting by use and by risk is in `Report.swift` (`Category`).
-- The last 20 reports are kept in `~/Library/Application Support/Dustpaw/reports.json`.
+- The reports of the past month are kept in `~/Library/Application Support/Dustpaw/reports.json`. Older ones are removed. Mole keeps its own log, which Dustpaw only reads.
 - The last look at your files and apps (names, sizes, dates, and where a file comes from) is kept next to it, in `reading.json`, so that the page opens at once. It never leaves your Mac.
 - The last answers of Check for updates (the newest version of each tool, and the day it was asked) are kept in `updates.json`.
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
