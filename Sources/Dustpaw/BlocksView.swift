@@ -439,6 +439,13 @@ func ago(_ date: Date, _ verb: String = "Read", now: Date = .now) -> String {
     return "\(verb) \(minutes < 60 ? count(minutes, "minute") : minutes < 1440 ? count(minutes / 60, "hour") : count(minutes / 1440, "day")) ago"
 }
 
+/// "2h ago", where there is little room.
+func briefAgo(_ date: Date, now: Date = .now) -> String {
+    let minutes = Int(now.timeIntervalSince(date) / 60)
+    if minutes < 1 { return "just now" }
+    return minutes < 60 ? "\(minutes)m ago" : minutes < 1440 ? "\(minutes / 60)h ago" : "\(minutes / 1440)d ago"
+}
+
 /// One of a few ways to look at the same page.
 struct Choice<Value: Hashable>: View {
     let options: [(value: Value, name: String)]

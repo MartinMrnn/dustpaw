@@ -88,6 +88,7 @@ struct BrowseView<Details: View>: View {
     @State private var left: Entry.ID?
     @Environment(\.openURL) private var openURL
     @Environment(\.sought) private var sought
+    @Environment(\.updatesAsked) private var updatesAsked
     @FocusState private var isListFocused: Bool
     @FocusState private var isTyping: Bool
     /// The chosen line gets an outline as soon as the arrows are used.
@@ -153,6 +154,8 @@ struct BrowseView<Details: View>: View {
         // The rows add 10 pt of their own: the text lines up with the title, the hover sticks out.
         .padding(.leading, 14).padding([.trailing, .bottom], 20).padding(.top, listing.title.isEmpty ? 0 : 20)
         .onAppear { isListFocused = true; if let sought { selection = sought } }
+        // What was typed must not hide one.
+        .onChange(of: updatesAsked, initial: true) { if updatesAsked > 0, listing.filters.contains(updateFilter) { (filter, search, flaggedOnly) = (updateFilter, "", false) } }
         .onChange(of: shown) { follow($0, $1) }
         // Without its last line, a filter goes away: it must not keep the page empty.
         .onChange(of: listing.filters) { _, filters in if let filter, !filters.contains(filter) { self.filter = nil } }

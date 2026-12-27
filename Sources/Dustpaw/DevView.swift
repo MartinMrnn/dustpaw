@@ -59,22 +59,22 @@ struct DevHead: View {
     var body: some View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
             HStack(spacing: 8) {
-                let page = page, isRoot = model.trail.isEmpty, holdsMore = page.programs.isEmpty && page.gear.isEmpty || page.isMixed
+                let page = page
                 // Further in, it would lead out of the page.
-                if isRoot { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { ai.lens = $0 } }) }
+                if model.trail.isEmpty { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { ai.lens = $0 } }) }
                 // Agents, connectors and instructions have nothing to update.
                 let programs = page.programs.filter(\.canUpdate), gear = page.gear.filter(\.canUpdate)
-                if isRoot || !holdsMore, programs.count + gear.count > 0 { UpdateButton(programs: programs, gear: gear) }
+                if programs.count + gear.count > 0 { UpdateButton(programs: programs, gear: gear) }
             }
         }
     }
 
-    /// What can be updated on this page, and whether it holds other things.
-    private var page: (programs: [Program], gear: [Gear], isMixed: Bool) {
+    /// The tools and the gear of this page, among other things.
+    private var page: (programs: [Program], gear: [Gear]) {
         func things(_ block: Block) -> [String] { block.parts.isEmpty ? block.things : block.parts.flatMap(things) }
-        guard let block = ai.blocks?.way(model.trail).last else { return ([], [], false) }
-        let wanted = Set(things(block)), programs = (ai.programs ?? []).filter { wanted.contains($0.id) }, gear = (ai.gear ?? []).filter { wanted.contains($0.id) }
-        return (programs, gear, programs.count + gear.count < wanted.count || !programs.isEmpty && !gear.isEmpty)
+        guard let block = ai.blocks?.way(model.trail).last else { return ([], []) }
+        let wanted = Set(things(block))
+        return ((ai.programs ?? []).filter { wanted.contains($0.id) }, (ai.gear ?? []).filter { wanted.contains($0.id) })
     }
 
     private var read: LastReading {

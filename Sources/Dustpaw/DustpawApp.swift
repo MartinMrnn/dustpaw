@@ -111,13 +111,14 @@ struct RootView: View {
                             HeroView(height: hero, isNarrow: geo.size.width < 1010, stage: stage)
                                 .frame(height: isList ? 0 : stage?.size.height ?? hero, alignment: .top).opacity(isList ? 0 : 1).accessibilityHidden(isList)
                             ZStack { content }
-                                .environment(\.sought, model.sought)
+                                .environment(\.sought, model.sought).environment(\.updatesAsked, model.updatesAsked)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.page)
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
                         .modifier(StageSet(stage: Stage(size: panel)))
+                        .environment(\.isNarrow, geo.size.width < 1010)
                         // Out by the door that led here. The pages of blocks have their own.
                         .modifier(SwipesBack { !model.page.hasBlocks && model.behind(nil) != nil } move: { _ in } end: { if $0 { model.goBack(nil) } })
                         // Over the cat too: the dimmed page has no edge.

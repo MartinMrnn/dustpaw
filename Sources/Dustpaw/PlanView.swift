@@ -168,21 +168,112 @@ struct AskUpdatesView: View {
     }
 }
 
-/// "Check for updates", then "Update 14…" when the page has some.
+/// "Check for updates", then in blue what there is to update.
 struct UpdateButton: View {
     var programs: [Program] = [], gear: [Gear] = []
+    /// Each one updates in its own way: here, only which.
+    var apps: [AppItem] = [], see: () -> Void = {}
     @Environment(AIModel.self) private var ai
     @Environment(Installers.self) private var installers
     @Environment(UpdatesModel.self) private var updates
 
     var body: some View {
-        let late = programs.count { $0.newer(ai.newest) != nil } + gear.count { $0.newer(ai.newest) != nil }
-        if updates.isChecking {
-            HStack(spacing: 7) { ProgressView().controlSize(.small).scaleEffect(0.8); Text("Checking") }.font(Theme.label).foregroundStyle(Theme.secondary).frame(height: 34).padding(.horizontal, 10).accessibilityElement(children: .combine)
-        } else if late > 0 {
-            Button("Update \(late)…") { installers.update(programs, gear) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
-        } else {
-            Button("Check for updates") { updates.click() }.buttonStyle(ActionButtonStyle()).fixedSize().help(updates.date.map { ago($0, "Checked") } ?? "")
+        let late = programs.count { $0.newer(ai.newest) != nil } + gear.count { $0.newer(ai.newest) != nil }, lateApps = apps.count { $0.newer(ai.newest) != nil }
+        let words = updateWords((programs as [any Updatable]) + gear + apps, ai.newest)
+        // The date goes on.
+        TimelineView(.everyMinute) { _ in
+            UpdateFace(state: state(late, lateApps, words), said: words.map { "\($0.text), \(ago($0.date, "checked"))" } ?? "", check: updates.click) {
+                if late > 0 { installers.update(programs, gear) } else { see() }
+            }
+        }
+    }
+    private func state(_ late: Int, _ lateApps: Int, _ words: (text: String, isFine: Bool, date: Date)?) -> UpdateFace.State {
+        if late > 0 { return .late("Update \(late)…", isChecking: updates.isChecking) }
+        if lateApps > 0 { return .late("See \(count(lateApps, "update"))", isChecking: updates.isChecking) }
+        if updates.isChecking { return .checking(words?.date) }
+        // It takes its place while the question is open: nobody sees it move.
+        guard let words else { return updates.isAsking ? .idle(nil) : .new }
+        return updates.isAnswering ? .answer(words.text, isFine: words.isFine, words.date) : .idle(words.date)
+    }
+}
+
+private struct NarrowKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// In a small window, the titles come first.
+    var isNarrow: Bool { get { self[NarrowKey.self] } set { self[NarrowKey.self] = newValue } }
+}
+
+/// In the room of the longest it can say: nothing around it moves.
+struct UpdateFace: View {
+    enum State: Equatable {
+        case new, idle(Date?), checking(Date?), answer(String, isFine: Bool, Date), late(String, isChecking: Bool)
+    }
+    let state: State
+    /// The last answer, for the pointer and for VoiceOver.
+    var said = ""
+    let check: () -> Void, act: () -> Void
+    @Environment(\.isNarrow) private var isNarrow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let ask = "Check for updates"
+
+    private var late: (name: String, isChecking: Bool)? { if case .late(let name, let isChecking) = state { (name, isChecking) } else { nil } }
+
+    var body: some View {
+        Button {} label: { line(Self.ask, "365d ago") }.buttonStyle(ActionButtonStyle()).fixedSize().hidden().overlay {
+            HStack(spacing: 6) {
+                // Always the same button: the keyboard and VoiceOver stay on it.
+                Button(action: late == nil ? check : act) { label }
+                    .buttonStyle(ActionButtonStyle(kind: late == nil ? .plain : .primary)).help(said)
+                    .accessibilityLabel(late?.name ?? (isBusy ? "Checking for updates" : Self.ask)).accessibilityValue(said)
+                // What someone never updates must not stop the next check.
+                if let late {
+                    Button(action: check) { Turning(isOn: late.isChecking).foregroundStyle(Theme.secondary).padding(.horizontal, -5) }
+                        .buttonStyle(ActionButtonStyle()).fixedSize().help("Check again").accessibilityLabel("Check again")
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: state)
+        }
+    }
+    private var isBusy: Bool { if case .checking = state { true } else { false } }
+
+    @ViewBuilder private var label: some View {
+        if let late { Text(late.name).monospacedDigit().minimumScaleFactor(0.85) }
+        else if state == .new { HStack(spacing: 7) { IconView(.refresh).foregroundStyle(Theme.secondary); Text(Self.ask) } }
+        // One line before, during and after: only what is new in it fades in.
+        else { line(shown.text, shown.date.map { briefAgo($0) }, isTurning: isBusy, isFine: shown.isFine) }
+    }
+    private var shown: (text: String, date: Date?, isFine: Bool) {
+        switch state {
+        case .answer(let text, let isFine, let date): (text, date, isFine)
+        case .checking(let date), .idle(let date): (Self.ask, date, false)
+        default: (Self.ask, nil, false)
+        }
+    }
+    /// The icon, the words and the date each keep their place.
+    private func line(_ text: String, _ date: String?, isTurning: Bool = false, isFine: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            Turning(isOn: isTurning).foregroundStyle(Theme.secondary).opacity(isFine ? 0 : 1)
+                .overlay { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill).opacity(isFine ? 1 : 0).scaleEffect(isFine ? 1 : 0.6) }
+            next(text)
+            // Pointing at the button says it too.
+            if !isNarrow { Spacer(minLength: 0); next(date ?? "").font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    /// One text after the other, never two at once.
+    private func next(_ text: String) -> some View {
+        ZStack { Text(text).id(text).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.1)), removal: .opacity.animation(.easeOut(duration: 0.1)))) }
+    }
+}
+
+/// The arrows go round while it works.
+private struct Turning: View {
+    let isOn: Bool
+    var body: some View {
+        TimelineView(.animation(paused: !isOn)) { time in
+            let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
+            IconView(.refresh).rotationEffect(.degrees(isOn ? turn * 360 : 0))
         }
     }
 }

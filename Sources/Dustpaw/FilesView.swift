@@ -48,14 +48,23 @@ struct FilesHead: View {
     @Environment(AIModel.self) private var ai
     @Environment(MapModel.self) private var rooms
     @Environment(Model.self) private var model
+    @Environment(\.isNarrow) private var isNarrow
 
     var body: some View {
         let root = files.root(rooms), eyebrow = switch files.cut { case .all: "What you keep on this Mac"; case .large: "Files of 100 MB or more"; case .twice: "The same content, whatever the name" }
         BlocksHead(page: .files, root: root ?? Self.empty, eyebrow: eyebrow, headline: Page.files.rawValue, summary: summary, words: words,
                    read: files.isComparing ? .going("Comparing \(count(files.compared, "file"))") : lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
-            if model.trail.isEmpty { Choice(options: FilesModel.Cut.allCases.map { ($0, $0.rawValue) }, chosen: Binding { files.cut } set: { files.cut = $0 }) }
-            else if root?.way(model.trail).last?.id == FileBlocks.apps { UpdateButton() }
+            if model.trail.isEmpty {
+                // In the three views, so that the choice stays under the pointer.
+                (isNarrow ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+                    Choice(options: FilesModel.Cut.allCases.map { ($0, $0.rawValue) }, chosen: Binding { files.cut } set: { files.cut = $0 })
+                    update.environment(\.isNarrow, true)
+                }
+            } else if let block = root?.way(model.trail).last, block.id == FileBlocks.apps || block.parts.contains(where: { $0.id == FileBlocks.apps }) { update }
         }
+    }
+    private var update: some View {
+        UpdateButton(apps: files.apps ?? []) { files.cut = .all; model.open([Room.applications.rawValue, FileBlocks.apps], onlyUpdates: true) }
     }
     private static let empty = Block(id: "files", name: Page.files.rawValue, things: [])
     /// On the places themselves, only the blue stands for something.

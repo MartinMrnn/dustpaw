@@ -87,7 +87,7 @@ struct CommandToCopy: View {
 
 // MARK: words
 
-let updateFilter = "Has an update"
+let updateFilter = "Updates"
 func late(_ block: Block) -> [String] { block.updates > 0 ? [updateFilter] : [] }
 
 extension Way {

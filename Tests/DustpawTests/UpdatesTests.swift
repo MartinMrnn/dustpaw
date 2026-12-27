@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Dustpaw
 
@@ -165,6 +165,50 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
     await ai.renew()
     updates.click()
     #expect(updates.isAsking && net.asked.isEmpty && mac.asked.isEmpty && updates.date == nil)
+}
+
+/// A check that finds nothing used to say nothing when something was late on another page.
+@MainActor @Test func aPageSaysWhenAllOfItIsUpToDate() async throws {
+    let mac = try ToolMac(), net = Net(["https://pypi.org/pypi/black/json": #"{"info":{"version":"1.2"}}"#, "https://pypi.org/pypi/ruff/json": #"{"info":{"version":"3.0"}}"#]), (ai, _, make) = desk(mac, net)
+    for (name, version) in [("black", "1.0"), ("ruff", "3.0"), ("lost", "1.0")] {
+        try mac.write("~/.local/share/uv/tools/\(name)/uv-receipt.toml", ""); try mac.library("~/.local/share/uv/tools/\(name)/lib/python3.13/site-packages", name, version)
+    }
+    await ai.renew()
+    let updates = make(), late = try mac.one("black"), fine = try mac.one("ruff"), unknown = try mac.one("lost")
+    #expect(updateWords([late, fine], ai.newest) == nil, "nobody asked yet")
+    await updates.check()
+    let page = try #require(updateWords([fine], ai.newest)), all = try #require(updateWords([late, fine, unknown], ai.newest))
+    #expect(page.text == "Up to date" && page.isFine && page.date == updates.date && updates.isAnswering)
+    #expect(all.text == "1 to update" && !all.isFine)
+    let none = try #require(updateWords([unknown], ai.newest))
+    #expect(none.text == "Can’t tell" && !none.isFine, "a site that does not know it proves nothing")
+    net.isDown = true
+    await updates.check()
+    #expect(!updates.isAnswering, "nobody answered: the note says it")
+}
+
+/// Whatever it says, nothing around it moves.
+@MainActor @Test func theUpdateButtonNeverChangesItsSize() {
+    var widths: [CGFloat] = []
+    for isNarrow in [false, true] {
+        func size(_ state: UpdateFace.State) -> CGSize {
+            NSHostingView(rootView: UpdateFace(state: state, check: {}, act: {}).environment(\.isNarrow, isNarrow)).fittingSize
+        }
+        let ages: [TimeInterval] = [0, 3540, 82800, 31_449_600], new = size(.new)
+        var others: [CGSize] = [size(.late("Update 1…", isChecking: false)), size(.late("See 1280 updates", isChecking: true)), size(.checking(nil))]
+        for age in ages {
+            let date = Date.now - age
+            others += [size(.idle(date)), size(.checking(date)), size(.answer("Up to date", isFine: true, date)), size(.answer("1280 to update", isFine: false, date))]
+        }
+        #expect(new.height == 34 && others.allSatisfy { $0 == new })
+        widths.append(new.width)
+    }
+    #expect(widths[0] > widths[1] + 30, "a small window leaves its room to the title")
+}
+
+@Test func aShortDateSaysTheSame() {
+    let now = Date.now, ages: [TimeInterval] = [10, 60, 3540, 3600, 86399, 1_036_800], words = ages.map { briefAgo(now - $0, now: now) }
+    #expect(words == ["just now", "1m ago", "59m ago", "1h ago", "23h ago", "12d ago"])
 }
 
 @MainActor @Test func offlineTheLastAnswerStays() async throws {
