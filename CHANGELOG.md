@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.0 · 2026-12-27 · Dustpaw in the menu bar
+
+- **Dustpaw in the menu bar**: click the cat’s head to see your free storage, your memory, the temperature of the processor, the battery and the speed of your connection. Click **Memory** to see which apps use the most. It takes about 12 MB of memory and reads nothing while it is closed. The first welcome offers it. If you already have Dustpaw, choose **Show in menu bar** in the Dustpaw menu (#152)
+- **Speed test**: download, then upload, for 8 seconds each, with the latency and the server. It says what your connection is good for, from video calls to 4K streaming, cloud gaming and local AI, and what is missing for the rest. It knows Wi-Fi from a cable or a phone, where it stops at 100 MB. It is in the menu bar, and in Overview once you add its widget (#151, #152)
+- **Colours that say how it goes**: a figure turns orange, then red, when it needs you, in Overview and in the menu bar. Temperature now does it too, and the battery warns you at 20% instead of 10% (#152)
+- **Welcome after an update**: the cat, the text, the list and the buttons now share the same line, in every size of window (#150)
+
 ## 1.11.0 · 2026-12-27 · Optimize has its own look
 
 - **Optimize: one slider per setting**: the cat now stands above 19 sliders, one for each setting. During a check, a setting that is fine goes on the line, and one that can be improved stays off the line, in blue. The blue ones join the others when you apply the improvements. Point at a slider to read its name. Clean keeps its ring (#143)
