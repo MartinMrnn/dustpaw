@@ -217,7 +217,7 @@ struct MissingMoleView: View {
         VStack(spacing: 16) {
             CatView(act: .asleep).frame(width: 248, height: 225).accessibilityHidden(true)
             Text("Mole is missing.").font(Theme.display).tracking(-0.6)
-            Text("Dustpaw needs Mole, a free command line tool. Run “brew install mole”, then open Dustpaw again.")
+            Text("Dustpaw needs Mole, a free command line tool. Run “brew install mole” or, without Homebrew, the line that installed Dustpaw. Then open Dustpaw again.")
                 .font(Theme.body).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
