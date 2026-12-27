@@ -154,17 +154,18 @@ struct BarView: View {
             .frame(height: 220, alignment: .top).clipped()
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    tile(.hardDrive, "Storage", bytes(vitals.free), "free of \(bytes(vitals.disk))", (vitals.disk - vitals.free) / max(1, vitals.disk), Theme.neutral)
+                    let full = (vitals.disk - vitals.free) / max(1, vitals.disk)
+                    tile(.hardDrive, "Storage", bytes(vitals.free), "free of \(bytes(vitals.disk))", full, Mark.disk(full * 100, free: vitals.free), Theme.neutral)
                     Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) { isMemory.toggle() } } label: {
-                        tile(.memoryStick, "Memory", bytes(vitals.used, .memory), "used of \(bytes(vitals.memory, .memory))", vitals.used / vitals.memory, isOpen: isMemory)
+                        tile(.memoryStick, "Memory", bytes(vitals.used, .memory), "used of \(bytes(vitals.memory, .memory))", vitals.used / vitals.memory, vitals.pressure, isOpen: isMemory)
                     }
                     .buttonStyle(TileStyle()).help(isMemory ? "Back to the speed test" : "See which apps use it")
                 }
                 HStack(spacing: 10) {
                     let busy = vitals.busy.map { "\(Int($0.rounded()))%" }
                     // A Mac whose sensors say nothing still has a load.
-                    if let heat = vitals.heat { tile(.thermometer, "Processor", celsius(heat), busy.map { $0 + " busy" } ?? " ", heat / 110) } else { tile(.cpu, "Processor", busy ?? " ", "busy", (vitals.busy ?? 0) / 100) }
-                    if let power = vitals.power { tile(power.isPlugged ? .batteryCharging : .batteryMedium, "Battery", "\(Int(power.percent.rounded()))%", power.line, power.percent / 100) }
+                    if let heat = vitals.heat { tile(.thermometer, "Processor", celsius(heat), busy.map { $0 + " busy" } ?? " ", heat / 110, Mark.heat(heat)) } else { tile(.cpu, "Processor", busy ?? " ", "busy", (vitals.busy ?? 0) / 100) }
+                    if let power = vitals.power { tile(power.isPlugged ? .batteryCharging : .batteryMedium, "Battery", "\(Int(power.percent.rounded()))%", power.line, power.percent / 100, Mark.battery(power.percent, isPlugged: power.isPlugged)) }
                 }
             }
             HStack {
@@ -190,7 +191,7 @@ struct BarView: View {
                 Text(speed.connection == .none ? "" : speed.note).font(Theme.caption).contentTransition(.opacity)
             }
             .foregroundStyle(Theme.secondary).frame(height: 20)
-            Dial(speed: speed.down ?? 0, color: speed.isLit ? Theme.accent : Color(hex: 0x8C97A3)).frame(width: 260, height: 156).padding(.top, 4)
+            Dial(speed: speed.down ?? 0).frame(width: 260, height: 156).padding(.top, 4)
                 .overlay {
                     VStack(spacing: 3) {
                         Text(speed.down.map(megabits) ?? "–").font(.system(size: 38, weight: .semibold)).monospacedDigit().tracking(-0.8).foregroundStyle(speed.down == nil ? Theme.edge : Theme.text)
@@ -223,22 +224,22 @@ struct BarView: View {
         }
     }
 
-    private func tile(_ icon: Icon, _ name: String, _ value: String, _ line: String, _ share: Double, _ color: Color = Theme.accent, isOpen: Bool? = nil) -> some View {
+    private func tile(_ icon: Icon, _ name: String, _ value: String, _ line: String, _ share: Double, _ level: Mood.Level? = nil, _ calm: Color = Theme.accent, isOpen: Bool? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                IconView(icon)
+                IconView(icon).foregroundStyle(level?.fill ?? Theme.secondary)
                 Text(name).font(Theme.label)
                 if let isOpen { Spacer(minLength: 0); IconView(.chevronRight).scaleEffect(x: isOpen ? -1 : 1) }
             }
             .foregroundStyle(Theme.secondary).frame(height: 20)
             Text(value).font(.system(size: 18, weight: .semibold)).monospacedDigit()
             Text(line).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
-            PartsBar(parts: [(share, color)], total: 1, height: 8, track: Color(hex: 0xDDE3EA)).padding(.top, 7).accessibilityHidden(true)
+            PartsBar(parts: [(share, level?.fill ?? calm)], total: 1, height: 8, track: Color(hex: 0xDDE3EA)).padding(.top, 7).accessibilityHidden(true)
         }
         .lineLimit(1).minimumScaleFactor(0.85)
         .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
         .background(isOpen == true ? Theme.selection : Theme.backdrop, in: .rect(cornerRadius: 12))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine).accessibilityValue(level == nil ? "" : "Needs attention")
     }
 }
 

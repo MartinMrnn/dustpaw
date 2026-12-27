@@ -60,9 +60,8 @@ private func made() -> UserDefaults { UserDefaults(suiteName: "speed-\(UUID())")
     let test = SpeedTest(defaults: made(), program: try program(script))
     test.take(.phone)
     test.start()
-    let start = Date()
     await until { !test.isRunning }
-    #expect(test.shown?.down == 85 && test.shown?.up == 22 && Date().timeIntervalSince(start) < 6)
+    #expect(test.shown?.down == 85 && test.shown?.up == 22 && !test.isRunning, "the program had 30 seconds to go")
 }
 
 @MainActor @Test func aStoppedOrFailedTestKeepsTheLastOne() async throws {

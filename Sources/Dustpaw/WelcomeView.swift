@@ -304,7 +304,7 @@ private struct Floats: ViewModifier {
 private struct MenuBarArt: View {
     let isHere: Bool, k: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var speed = SpeedTest.Face(down: 0, up: 0, note: "testing", isRunning: true, isLit: true)
+    @State private var speed = SpeedTest.Face(down: 0, up: 0, note: "testing", isRunning: true)
     /// Nobody's Mac.
     private static let vitals = Vitals(free: 213e9, disk: 494e9, used: 9.8 * 1_073_741_824, memory: 16 * 1_073_741_824, busy: 12, heat: 47, power: .init(percent: 78, isPlugged: false, isCharging: false, minutes: 402))
 
@@ -331,7 +331,7 @@ private struct MenuBarArt: View {
                 if !reduceMotion { try? await Task.sleep(for: .milliseconds(step == 0 ? 500 : 130)) }
                 if Task.isCancelled { return }
                 let part = reduceMotion ? 1 : 1 - exp(-Double(step) / 5)
-                speed = .init(down: 565 * part, up: 51 * part, note: step == 24 ? "just now" : "testing", isRunning: step < 24, isLit: true)
+                speed = .init(down: 565 * part, up: 51 * part, note: step == 24 ? "just now" : "testing", isRunning: step < 24)
             }
         }
     }

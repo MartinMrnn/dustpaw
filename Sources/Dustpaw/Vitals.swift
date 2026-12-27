@@ -15,6 +15,8 @@ struct Vitals: Equatable, Sendable {
         }
     }
     let free: Double, disk: Double, used: Double, memory: Double
+    /// macOS says when it runs short: used memory alone says nothing.
+    var pressure: Mood.Level?
     /// In percent, nil at the first reading.
     let busy: Double?
     /// The hottest point of the chip.
@@ -35,7 +37,7 @@ struct Vitals: Equatable, Sendable {
         let memory = Double(ProcessInfo.processInfo.physicalMemory), now = ticks()
         // 0 where macOS does not keep that count.
         let free = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? Double($0) : nil } ?? Double(values?.volumeAvailableCapacity ?? 0)
-        return (Vitals(free: free, disk: Double(values?.volumeTotalCapacity ?? 0), used: memory - unused(), memory: memory,
+        return (Vitals(free: free, disk: Double(values?.volumeTotalCapacity ?? 0), used: memory - unused(), memory: memory, pressure: pressure(),
                        busy: old.flatMap { now?.busy(since: $0) }, heat: Sensors.read([.temperature]).heat?.chip, power: power()), now)
     }
 
@@ -54,6 +56,13 @@ struct Vitals: Equatable, Sendable {
         let answer = withUnsafeMutablePointer(to: &pages) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(host, HOST_VM_INFO64, $0, &count) } }
         return answer == KERN_SUCCESS ? (Double(pages.free_count) + Double(pages.inactive_count)) * Double(sysconf(_SC_PAGESIZE)) : 0
     }
+    private static func pressure() -> Mood.Level? {
+        var level: Int32 = 0, size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else { return nil }
+        return pressure(level)
+    }
+    /// 1 is normal.
+    static func pressure(_ level: Int32) -> Mood.Level? { level == 4 ? .critical : level == 2 ? .warning : nil }
     private static func power() -> Power? {
         guard let all = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(all)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         return list.lazy.compactMap { (IOPSGetPowerSourceDescription(all, $0)?.takeUnretainedValue() as? [String: Any]).flatMap(power) }.first

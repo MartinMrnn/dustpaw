@@ -72,3 +72,19 @@ private actor Asked {
     await keeper.turn(on: true)
     #expect(!keeper.isOn && keeper.failure != nil && desk.written == nil, "nothing is left behind")
 }
+
+@Test func aFigureTurnsAmberThenRed() throws {
+    #expect(Mark.disk(79, free: 90e9) == nil && Mark.disk(85, free: 37e9) == .warning && Mark.disk(95, free: 25e9) == .critical)
+    #expect(Mark.disk(95, free: 100e9) == .warning, "a big disk still has room")
+    #expect(Mark.battery(21, isPlugged: false) == nil && Mark.battery(20, isPlugged: false) == .warning && Mark.battery(10, isPlugged: false) == .critical && Mark.battery(5, isPlugged: true) == nil)
+    #expect(Mark.heat(84) == nil && Mark.heat(85) == .warning && Mark.heat(100) == .critical)
+    #expect(Mark.speed(0) == .critical && Mark.speed(10) == .warning && Mark.speed(49.9) == .warning && Mark.speed(50) == .good)
+    #expect(Vitals.pressure(1) == nil && Vitals.pressure(2) == .warning && Vitals.pressure(4) == .critical)
+
+    // Overview says the same, with a word.
+    func issues(_ percent: Int, _ status: String) throws -> [Dustpaw.Issue] {
+        try Dustpaw.Issue.all(in: Snapshot.decode(#"{"hardware":{"model":"Mac","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":3,"load1":1,"logical_cpu":8},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"batteries":[{"percent":\#(percent),"status":"\#(status)","time_left":"","capacity":96}]}"#))
+    }
+    let low = try issues(18, "discharging"), empty = try issues(8, "discharging"), plugged = try issues(8, "charging")
+    #expect(low.map(\.word) == ["low"] && low.first?.level == .warning && empty.map(\.word) == ["almost empty"] && empty.first?.level == .critical && plugged.isEmpty)
+}

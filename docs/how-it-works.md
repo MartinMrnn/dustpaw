@@ -33,9 +33,10 @@ It is a second small app, inside Dustpaw.app. It reads macOS directly, without M
 
 - **Show in menu bar**, in the Dustpaw menu, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
 - **Quit** closes it until the next login.
+- A figure turns amber, then red, as in Overview. Storage: 80% full, then 90% with less than 30 GB free. Battery: 20%, then 10%. Processor: 85 °C, then 100 °C. Memory: when macOS says it runs short.
 - Turn it off before you uninstall Dustpaw, or that file stays. It does nothing on its own.
 
-The speed test runs macOS's own `networkQuality`, against Apple's servers, when you ask: 8 seconds, or 100 MB at most when the connection comes from a phone. macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
+The speed test runs macOS's own `networkQuality`, against Apple's servers, when you ask: 8 seconds, or 100 MB at most when the connection comes from a phone. The dial is green from 50 Mbps, amber from 10, and red under that. macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
 
 ## What the Files page reads
 

@@ -12,6 +12,17 @@ struct Mood: Equatable {
     var detail: String
 }
 
+/// Where a figure turns amber, then red: the same in Overview and in the menu bar. nil is fine.
+enum Mark {
+    /// Same threshold as Mole: 90% used and less than 30 GB free.
+    static func disk(_ percent: Double, free: Double) -> Mood.Level? { percent >= 90 && free < 30e9 ? .critical : percent >= 80 ? .warning : nil }
+    static func battery(_ percent: Double, isPlugged: Bool) -> Mood.Level? { isPlugged || percent > 20 ? nil : percent > 10 ? .warning : .critical }
+    /// A chip slows down on its own a little over 100 °C.
+    static func heat(_ celsius: Double) -> Mood.Level? { celsius >= 100 ? .critical : celsius >= 85 ? .warning : nil }
+    /// In Mbps. Under 10 a video call suffers, from 50 a whole home is fine.
+    static func speed(_ down: Double) -> Mood.Level { down >= 50 ? .good : down >= 10 ? .warning : .critical }
+}
+
 /// Something about the Mac that deserves attention, worst first.
 struct Issue: Equatable {
     enum Subject { case disk, memory, processor, battery }
@@ -29,11 +40,9 @@ struct Issue: Equatable {
             if let smart = disk.smartStatus?.lowercased(), smart.contains("fail") {
                 issues.append(Issue(level: .critical, subject: .disk, word: "failing?", title: "Your disk shows signs of failure.", detail: "Back up your files right now."))
             }
-            // Same threshold as Mole: 90% used and less than 30 GB free.
-            if disk.usedPercent >= 90, disk.total - disk.used < 30e9 {
-                issues.append(Issue(level: .critical, subject: .disk, word: "almost full", title: "Your disk is almost full.", detail: free))
-            } else if disk.usedPercent >= 80 {
-                issues.append(Issue(level: .warning, subject: .disk, word: "filling up", title: "Your disk is filling up.", detail: free))
+            if let level = Mark.disk(disk.usedPercent, free: disk.total - disk.used) {
+                let word = level == .critical ? "almost full" : "filling up"
+                issues.append(Issue(level: level, subject: .disk, word: word, title: "Your disk is \(word).", detail: free))
             }
         }
         if s.memory.pressure == "critical" {
@@ -45,8 +54,9 @@ struct Issue: Equatable {
             issues.append(Issue(level: .warning, subject: .processor, word: "running hot", title: "An app is using too much processor.", detail: "\(alert.name ?? "An app") has kept the processor busy for several minutes."))
         }
         if let battery = s.batteries?.first {
-            if battery.percent <= 10, battery.status == "discharging" {
-                issues.append(Issue(level: .warning, subject: .battery, word: "almost empty", title: "The battery is almost empty.", detail: "Plug in your Mac."))
+            if let level = Mark.battery(battery.percent, isPlugged: battery.status != "discharging") {
+                let word = level == .critical ? "almost empty" : "low"
+                issues.append(Issue(level: level, subject: .battery, word: word, title: "The battery is \(word).", detail: "Plug in your Mac."))
             }
             if battery.capacity > 0, battery.capacity < 80 {
                 issues.append(Issue(level: .warning, subject: .battery, word: "worn", title: "The battery is worn.", detail: "It holds \(battery.capacity)% of its original capacity."))

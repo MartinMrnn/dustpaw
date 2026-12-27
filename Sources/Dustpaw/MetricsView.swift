@@ -42,13 +42,13 @@ struct WidgetCard: View {
     @ViewBuilder private func content(_ s: Snapshot) -> some View {
         switch widget {
         case .processor:
-            header(.cpu, "\(Int(s.cpu.usage.rounded()))%", isWide ? "load \(decimal(s.cpu.load1))" : nil, .processor) { CoreBars(cores: s.cpu.perCore ?? []) }
-            percentTrend(model.cpu)
+            header(.cpu, "\(Int(s.cpu.usage.rounded()))%", isWide ? "load \(decimal(s.cpu.load1))" : nil, alert(.processor)) { CoreBars(cores: s.cpu.perCore ?? []) }
+            percentTrend(model.cpu, issue(.processor)?.level)
         case .memory:
-            header(.memoryStick, "\(Int(s.memory.usedPercent.rounded()))%", "of \(bytes(s.memory.total, .memory))", .memory) {
+            header(.memoryStick, "\(Int(s.memory.usedPercent.rounded()))%", "of \(bytes(s.memory.total, .memory))", alert(.memory)) {
                 figures("Used \(bytes(s.memory.used, .memory))", "Swap \(bytes(s.memory.swapUsed, .memory))")
             }
-            percentTrend(model.memory)
+            percentTrend(model.memory, issue(.memory)?.level)
         case .disk:
             if let disk = s.disk { self.disk(disk) }
         case .network:
@@ -63,12 +63,11 @@ struct WidgetCard: View {
             header(.activity)
             rows(processes.map { .init(name: $0.name, value: "\(decimal($0.cpu))%", share: $0.cpu / scale, help: "\($0.name), \(bytes($0.memoryBytes, .memory)) of memory") })
         case .temperature:
-            let now = model.heat.last
-            header(.thermometer, now.map { celsius($0.chip) }, isWide ? "chip" : nil) {
+            let now = model.heat.last, level = now.flatMap { Mark.heat($0.chip) }
+            header(.thermometer, now.map { celsius($0.chip) }, isWide ? "chip" : nil, level.map { ($0, $0 == .critical ? "too hot" : "hot") }) {
                 figures(now?.storage.map { "Storage \(celsius($0))" }, now?.battery.map { "Battery \(celsius($0))" })
             }
-            // A chip slows down on its own a little over 100 °C.
-            Trend(series: [.init(color: Theme.accent, values: model.heat.map(\.chip))], ceiling: 110, isWide: isWide, format: celsius).accessibilityHidden(true)
+            Trend(series: [.init(color: level?.fill ?? Theme.accent, values: model.heat.map(\.chip))], ceiling: 110, isWide: isWide, format: celsius).accessibilityHidden(true)
         case .graphics:
             header(.circuitBoard, model.graphics.last.map { "\(Int($0.rounded()))%" })
             percentTrend(model.graphics)
@@ -115,7 +114,7 @@ struct WidgetCard: View {
     @ViewBuilder private func disk(_ disk: Snapshot.Disk) -> some View {
         let free = disk.total - disk.used, gain = min(model.pending(.clean)?.bytes ?? 0, disk.used)
         let used = issue(.disk)?.level.fill ?? Theme.neutral
-        header(.hardDrive, bytes(free), isWide ? "free of \(bytes(disk.total))" : "free", .disk)
+        header(.hardDrive, bytes(free), isWide ? "free of \(bytes(disk.total))" : "free", alert(.disk))
         PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.accent)] : []), total: disk.total, height: 24).padding(.top, 4).accessibilityHidden(true)
         Spacer(minLength: 4)
         HStack(alignment: .top, spacing: 18) {
@@ -158,7 +157,7 @@ struct WidgetCard: View {
     @ViewBuilder private func battery(_ battery: Snapshot.Battery, watts: Double?) -> some View {
         let isPlugged = battery.status != "discharging", parts = battery.timeLeft.split(separator: ":")
         header(isPlugged ? .batteryCharging : battery.percent < 38 ? .batteryLow : battery.percent < 63 ? .batteryMedium : .batteryFull, "\(Int(battery.percent.rounded()))%",
-               !isPlugged && parts.count == 2 ? "\(parts[0])h \(parts[1])m left" : isPlugged ? "plugged in" : "on battery", .battery)
+               !isPlugged && parts.count == 2 ? "\(parts[0])h \(parts[1])m left" : isPlugged ? "plugged in" : "on battery", alert(.battery))
         PartsBar(parts: [(battery.percent, issue(.battery)?.level.fill ?? Theme.accent)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
         Spacer(minLength: 4)
         HStack(alignment: .top, spacing: 22) {
@@ -193,7 +192,7 @@ struct WidgetCard: View {
 
     private var speedCard: some View {
         let test = speedTest, shown = test.shown, isOffline = test.connection == .none
-        let dial = Dial(speed: shown?.down ?? 0, color: test.isRunning || test.isNew ? Theme.accent : Theme.neutral, isFlat: !isWide)
+        let dial = Dial(speed: shown?.down ?? 0, isFlat: !isWide)
         let button = Button(test.isRunning ? "Stop" : "Test") { test.isRunning ? test.stop() : test.start() }.buttonStyle(ActionButtonStyle()).disabled(isOffline)
             .help("macOS measures the speed with Apple’s servers, for 8 seconds. \(test.connection == .phone ? "On a phone, 100 MB at most." : "It uses data.")")
         let figure = HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -265,23 +264,24 @@ struct WidgetCard: View {
 
     // MARK: pieces
 
+    private typealias Alert = (level: Mood.Level, word: String)
     private func issue(_ subject: Issue.Subject) -> Issue? { model.issues.first { $0.subject == subject } }
+    private func alert(_ subject: Issue.Subject) -> Alert? { issue(subject).map { ($0.level, $0.word) } }
 
     /// Icon, name and figure on the left. A medium card has room for something small on the right.
-    private func header(_ icon: Icon, _ value: String? = nil, _ detail: String? = nil, _ subject: Issue.Subject? = nil, @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
-        let issue = subject.flatMap(issue)
-        return HStack(alignment: .top, spacing: 10) {
+    private func header(_ icon: Icon, _ value: String? = nil, _ detail: String? = nil, _ alert: Alert? = nil, @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
+        HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    IconView(icon).foregroundStyle(issue?.level.fill ?? Theme.secondary)
+                    IconView(icon).foregroundStyle(alert?.level.fill ?? Theme.secondary)
                     Text(widget.name).font(Theme.label).foregroundStyle(Theme.secondary)
-                    if let issue {
+                    if let alert {
                         HStack(spacing: 3) {
-                            IconView(.warningSolid).foregroundStyle(issue.level.fill)
+                            IconView(.warningSolid).foregroundStyle(alert.level.fill)
                             // No room for it in a small card: the cat says it anyway.
-                            if isWide { Text(issue.word).font(Theme.caption.weight(.medium)).foregroundStyle(issue.level.ink) }
+                            if isWide { Text(alert.word).font(Theme.caption.weight(.medium)).foregroundStyle(alert.level.ink) }
                         }
-                        .help(issue.word).accessibilityElement(children: .ignore).accessibilityLabel(issue.word)
+                        .help(alert.word).accessibilityElement(children: .ignore).accessibilityLabel(alert.word)
                     }
                 }
                 .frame(height: 18)
@@ -299,8 +299,8 @@ struct WidgetCard: View {
         .padding(.bottom, value == nil ? 6 : 8)
     }
 
-    private func percentTrend(_ values: [Double]) -> some View {
-        Trend(series: [.init(color: Theme.accent, values: values)], ceiling: 100, isWide: isWide) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
+    private func percentTrend(_ values: [Double], _ level: Mood.Level? = nil) -> some View {
+        Trend(series: [.init(color: level?.fill ?? Theme.accent, values: values)], ceiling: 100, isWide: isWide) { "\(Int($0.rounded()))%" }.accessibilityHidden(true)
     }
 
     private func figures(_ lines: String?...) -> some View {

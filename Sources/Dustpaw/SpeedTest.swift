@@ -37,8 +37,8 @@ final class SpeedTest {
     var shown: Speed? { now ?? results[connection.rawValue] }
 
     /// What the menu bar shows of it.
-    struct Face { var connection = Connection.wifi, down: Double?, up: Double?, note = "", isRunning = false, isLit = false }
-    var face: Face { Face(connection: connection, down: shown?.down, up: shown?.up, note: note, isRunning: isRunning, isLit: isRunning || isNew) }
+    struct Face { var connection = Connection.wifi, down: Double?, up: Double?, note = "", isRunning = false }
+    var face: Face { Face(connection: connection, down: shown?.down, up: shown?.up, note: note, isRunning: isRunning) }
     /// When it was, or why there is nothing yet.
     var note: String {
         if hasFailed { return "it did not work" }
@@ -125,14 +125,16 @@ final class SpeedTest {
 
 /// A speedometer without a needle: its lines light up one after the other. Ten times faster is one third more.
 struct Dial: View {
-    let speed: Double, color: Color
+    let speed: Double
     /// In a small card, the lines are side by side.
     var isFlat = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     nonisolated static func share(_ speed: Double) -> Double { min(1, log10(1 + speed) / 3) }
 
     var body: some View {
-        GeometryReader { geo in
+        // The more, the better: it goes from red to green on the way up.
+        let color = Mark.speed(speed).fill
+        return GeometryReader { geo in
             let stroke = StrokeStyle(lineWidth: isFlat ? 2 : Lines.radius(geo.size) / 30, lineCap: .round)
             Lines(share: 1, length: 0.12, isFlat: isFlat).stroke(Theme.line, style: stroke)
             Lines(share: Self.share(speed), length: 0.17, isFlat: isFlat).stroke(color, style: stroke)
