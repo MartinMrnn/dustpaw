@@ -266,18 +266,23 @@ struct OpenCard: View {
     @AccessibilityFocusState private var isRead: Bool
 
     private var files: [Report.File] { row.files ?? [] }
-    private static let line = 42.0, gap = 4.0, visible = 8, title = 17.0
+    private static let title: CGFloat = 17
+    private static let line = 42.0, gap = 4.0, visible = 8
     private var width: CGFloat { min(origin.width * 2 + 12, room.width - 32) }
     private func height(of text: String) -> CGFloat {
         text.isEmpty ? 0 : ceil((text as NSString).boundingRect(with: CGSize(width: width - 28, height: 200), options: .usesLineFragmentOrigin, attributes: [.font: NSFont.systemFont(ofSize: 12)]).height)
     }
     private var textHeight: CGFloat {
         guard let about = row.about(kind) else { return height(of: row.text) }
-        return height(of: about.why) + height(of: about.after) + 2 * Self.title + 16
+        let why: CGFloat = height(of: about.why), after: CGFloat = height(of: about.after), titles: CGFloat = 2 * Self.title
+        return why + after + titles + 16
     }
 
     private var frame: CGRect {
-        let height = min(86 + (textHeight == 0 ? 0 : textHeight + 2) + Double(min(files.count, Self.visible)) * (Self.line + Self.gap), room.height - 28)
+        // One sum at a time: Swift 6.0 gives up on all of it at once.
+        let text: CGFloat = textHeight == 0 ? 0 : textHeight + 2
+        let lines: CGFloat = CGFloat(min(files.count, Self.visible)) * CGFloat(Self.line + Self.gap)
+        let height: CGFloat = min(86 + text + lines, room.height - 28)
         return CGRect(x: max(16, min(origin.minX, room.width - width - 16)), y: max(14, min(origin.minY, room.height - height - 14)), width: width, height: height)
     }
 
