@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.9.0 · 2026-12-27 · easier to find your way
+
+- **Files and Map are now one page**: Files opens on the places of your Mac, such as Applications or Downloads, and Map leaves the menu. The details of a place show as soon as you point at it. **Large** keeps the files of 100 MB or more, wherever they are, and **Duplicates** is one list for the whole Mac, by type. What another page already lists is a door to it, with a dashed edge. **Find anything** now also finds your projects, tools and conversations (#99, #108, #117, #122, #123)
+- **Calendar: a day says what happened**: it starts with one sentence, such as “Mostly 12 apps”, then lists what came by type, each thing with its name, its hour and its size. Point at a day to read the sentence without opening it (#132)
+- **A welcome**: the first time, six short pages show what Dustpaw does, and say why macOS is about to ask for your folders. Your folders are not read before you answer. If you come from 1.8, you see them once too. After an update, one page tells you when macOS has to ask again (#100, #115, #121)
+- **Go back in one move**: with the arrow in front of the path, two fingers to the right on the trackpad, or ⌘[. The page follows your fingers (#98, #105)
+- **AI and dev: the languages on your Mac**: Python, Node.js, Rust, Swift, Go, Ruby, Java and PHP, with a line for each version. It says what installed it, when it last ran and what needs it. Updates stay in the same series, from Python 3.13.11 to 3.13.12, never to 3.14 (#128)
+- **AI and dev: read a skill without opening it**: choose a skill, an agent or a file of instructions to see its text, laid out as a page. A click, or the space bar, opens all of it (#137)
+- **AI and dev: each block says what it is**: point at one to read it in one sentence. A tool that came with a script has its own group, **By hand**, and its signature says who made it (#109, #127)
+- **Updates, only where there are some**: **Check for updates** shows only on the pages that have something to update. Once you have opened what is new in a big step, it joins the others, for one click on **Update** (#106)
+- **What lowers the health score**: point at the score to read what takes points away, and what to do about it. Orange is on the way to a limit, and red is past it (#107, #116)
+- **Old now means 6 months**: a file or an app is blue when you have not opened it for 6 months, instead of a year. Any file also says when it was created, changed and last opened (#105, #116)
+- **You see what is still being read**: each part of a page has its place from the start, in grey, and the sizes fill in as they come (#133)
+- **Apps keep their real date**: an update of macOS no longer makes the apps that were already there seem to arrive that day (#131)
+- **Blocks have their whole outline**: it is no longer cut at the edges of the page, and the cat stays in the same place (#97)
+
 ## 1.8.0 · 2026-12-26 · see what you no longer need
 
 - **Files, in blocks that open**: one page takes the place of Apps, Large files, Old files and Duplicates. The bigger a block, the more space it takes. Blue is what you have not opened for a year, or what is there **Twice**. Click a block to go inside: your videos open by camera, by site or by folder, down to the list with its previews (#83)
