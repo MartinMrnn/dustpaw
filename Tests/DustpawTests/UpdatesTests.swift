@@ -194,7 +194,7 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
         func size(_ state: UpdateFace.State) -> CGSize {
             NSHostingView(rootView: UpdateFace(state: state, check: {}, act: {}).environment(\.isNarrow, isNarrow)).fittingSize
         }
-        let ages: [Double] = [0, 59 * 60, 23 * 3600, 364 * 86400], new = size(.new)
+        let ages: [TimeInterval] = [0, 3540, 82800, 31_449_600], new = size(.new)
         var others: [CGSize] = [size(.late("Update 1…", isChecking: false)), size(.late("See 1280 updates", isChecking: true)), size(.checking(nil))]
         for age in ages {
             let date = Date.now - age
@@ -207,7 +207,7 @@ private let pages = ["https://pypi.org/pypi/black/json": #"{"info":{"version":"1
 }
 
 @Test func aShortDateSaysTheSame() {
-    let now = Date.now, words = [10.0, 60, 59 * 60, 3600, 86399, 86400 * 12].map { briefAgo(now - $0, now: now) }
+    let now = Date.now, ages: [TimeInterval] = [10, 60, 3540, 3600, 86399, 1_036_800], words = ages.map { briefAgo(now - $0, now: now) }
     #expect(words == ["just now", "1m ago", "59m ago", "1h ago", "23h ago", "12d ago"])
 }
 
