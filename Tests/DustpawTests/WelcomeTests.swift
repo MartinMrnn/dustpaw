@@ -23,10 +23,10 @@ private final class Knocks: @unchecked Sendable {
     let mac = try Mac(), (welcome, files) = mac.launch("one", refused: "Documents")
     #expect(welcome.pages == Welcome.Page.allCases && !welcome.isUpdate && welcome.page == .hello)
     welcome.go(-1); #expect(welcome.index == 0)
-    welcome.go(1); welcome.go(5); welcome.go(6); #expect(welcome.page == .folders)
+    welcome.go(1); welcome.go(6); welcome.go(7); #expect(welcome.page == .folders)
     #expect(mac.knocks.names.isEmpty && !files.isAllowed, "nothing is read before the answer")
     // Left in the middle, it starts again.
-    let again = mac.launch("one").0; #expect(again.pages.count == 6)
+    let again = mac.launch("one").0; #expect(again.pages.count == 7)
     await welcome.ask()
     #expect(mac.knocks.names == ["Desktop", "Documents", "Downloads"])
     #expect(welcome.doors == [.open, .closed, .open] && welcome.isAnswered && files.isAllowed)

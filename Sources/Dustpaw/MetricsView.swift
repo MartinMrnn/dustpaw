@@ -197,11 +197,11 @@ struct WidgetCard: View {
         let button = Button(test.isRunning ? "Stop" : "Test") { test.isRunning ? test.stop() : test.start() }.buttonStyle(ActionButtonStyle()).disabled(isOffline)
             .help("macOS measures the speed with Apple’s servers, for 8 seconds. \(test.connection == .phone ? "On a phone, 100 MB at most." : "It uses data.")")
         let figure = HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(shown.map { megabits($0.down) } ?? "–").font(Theme.headline)
+            Text(shown.map { megabits($0.down) } ?? "–").font(Theme.headline).foregroundStyle(shown == nil ? Theme.edge : Theme.text)
             Text("Mbps").font(Theme.caption).foregroundStyle(Theme.secondary)
         }
         .accessibilityElement(children: .combine).accessibilityLabel("Download")
-        let detail = Text(test.hasFailed ? "It did not work" : shown.map { "\(megabits($0.up)) up" + (test.isRunning ? "" : ", \(dayName($0.date))") } ?? (isOffline ? "Offline" : test.connection == .phone ? "Uses up to 100 MB" : "Not tested yet"))
+        let detail = Text(shown.map { "\(megabits($0.up)) up" + (test.isRunning ? "" : ", \(test.note)") } ?? test.note.prefix(1).uppercased() + test.note.dropFirst())
             .font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
         return VStack(alignment: .leading, spacing: 0) {
             header(.gaugeCard) { HStack(spacing: 6) { IconView(test.connection.icon); Text(test.connection.rawValue).font(Theme.label) }.foregroundStyle(Theme.secondary).frame(height: 18) }
@@ -355,4 +355,4 @@ func decimal(_ value: Double, _ digits: Int = 1) -> String {
 private func speed(_ value: Double) -> String { "\(decimal(value, value < 10 ? 2 : value < 100 ? 1 : 0)) MB/s" }
 /// Without a decimal once it no longer matters.
 func megabits(_ value: Double) -> String { value > 0 && value < 9.95 ? decimal(value) : "\(Int(value.rounded()))" }
-private func celsius(_ value: Double) -> String { "\(Int(value.rounded())) °C" }
+func celsius(_ value: Double) -> String { "\(Int(value.rounded())) °C" }

@@ -4,7 +4,7 @@ import Security
 /// The first minute: what Dustpaw does, then the folders macOS asks about. Until it is over, nothing reads them.
 @MainActor @Observable
 final class Welcome {
-    enum Page: String, CaseIterable { case hello = "Welcome", files = "Files", dev = "AI and dev", updates = "Updates", calendar = "Calendar", folders = "Your folders" }
+    enum Page: String, CaseIterable { case hello = "Welcome", files = "Files", dev = "AI and dev", updates = "Updates", calendar = "Calendar", menuBar = "Menu bar", folders = "Your folders" }
     /// What macOS was told.
     enum Door { case next, asking, open, closed }
     /// One question of macOS, and why Dustpaw needs a yes.

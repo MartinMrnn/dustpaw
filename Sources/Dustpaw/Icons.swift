@@ -24,8 +24,14 @@ enum Icon: String, CaseIterable {
     /// Each one is drawn for a single size: shown at another one, it would blur.
     var size: Double { [.gauge, .appWindow, .hardDriveMenu, .clock, .copy, .brush, .brushSolid, .sliders, .history, .messages, .folderGit, .terminalMenu, .folder, .video, .document, .photo, .music, .globe, .dots, .toolbox, .plug, .person, .box, .calendar, .map, .code].contains(self) ? 20 : 16 }
 
-    @MainActor var image: NSImage { Self.images[self]! }
-    @MainActor private static let images = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.draw()) })
+    @MainActor var image: NSImage {
+        if let image = Self.images[self] { return image }
+        let new = draw()
+        Self.images[self] = new
+        return new
+    }
+    /// Only the ones that were shown: the menu bar needs ten of them.
+    @MainActor private static var images: [Icon: NSImage] = [:]
 
     /// macOS draws SVG masks at 1x. So: the masked shape, minus what its mask hides, then the rest on top.
     private func draw() -> NSImage {

@@ -70,6 +70,12 @@
 
 ![December in the Calendar: a square for each day, and the logo of the AI tool that filled it](docs/calendar.png)
 
+## Menu bar
+
+**What matters, without opening the app.** The free storage, the memory and the apps that use it, the temperature, the battery, and the speed of your connection. It is there if you say yes, and takes 10 to 30 MB of memory.
+
+![The menu bar panel: a speed test under way, a result on Ethernet, and one on a phone](docs/menu-bar.png)
+
 ## The cat
 
 **It shows the state of your Mac.** A disk almost full, a scan under way, a cleanup done, monitoring paused.

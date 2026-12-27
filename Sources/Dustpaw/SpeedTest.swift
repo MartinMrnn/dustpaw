@@ -36,8 +36,25 @@ final class SpeedTest {
     var isRunning: Bool { now != nil }
     var shown: Speed? { now ?? results[connection.rawValue] }
 
+    /// What the menu bar shows of it.
+    struct Face { var connection = Connection.wifi, down: Double?, up: Double?, note = "", isRunning = false, isLit = false }
+    var face: Face { Face(connection: connection, down: shown?.down, up: shown?.up, note: note, isRunning: isRunning, isLit: isRunning || isNew) }
+    /// When it was, or why there is nothing yet.
+    var note: String {
+        if hasFailed { return "it did not work" }
+        if isRunning { return "testing" }
+        if isNew { return "just now" }
+        if connection == .phone { return "uses up to 100 MB" }
+        return shown.map { dayName($0.date) } ?? (connection == .none ? "offline" : "not tested yet")
+    }
+
     init(defaults: UserDefaults = .standard, program: String = "/usr/bin/networkQuality") {
         (self.defaults, self.program) = (defaults, program)
+        results = [:]
+        reload()
+    }
+    /// Overview and the menu bar are two programs with the same results.
+    func reload() {
         results = defaults.data(forKey: "speed").flatMap { try? JSONDecoder().decode([String: Speed].self, from: $0) } ?? [:]
     }
 
@@ -78,6 +95,7 @@ final class SpeedTest {
             guard !Task.isCancelled else { return }
             if var speed = now, speed.down > 0 {
                 speed.date = Date()
+                reload()
                 results[connection.rawValue] = speed
                 defaults.set(try? JSONEncoder().encode(results), forKey: "speed")
                 isNew = true

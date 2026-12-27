@@ -91,6 +91,7 @@ struct PartsBar: View {
     let parts: [(value: Double, color: Color)]
     let total: Double
     var height: CGFloat = 14
+    var track = Theme.track
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 2) {
@@ -98,7 +99,7 @@ struct PartsBar: View {
                 ForEach(parts.indices, id: \.self) { i in
                     parts[i].color.frame(width: isFull && i == parts.count - 1 ? nil : max(3, geo.size.width * parts[i].value / max(1, total) - 2))
                 }
-                if !isFull { Theme.track }
+                if !isFull { track }
             }
         }
         .frame(height: height)
@@ -407,7 +408,7 @@ struct AppDetail: View {
 }
 
 /// The icon of an app. A program without one has the one of the Terminal.
-private struct AppMark: View {
+struct AppMark: View {
     let app: Sensors.App
     let size: Double
     var body: some View {
