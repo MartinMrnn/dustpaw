@@ -14,8 +14,10 @@ private func live(_ down: String, _ bytes: String, _ up: String) -> String {
     #"printf '\033[2K\rDownlink: capacity \#(down), responsiveness 0 RPM (\#(bytes), 4 flows) - Uplink: capacity \#(up), responsiveness 0 RPM (2.000 MB, 1 flow)\r'"#
 }
 @MainActor private func until(_ isDone: () -> Bool) async {
-    for _ in 0..<400 where !isDone() { try? await Task.sleep(for: .milliseconds(20)) }
+    for _ in 0..<2000 where !isDone() { try? await Task.sleep(for: .milliseconds(20)) }
 }
+/// Its 8 seconds can pass before the first line on a busy machine: here, only the program says when it ends.
+@MainActor private func patient(_ program: String, _ defaults: UserDefaults = made()) -> SpeedTest { SpeedTest(defaults: defaults, program: program, seconds: 3600) }
 private func made() -> UserDefaults { UserDefaults(suiteName: "speed-\(UUID())")! }
 
 @Test func theToolIsReadLiveAndAtTheEnd() {
@@ -37,7 +39,7 @@ private func made() -> UserDefaults { UserDefaults(suiteName: "speed-\(UUID())")
 
 @MainActor @Test func aTestIsLiveThenKeptForItsConnection() async throws {
     let defaults = made(), go = FileManager.default.temporaryDirectory.appending(path: "go-\(UUID())")
-    let test = SpeedTest(defaults: defaults, program: try program("\(live("90.000 Mbps", "3.000 MB", "20.000 Mbps"))\nwhile [ ! -f '\(go.path)' ]; do sleep 0.05; done\necho 'Uplink capacity: 25.000 Mbps'\necho 'Downlink capacity: 100.000 Mbps'"))
+    let test = patient(try program("\(live("90.000 Mbps", "3.000 MB", "20.000 Mbps"))\nwhile [ ! -f '\(go.path)' ]; do sleep 0.05; done\necho 'Uplink capacity: 25.000 Mbps'\necho 'Downlink capacity: 100.000 Mbps'"), defaults)
     test.start()
     #expect(!test.isRunning, "offline")
     test.take(.wifi)
@@ -56,17 +58,26 @@ private func made() -> UserDefaults { UserDefaults(suiteName: "speed-\(UUID())")
 }
 
 @MainActor @Test func aPhoneStopsAtItsLimit() async throws {
-    let script = "\(live("84.000 Mbps", "60.000 MB", "21.000 Mbps"))\nsleep 0.2\n\(live("85.000 Mbps", "99.000 MB", "22.000 Mbps"))\nsleep 30"
-    let test = SpeedTest(defaults: made(), program: try program(script))
+    let script = "\(live("84.000 Mbps", "60.000 MB", "21.000 Mbps"))\nsleep 0.2\n\(live("85.000 Mbps", "99.000 MB", "22.000 Mbps"))\nsleep 300"
+    let test = patient(try program(script))
     test.take(.phone)
     test.start()
     await until { !test.isRunning }
-    #expect(test.shown?.down == 85 && test.shown?.up == 22 && !test.isRunning, "the program had 30 seconds to go")
+    #expect(test.shown?.down == 85 && test.shown?.up == 22 && !test.isRunning, "the program had minutes to go")
+}
+
+@MainActor @Test func aTestStopsWhenItsTimeIsUp() async throws {
+    let script = "\(live("84.000 Mbps", "3.000 MB", "21.000 Mbps"))\nsleep 300"
+    let test = SpeedTest(defaults: made(), program: try program(script), seconds: 0)
+    test.take(.wifi)
+    test.start()
+    await until { !test.isRunning }
+    #expect(!test.isRunning && test.shown?.down == 84 && test.isNew, "with the last figure it had")
 }
 
 @MainActor @Test func aStoppedOrFailedTestKeepsTheLastOne() async throws {
     let mark = FileManager.default.temporaryDirectory.appending(path: "alive-\(UUID())")
-    let test = SpeedTest(defaults: made(), program: try program("\(live("50.000 Mbps", "1.000 MB", "5.000 Mbps"))\necho $$ > '\(mark.path)'\nsleep 30"))
+    let test = patient(try program("\(live("50.000 Mbps", "1.000 MB", "5.000 Mbps"))\necho $$ > '\(mark.path)'\nsleep 300"))
     test.take(.wifi)
     test.start()
     await until { test.shown?.down == 50 }

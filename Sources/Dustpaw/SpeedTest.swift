@@ -19,7 +19,8 @@ enum Connection: String {
 final class SpeedTest {
     struct Speed: Codable, Equatable { var down = 0.0, up = 0.0, date = Date() }
     /// A test takes 8 seconds: the figure hardly moves after 3. On a phone, 100 MB at most.
-    static let seconds = 8.0, most = 100e6
+    static let most = 100e6
+    private let seconds: Double
 
     private(set) var connection = Connection.none
     private(set) var hasFailed = false
@@ -48,8 +49,8 @@ final class SpeedTest {
         return shown.map { dayName($0.date) } ?? (connection == .none ? "offline" : "not tested yet")
     }
 
-    init(defaults: UserDefaults = .standard, program: String = "/usr/bin/networkQuality") {
-        (self.defaults, self.program) = (defaults, program)
+    init(defaults: UserDefaults = .standard, program: String = "/usr/bin/networkQuality", seconds: Double = 8) {
+        (self.defaults, self.program, self.seconds) = (defaults, program, seconds)
         results = [:]
         reload()
     }
@@ -89,7 +90,7 @@ final class SpeedTest {
                     let said = Self.read(line)
                     if let down = said.down { now?.down = down }
                     if let up = said.up { now?.up = up }
-                    if said.down ?? 0 > 0, ContinuousClock.now - start > .seconds(Self.seconds) || connection == .phone && said.bytes >= Self.most { break }
+                    if said.down ?? 0 > 0, ContinuousClock.now - start > .seconds(seconds) || connection == .phone && said.bytes >= Self.most { break }
                 }
             } catch {}
             guard !Task.isCancelled else { return }
