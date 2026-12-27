@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0 · 2026-12-27 · Optimize has its own look
+
+- **Optimize: one slider per setting**: the cat now stands above 19 sliders, one for each setting. During a check, a setting that is fine goes on the line, and one that can be improved stays off the line, in blue. The blue ones join the others when you apply the improvements. Point at a slider to read its name. Clean keeps its ring (#143)
+
 ## 1.10.0 · 2026-12-27 · what AI tools left behind
 
 - **Clean: what AI and dev tools left behind**: the report has a new part, **AI and dev leftovers**. It holds the temporary folders of conversations that are over, the copies of projects whose work is all in the main branch, and the build files of projects left alone for 7 days. Nothing is ticked for you, each thing is checked again just before it moves, and it goes to the Trash (#142)
