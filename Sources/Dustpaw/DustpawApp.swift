@@ -12,6 +12,7 @@ struct DustpawApp: App {
     @State private var installers: Installers
     @State private var updates: UpdatesModel
     @State private var welcome: Welcome
+    @State private var speed = SpeedTest()
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -38,9 +39,10 @@ struct DustpawApp: App {
                 .environment(installers)
                 .environment(updates)
                 .environment(welcome)
+                .environment(speed)
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
-                .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start() }
+                .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start(); speed.watch() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
