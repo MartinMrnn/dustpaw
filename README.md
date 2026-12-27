@@ -72,9 +72,9 @@
 
 ## Menu bar
 
-**What matters, without opening the app.** The free storage, the memory and the apps that use it, the temperature, the battery, and the speed of your connection. What needs you turns amber, then red. It is there if you say yes, and takes 10 to 30 MB of memory.
+**What matters, without opening the app.** The free storage, the memory and the apps that use it, the temperature, the battery, and the speed of your connection: download, upload, latency, and what it is good for, from video calls to local AI. What needs you turns amber, then red. It is there if you say yes, and takes 10 to 30 MB of memory.
 
-![The menu bar panel: a speed test under way, a fast result on Ethernet, and a Mac that runs short on a slower phone](docs/menu-bar.png)
+![The menu bar panel: a speed test under way, its result on a fast cable, and a Mac that runs short on a slower phone](docs/menu-bar.png)
 
 ## The cat
 

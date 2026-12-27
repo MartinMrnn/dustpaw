@@ -148,10 +148,10 @@ struct BarView: View {
     var body: some View {
         VStack(spacing: 12) {
             ZStack(alignment: .topLeading) {
-                dial.modifier(Side(isHere: !isMemory, x: -18))
+                speedTest.modifier(Side(isHere: !isMemory, x: -18))
                 byApp.modifier(Side(isHere: isMemory, x: 18))
             }
-            .frame(height: 220, alignment: .top).clipped()
+            .frame(height: 234, alignment: .top).clipped()
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     let full = (vitals.disk - vitals.free) / max(1, vitals.disk)
@@ -181,26 +181,39 @@ struct BarView: View {
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.text.opacity(0.12), lineWidth: 0.5) }
     }
 
-    private var dial: some View {
+    /// The dial while it runs, then what it found. The button stays where it is.
+    private var speedTest: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 IconView(speed.connection.icon)
                 Text(speed.connection.rawValue).font(Theme.label)
                 Spacer()
                 // Said once.
-                Text(speed.connection == .none ? "" : speed.note).font(Theme.caption).contentTransition(.opacity)
+                Text(speed.connection == .none ? "" : speed.note).font(Theme.caption).monospacedDigit().contentTransition(.opacity)
             }
             .foregroundStyle(Theme.secondary).frame(height: 20)
-            Dial(speed: speed.down ?? 0).frame(width: 260, height: 156).padding(.top, 4)
-                .overlay {
-                    VStack(spacing: 3) {
-                        Text(speed.down.map(megabits) ?? "–").font(.system(size: 38, weight: .semibold)).monospacedDigit().tracking(-0.8).foregroundStyle(speed.down == nil ? Theme.edge : Theme.text)
-                        Text(speed.up.map { "Mbps · \(megabits($0)) up" } ?? "Mbps").font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
-                    }
-                    .accessibilityElement(children: .combine).accessibilityLabel("Download").offset(y: 12)
-                }
-            Button(speed.isRunning ? "Stop" : "Test", action: test).buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 96).disabled(speed.connection == .none)
+            let found = speed.phase == nil ? speed.speed : nil
+            ZStack(alignment: .top) {
+                dial.opacity(found == nil ? 1 : 0).accessibilityHidden(found != nil)
+                if let found { SpeedResult(speed: found).transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 8))) }
+            }
+            .frame(height: 178, alignment: .top)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: found == nil)
+            Button(speed.phase == nil ? "Test" : "Stop", action: test).buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 96).disabled(speed.connection == .none)
         }
+    }
+
+    private var dial: some View {
+        let way = speed.phase ?? .download, value = speed.speed?.value(way)
+        return Dial(speed: value ?? 0, way: way).frame(width: 260, height: 156).padding(.top, 8)
+            .overlay {
+                VStack(spacing: 3) {
+                    Text(value.map(megabits) ?? "–").font(.system(size: 38, weight: .semibold)).monospacedDigit().tracking(-0.8).foregroundStyle(value == nil ? Theme.edge : Theme.text)
+                    Text("Mbps").font(Theme.caption).foregroundStyle(Theme.secondary)
+                    if speed.phase != nil { HStack(spacing: 4) { IconView(way.icon); Text(way.rawValue).font(Theme.label) }.padding(.top, 4) }
+                }
+                .accessibilityElement(children: .combine).offset(y: 18)
+            }
     }
 
     private var byApp: some View {

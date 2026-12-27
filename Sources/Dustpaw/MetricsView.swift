@@ -191,28 +191,54 @@ struct WidgetCard: View {
     }
 
     private var speedCard: some View {
-        let test = speedTest, shown = test.shown, isOffline = test.connection == .none
-        let dial = Dial(speed: shown?.down ?? 0, isFlat: !isWide)
-        let button = Button(test.isRunning ? "Stop" : "Test") { test.isRunning ? test.stop() : test.start() }.buttonStyle(ActionButtonStyle()).disabled(isOffline)
-            .help("macOS measures the speed with Apple’s servers, for 8 seconds. \(test.connection == .phone ? "On a phone, 100 MB at most." : "It uses data.")")
-        let figure = HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(shown.map { megabits($0.down) } ?? "–").font(Theme.headline).foregroundStyle(shown == nil ? Theme.edge : Theme.text)
-            Text("Mbps").font(Theme.caption).foregroundStyle(Theme.secondary)
+        let test = speedTest, way = test.phase ?? .download, shown = test.shown, found = test.isRunning ? nil : shown
+        let dial = Dial(speed: shown?.value(way) ?? 0, way: way, isFlat: !isWide)
+        let button = Button(test.isRunning ? "Stop" : "Test") { test.isRunning ? test.stop() : test.start() }.buttonStyle(ActionButtonStyle()).disabled(test.connection == .none)
+            .help("macOS measures the speed with Apple’s servers: download for 8 seconds, then upload. \(test.connection == .phone ? "On a phone, 100 MB at most." : "It uses data.")")
+        func figure(_ value: Double?, _ icon: Icon?) -> some View {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if let icon { IconView(icon).foregroundStyle(Theme.secondary).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 } }
+                Text(value.map(megabits) ?? "–").font(Theme.headline).foregroundStyle(value == nil ? Theme.edge : Theme.text)
+                Text("Mbps").font(Theme.caption).foregroundStyle(Theme.secondary)
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine).accessibilityLabel("Download")
-        let detail = Text(shown.map { "\(megabits($0.up)) up" + (test.isRunning ? "" : ", \(test.note)") } ?? test.note.prefix(1).uppercased() + test.note.dropFirst())
-            .font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+        func line(_ text: String) -> some View { Text(text).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85) }
+        let latency = found?.latency.map { "\(Int($0.rounded())) ms" }, note = test.note.prefix(1).uppercased() + test.note.dropFirst()
         return VStack(alignment: .leading, spacing: 0) {
             header(.gaugeCard) { HStack(spacing: 6) { IconView(test.connection.icon); Text(test.connection.rawValue).font(Theme.label) }.foregroundStyle(Theme.secondary).frame(height: 18) }
             if isWide {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 1) { figure; detail; Spacer(minLength: 4); button.frame(width: 96) }.frame(width: 140, alignment: .leading)
-                    dial.frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        figure(shown?.value(way), test.isRunning || found != nil ? way.icon : nil)
+                        if let found {
+                            figure(found.up, .arrowUp)
+                            line([latency, found.place].compactMap { $0 }.joined(separator: " · ")).help(found.server ?? "")
+                        } else {
+                            line(test.phase.map { "\($0.rawValue), \(test.note)" } ?? note)
+                        }
+                        Spacer(minLength: 4)
+                        HStack(spacing: 8) { button.frame(width: 84); if found != nil { line(test.note) } }
+                    }
+                    .frame(width: 148, alignment: .leading)
+                    ZStack {
+                        if let found { VStack(spacing: 0) { ForEach(Tier.allCases, id: \.self) { TierRow(tier: $0, speed: found) } }.transition(.opacity) } else { dial.transition(.opacity) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: found == nil)
                 }
             } else {
-                figure; detail
+                figure(shown?.value(way), nil)
+                line(found.map { "\(megabits($0.up)) up" + (latency.map { ", \($0)" } ?? "") } ?? test.phase?.rawValue ?? note).help(found?.place ?? "")
                 Spacer(minLength: 4)
-                dial.frame(height: 12)
+                if let found {
+                    HStack(spacing: 0) { ForEach(Tier.allCases, id: \.self) { tier in
+                        let isThere = tier.missing(found) == nil
+                        IconView(tier.icon).foregroundStyle(isThere ? Mood.Level.good.fill : Theme.edge).help("\(tier.rawValue): \(isThere ? "yes" : "no"). \(tier.why)")
+                            .accessibilityLabel(tier.rawValue).accessibilityValue(isThere ? "Yes" : "No")
+                        if tier != Tier.allCases.last { Spacer(minLength: 0) }
+                    } }
+                    .frame(height: 16)
+                } else { dial.frame(height: 16) }
                 Spacer(minLength: 4)
                 button
             }

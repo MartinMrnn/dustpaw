@@ -19,8 +19,11 @@ enum Mark {
     static func battery(_ percent: Double, isPlugged: Bool) -> Mood.Level? { isPlugged || percent > 20 ? nil : percent > 10 ? .warning : .critical }
     /// A chip slows down on its own a little over 100 °C.
     static func heat(_ celsius: Double) -> Mood.Level? { celsius >= 100 ? .critical : celsius >= 85 ? .warning : nil }
-    /// In Mbps. Under 10 a video call suffers, from 50 a whole home is fine.
-    static func speed(_ down: Double) -> Mood.Level { down >= 50 ? .good : down >= 10 ? .warning : .critical }
+    /// In Mbps. Under 10 a home feels it, from 50 all of it is fine. Sending takes less.
+    static func speed(_ value: Double, _ way: SpeedTest.Phase = .download) -> Mood.Level {
+        let (fine, slow) = way == .download ? (50.0, 10.0) : (20.0, 5.0)
+        return value >= fine ? .good : value >= slow ? .warning : .critical
+    }
 }
 
 /// Something about the Mac that deserves attention, worst first.

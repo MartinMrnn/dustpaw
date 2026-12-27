@@ -304,7 +304,7 @@ private struct Floats: ViewModifier {
 private struct MenuBarArt: View {
     let isHere: Bool, k: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var speed = SpeedTest.Face(down: 0, up: 0, note: "testing", isRunning: true)
+    @State private var speed = SpeedTest.Face(speed: .init(), phase: .download, note: "1 of 2")
     /// Nobody's Mac.
     private static let vitals = Vitals(free: 213e9, disk: 494e9, used: 9.8 * 1_073_741_824, memory: 16 * 1_073_741_824, busy: 12, heat: 47, power: .init(percent: 78, isPlugged: false, isCharging: false, minutes: 402))
 
@@ -326,13 +326,17 @@ private struct MenuBarArt: View {
         .allowsHitTesting(false).accessibilityHidden(true)
         .task(id: isHere) {
             guard isHere else { return }
-            // As a real one: fast at first, then it settles.
-            for step in 0...24 {
-                if !reduceMotion { try? await Task.sleep(for: .milliseconds(step == 0 ? 500 : 130)) }
+            // As a real one: fast at first, then it settles. Down, up, and what it is good for.
+            var one = SpeedTest.Speed(latency: 14, server: "defra1-edge.aaplimg.com")
+            for step in 0..<40 {
+                if !reduceMotion { try? await Task.sleep(for: .milliseconds(step == 0 ? 500 : 90)) }
                 if Task.isCancelled { return }
-                let part = reduceMotion ? 1 : 1 - exp(-Double(step) / 5)
-                speed = .init(down: 565 * part, up: 51 * part, note: step == 24 ? "just now" : "testing", isRunning: step < 24)
+                let isUp = step >= 20, part = reduceMotion ? 1 : 1 - exp(-Double(step % 20) / 4)
+                if isUp { one.up = 210 * part } else { one.down = 565 * part }
+                speed = .init(speed: one, phase: isUp ? .upload : .download, note: isUp ? "2 of 2" : "1 of 2")
             }
+            (one.down, one.up) = (565, 210)
+            speed = .init(speed: one, note: "just now")
         }
     }
 }
