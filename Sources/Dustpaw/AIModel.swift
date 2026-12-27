@@ -162,7 +162,7 @@ final class AIModel {
     /// Asks macOS at once: a program may have started since.
     private func judge() async -> Leftovers {
         let home = home, talks = conversations ?? []
-        return await Task.detached { Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, running: Conversations(home: home).running()) }.value
+        return await Task.detached { Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, rooms: Conversations(home: home).rooms(), running: Conversations(home: home).running()) }.value
     }
     func again(_ ones: [Leftover]) async -> [Leftover] {
         let judge = await judge()

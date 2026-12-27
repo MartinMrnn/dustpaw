@@ -137,6 +137,20 @@ struct Conversations: Sendable {
         })
     }
 
+    /// The temporary folders Claude Code names by a number, each with the conversations that call it theirs. Only its own note counts: anyone can write such a path in a message.
+    func rooms() -> [String: Set<String>] {
+        var rooms: [String: Set<String>] = [:]
+        for file in children(home.appending(path: ".claude/projects")).flatMap(children) where file.pathExtension == "jsonl" {
+            eachLine(file, containing: "\"environment\"", and: ["Scratchpad directory"]) { line in
+                guard line["type"] as? String == "attachment", (line["attachment"] as? [String: Any])?["type"] as? String == "environment",
+                      let room = (line["rendered"] as? [[String: Any]] ?? []).lazy.compactMap({ ($0["content"] as? String)?.firstMatch(of: /Scratchpad directory: (\/\S+)\/scratchpad\b/)?.1 }).first else { return true }
+                rooms[plain(String(room)), default: []].insert(file.deletingPathExtension().lastPathComponent)
+                return false
+            }
+        }
+        return rooms
+    }
+
     /// What it installed, copied or cloned. Its subagents write in files of their own.
     func traces() -> Traces {
         var traces = Traces()

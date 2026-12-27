@@ -14,10 +14,14 @@ struct Leftover: Identifiable, Equatable, Sendable {
     /// With its build files, when they leave with it.
     var bytes = 0
     var added = Date.distantPast, changed = Date.distantPast
+    /// Build files only: the last change in their project.
+    var worked = Date.distantPast
     /// Temporary folders only: the repos inside.
     var repos: [String] = []
 
     var state = Block.State.unknown
+    /// Temporary folders only: its conversation is over, whatever is inside.
+    var isOver = false
     /// What exists only here, from its folder: it stays.
     var stays: [String] = []
     var kept = 0
@@ -26,6 +30,20 @@ struct Leftover: Identifiable, Equatable, Sendable {
 
     var id: String { path }
     var goes: Int { max(0, bytes - kept) }
+
+    /// Proven, and left alone for long enough for a scan to offer it. A project is not a leftover.
+    func isOffered(_ now: Date = .now) -> Bool {
+        guard state == .unused else { return false }
+        return switch kind {
+        case .temporary: changed < now - 86_400
+        // The same week as Mole.
+        case .build: worked < now - 7 * 86_400
+        case .copy: true
+        case .project: false
+        }
+    }
+    /// The conversation is over, and left work that exists nowhere else.
+    func isUnsaved(_ now: Date = .now) -> Bool { isOver && state != .unused && !repos.isEmpty && changed < now - 86_400 }
 
     /// What to move so that nothing in `stays` is even touched.
     var items: [URL] { Self.items(in: URL(fileURLWithPath: path), but: stays.map { "\(path)/\($0)" }) }
@@ -43,6 +61,8 @@ struct Leftovers: Sendable {
     let used: InUse?
     /// The conversations of Claude Code by their identifier.
     var titles: [String: String] = [:]
+    /// The ones that name a temporary folder as theirs, by its path. A copied conversation names the folder of the first one.
+    var rooms: [String: Set<String>] = [:]
     /// The ones that go on. Nil when Claude Code does not say.
     var running: Set<String>? = []
     var now = Date.now
@@ -73,10 +93,11 @@ struct Leftovers: Sendable {
                             changed: ([piece?.changed, repo.last] + own.map(\.changed)).compactMap { $0 }.max() ?? .distantPast)
         }
         let temporary = passing.map { piece -> Leftover in
-            let inside = pieces.filter { $0.path.hasPrefix(piece.path + "/") }, key = (piece.path as NSString).lastPathComponent
-            return Leftover(kind: .temporary, path: piece.path, name: titles[key] ?? (UUID(uuidString: key) == nil ? key : "Deleted conversation"), root: piece.path, owner: Owner.tool(of: piece.path).map(Owner.tool) ?? .unknown,
-                            bytes: inside.reduce(piece.bytes) { $0 + $1.bytes }, added: piece.added, changed: inside.reduce(piece.changed) { max($0, $1.changed) }, repos: inside.filter(\.hasGit).map(\.path))
+            let inside = pieces.filter { $0.path.hasPrefix(piece.path + "/") }, talks = talks(in: piece.path)
+            return Leftover(kind: .temporary, path: piece.path, name: talks.compactMap { titles[$0] }.min() ?? (talks.isEmpty ? (piece.path as NSString).lastPathComponent : "Deleted conversation"), root: piece.path, owner: Owner.tool(of: piece.path).map(Owner.tool) ?? .unknown,
+                            bytes: inside.reduce(piece.bytes) { $0 + $1.bytes }, added: piece.added, changed: inside.reduce(piece.changed) { max($0, $1.changed) }, repos: ([piece] + inside).filter(\.hasGit).map(\.path))
         }
+        for one in projects { for index in builds[one.path]?.indices ?? 0..<0 { builds[one.path]![index].worked = one.changed } }
         // Each one waits for Git most of the time.
         var judged = await each(projects + temporary) { await self.judged($0) }
         for index in judged.indices where judged[index].kind != .temporary && judged[index].state == .unused {
@@ -90,7 +111,34 @@ struct Leftovers: Sendable {
         var one = one
         (one.state, one.stays, one.site) = await verdict(one)
         one.kept = one.stays.reduce(0) { $0 + HomeScan.weight(of: URL(fileURLWithPath: "\(one.path)/\($1)")) }
+        one.isOver = one.kind == .temporary && used?.holds(one.root) == false && isOver(one.path) == true
         return one
+    }
+    /// The same from its path alone: a report may be older than this launch, and a lot can change under a folder.
+    func fresh(_ kind: Leftover.Kind, _ path: String) async -> Leftover {
+        var root = path
+        if kind == .build {
+            root = (path as NSString).deletingLastPathComponent
+            var folder = root
+            while folder.hasPrefix(home.path + "/") { if access(folder + "/.git", F_OK) == 0 { root = folder; break }; folder = (folder as NSString).deletingLastPathComponent }
+        }
+        let folder = URL(fileURLWithPath: root), inside = Place(folder: folder, kind: .temporary).read()
+        // The files right in it are nobody's piece.
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        let changed = (inside.map(\.changed) + files).max() ?? .distantPast
+        return await judged(Leftover(kind: kind, path: path, name: (path as NSString).lastPathComponent, root: root, changed: changed, worked: changed,
+                                     repos: kind == .temporary ? (access(root + "/.git", F_OK) == 0 ? [root] : []) + inside.filter(\.hasGit).map(\.path) : []))
+    }
+
+    /// Claude Code names a folder after its conversation, even once that one is deleted, or by a number. Empty when nothing says whose it is.
+    private func talks(in folder: String) -> Set<String> {
+        let name = (folder as NSString).lastPathComponent
+        return UUID(uuidString: name) == nil ? rooms[plain(folder)] ?? [] : [name]
+    }
+    /// Nil when nobody can tell.
+    private func isOver(_ folder: String) -> Bool? {
+        let talks = talks(in: folder)
+        return talks.isEmpty ? nil : running.map { $0.isDisjoint(with: talks) }
     }
 
     private typealias Verdict = (state: Block.State, stays: [String], site: String?)
@@ -100,10 +148,8 @@ struct Leftovers: Sendable {
         switch one.kind {
         case .build: return (.unused, [], nil)
         case .temporary:
-            let key = (one.path as NSString).lastPathComponent
-            // Claude Code names it after its conversation, even once that one is deleted. Any other name says nothing.
-            guard let running, UUID(uuidString: key) != nil else { return (.unknown, [], nil) }
-            if running.contains(key) { return (.inUse, [], nil) }
+            guard let isOver = isOver(one.path) else { return (.unknown, [], nil) }
+            if !isOver { return (.inUse, [], nil) }
             var stays: [String] = []
             for repo in one.repos {
                 let inside = await settled(URL(fileURLWithPath: repo))
