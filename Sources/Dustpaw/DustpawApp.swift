@@ -50,6 +50,8 @@ struct DustpawApp: App {
                 .frame(minWidth: 940, minHeight: 680)
                 .preferredColorScheme(.light)
                 .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start(); speed.watch() }
+                // A test can have run in the menu bar.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in speed.reload() }
                 .task { await keeper.refresh() }
                 .alert(keeper.failure ?? "", isPresented: Binding { keeper.failure != nil } set: { if !$0 { keeper.failure = nil } }) {}
         }

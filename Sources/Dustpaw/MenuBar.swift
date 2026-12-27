@@ -200,6 +200,7 @@ struct BarView: View {
             .frame(height: 178, alignment: .top)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: found == nil)
             Button(speed.phase == nil ? "Test" : "Stop", action: test).buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 96).disabled(speed.connection == .none)
+                .help(speed.connection == .phone ? "Uses up to 100 MB" : "Download for 8 seconds, then upload")
         }
     }
 

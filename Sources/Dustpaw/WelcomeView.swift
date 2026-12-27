@@ -336,7 +336,7 @@ private struct MenuBarArt: View {
                 speed = .init(speed: one, phase: isUp ? .upload : .download, note: isUp ? "2 of 2" : "1 of 2")
             }
             (one.down, one.up) = (565, 210)
-            speed = .init(speed: one, note: "just now")
+            speed = .init(speed: one, note: "tested just now")
         }
     }
 }

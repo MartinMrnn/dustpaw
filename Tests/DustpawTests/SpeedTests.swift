@@ -60,13 +60,27 @@ private func ways(_ down: String, _ up: String) -> String { "if [ \"$1\" = -u ];
     #expect(test.phase == .upload && test.shown?.down == 100, "the first figure stays")
     try Data().write(to: go)
     await until { !test.isRunning }
-    #expect(test.shown?.down == 100 && test.shown?.up == 25 && test.isNew && !test.hasFailed)
+    #expect(test.shown?.down == 100 && test.shown?.up == 25 && test.note == "tested just now" && !test.hasFailed)
     #expect(test.shown?.latency == 17.5 && test.shown?.place == "Apple, Germany", "before the line was busy")
     test.take(.ethernet)
-    #expect(test.shown == nil && !test.isNew, "the cable has its own")
+    #expect(test.shown == nil && test.note == "not tested yet", "the cable has its own")
     let next = SpeedTest(defaults: defaults, program: "/usr/bin/false")
     next.take(.wifi)
-    #expect(next.shown?.down == 100 && next.shown?.latency == 17.5 && !next.isNew, "kept")
+    #expect(next.shown?.down == 100 && next.shown?.latency == 17.5, "kept")
+}
+
+@MainActor @Test func aResultGetsOlder() throws {
+    let defaults = made(), old = SpeedTest.Speed(down: 565, up: 210, date: Date(timeIntervalSinceNow: -12 * 60 - 5))
+    defaults.set(try JSONEncoder().encode(["Wi-Fi": old]), forKey: "speed")
+    let test = SpeedTest(defaults: defaults, program: "/usr/bin/false")
+    test.take(.wifi)
+    #expect(test.note == "tested 12m ago")
+    // The menu bar has tested since.
+    defaults.set(try JSONEncoder().encode(["Wi-Fi": SpeedTest.Speed(down: 40, up: 9)]), forKey: "speed")
+    test.reload()
+    #expect(test.shown?.down == 40 && test.note == "tested just now")
+    test.take(.phone)
+    #expect(test.note == "uses up to 100 MB")
 }
 
 @MainActor @Test func aPhoneStopsAtItsLimitEachWay() async throws {
@@ -86,7 +100,7 @@ private func ways(_ down: String, _ up: String) -> String { "if [ \"$1\" = -u ];
     test.take(.wifi)
     test.start()
     await until { !test.isRunning }
-    #expect(!test.isRunning && test.shown?.down == 84 && test.shown?.up == 21 && test.isNew, "with the last figures it had")
+    #expect(!test.isRunning && test.shown?.down == 84 && test.shown?.up == 21, "with the last figures it had")
 }
 
 @MainActor @Test func anOlderMacOSHasNoTimeLimit() async throws {

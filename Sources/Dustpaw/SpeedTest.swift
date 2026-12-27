@@ -43,8 +43,6 @@ final class SpeedTest {
     private(set) var connection = Connection.none
     private(set) var hasFailed = false
     private(set) var phase: Phase?
-    /// The figures on screen come from a test that has just ended.
-    private(set) var isNew = false
     private var now: Speed?
     /// The last one of each connection: a cable never shows the speed of the Wi-Fi.
     private var results: [String: Speed]
@@ -63,9 +61,8 @@ final class SpeedTest {
     var note: String {
         if hasFailed { return "it did not work" }
         if let phase { return phase == .download ? "1 of 2" : "2 of 2" }
-        if isNew { return "just now" }
-        if connection == .phone { return "uses up to 100 MB" }
-        return shown.map { dayName($0.date) } ?? (connection == .none ? "offline" : "not tested yet")
+        if let shown { return "tested \(briefAgo(shown.date))" }
+        return connection == .phone ? "uses up to 100 MB" : connection == .none ? "offline" : "not tested yet"
     }
 
     init(defaults: UserDefaults = .standard, program: String = "/usr/bin/networkQuality", seconds: Double = 15) {
@@ -94,12 +91,12 @@ final class SpeedTest {
         // Half of a test on each would be the speed of neither.
         stop()
         connection = new
-        (isNew, hasFailed) = (false, false)
+        hasFailed = false
     }
 
     func start() {
         guard !isRunning, connection != .none else { return }
-        (now, phase, isNew, hasFailed) = (Speed(), .download, false, false)
+        (now, phase, hasFailed) = (Speed(), .download, false)
         work = Task {
             for phase in Phase.allCases {
                 self.phase = phase
@@ -112,7 +109,6 @@ final class SpeedTest {
                 reload()
                 results[connection.rawValue] = speed
                 defaults.set(try? JSONEncoder().encode(results), forKey: "speed")
-                isNew = true
             } else {
                 hasFailed = true
             }

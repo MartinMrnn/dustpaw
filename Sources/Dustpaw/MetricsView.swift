@@ -213,12 +213,12 @@ struct WidgetCard: View {
                         figure(shown?.value(way), test.isRunning || found != nil ? way.icon : nil)
                         if let found {
                             figure(found.up, .arrowUp)
-                            line([latency, found.place].compactMap { $0 }.joined(separator: " · ")).help(found.server ?? "")
+                            line(test.hasFailed ? "It did not work" : [latency, found.place].compactMap { $0 }.joined(separator: " · ")).help(found.server ?? "")
                         } else {
                             line(test.phase.map { "\($0.rawValue), \(test.note)" } ?? note)
                         }
                         Spacer(minLength: 4)
-                        HStack(spacing: 8) { button.frame(width: 84); if found != nil { line(test.note) } }
+                        HStack(spacing: 8) { button.frame(width: 84); if let found { TimelineView(.everyMinute) { _ in line(briefAgo(found.date)) } } }
                     }
                     .frame(width: 148, alignment: .leading)
                     ZStack {
