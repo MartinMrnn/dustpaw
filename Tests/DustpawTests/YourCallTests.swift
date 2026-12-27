@@ -284,6 +284,38 @@ private let talk = "11111111-2222-3333-4444-555555555555", other = "99999999-222
     #expect(await call.sort([], []).leftovers.isEmpty)
 }
 
+@Test func everyCardSaysWhyAndWhatItChanges() throws {
+    // All that `canGo` lets through, and all the ways Mole's own finds are sorted.
+    let own = ["Docker data", "OrbStack data", "Xcode archives", "Xcode builds", "iPhone simulators", "iPhone backups", "LM Studio models", "pnpm packages", "macOS installer", "AI agent worktrees", "Unsaved drafts"]
+    for card in own { #expect(Report.Row(name: card, text: "", files: [.init(name: card, bytes: 1, parts: [], canGo: true)]).about(.yours) != nil, "\(card)") }
+    for card in ["Temporary folders", "Finished copies", "Build files"] { #expect(Report.Row(name: card, text: "", files: [.init(name: card, bytes: 1, parts: [], canGo: true)]).about(.leftovers) != nil, "\(card)") }
+    let list = """
+    === Everything ===
+    /Users/me/Library/Caches/Google/Chrome/Default  # 1GB
+    /Users/me/Library/Caches/com.example.notes  # 1GB
+    /Users/me/Library/Caches/com.apple.helpd  # 1GB
+    /Users/me/Library/Logs/Example/a.log  # 1GB
+    /Users/me/.npm/_cacache  # 1GB
+    /Users/me/.Trash/old  # 1GB
+    /Users/me/.lesshst  # 1GB
+    /opt/example  # 1GB
+    === App leftovers ===
+    /Users/me/Library/Application Support/Gone  # 1GB
+    """
+    let report = Report(Run(action: .clean, isPreview: true), items: Item.preview(list)), rows = report.choices.flatMap(\.rows)
+    #expect(rows.count == 9)
+    for block in report.choices { for row in block.rows { #expect(row.about(block.kind) != nil, "\(row.name)") } }
+    #expect(Report.Row(name: "Build files", text: "Used in the last 7 days.", files: []).about(.yours) == nil && rows[0].about(.removed) == nil)
+}
+
+@MainActor @Test func eachLineKnowsWhereItIs() async throws {
+    let desk = try Desk(), room = try desk.room("111111111111", talk: talk), there = try desk.folder(docker)
+    let report = try #require(try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)", found: [room]).report)
+    try Data("=== Browsers ===\n/a/Google/Chrome/Small  # 1MB\n/a/Google/Chrome/Big  # 1GB\n/a/Slack/Caches/x  # 1GB\n".utf8).write(to: URL(fileURLWithPath: desk.list))
+    #expect(report.places(isPending: true) == [.init(card: "Browser caches", file: "Chrome cache"): ["/a/Google/Chrome/Big", "/a/Google/Chrome/Small"], .init(card: "Temporary folders", file: "Fix the login"): [room.path], .init(card: "Docker data", file: "Docker data"): [there]])
+    #expect(report.places(isPending: false).count == 2, "Mole's list is the one of the last scan")
+}
+
 @Test func onlyFoldersOfATemporaryPlaceCanGo() throws {
     let desk = try Desk(), call = desk.yourCall(), room = try desk.room("111111111111", talk: talk).path
     #expect(call.canGo("Temporary folders", room) && call.canGo("Unsaved drafts", room))

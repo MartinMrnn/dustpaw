@@ -107,7 +107,7 @@ extension Report.Kind {
         switch self {
         case .safe: "Safe to delete"
         case .notice: "Has a side effect"
-        case .leftovers: "Dev leftovers"
+        case .leftovers: "AI and dev leftovers"
         case .left: "Not fully cleaned"
         case .undone: "Not deleted"
         case .removed: "Cleaned"

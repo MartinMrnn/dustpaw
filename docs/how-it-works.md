@@ -6,7 +6,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 ## Before a cleanup
 
-- Nothing is cleaned without a report on screen and your confirmation. Caches are deleted for good. “Dev leftovers” and what is “Your call” go to the Trash.
+- Nothing is cleaned without a report on screen and your confirmation. Caches are deleted for good. “AI and dev leftovers” and what is “Your call” go to the Trash.
 - Tasks that need an admin password are skipped, and unknown places are never called safe.
 - A report can be used once, within an hour. After that, you scan again.
 - What you keep is protected first. If the list changed since the scan, the cleanup does not start.
@@ -95,10 +95,10 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - Claude Code and Codex conversations, but not one that is open in Claude Code. Grok Build and Antigravity keep an index of theirs, so you delete them there.
 - If macOS refuses, nothing moves and Dustpaw says why. See `Trash.swift`.
 
-From “Dev leftovers” in Clean, after Mole is done:
+From “AI and dev leftovers” in Clean, after Mole is done:
 
 - What AI and dev shows in blue: copies made by AI tools, temporary folders left alone for a day, and build files of projects left alone for 7 days. Also the build files `mo purge` would offer, when nobody works in their project.
-- Nothing is ticked for you, and there is no question: the card says why each thing can go. What is not proven stays in “Your call”. Finished projects and conversations stay in AI and dev.
+- Nothing is ticked for you, and there is no question: open a card to read why it can go, what changes, and to see each thing in the Finder. What is not proven stays in “Your call”. Finished projects and conversations stay in AI and dev.
 - Dustpaw reads them while Mole scans. Your projects are only read once you have let Dustpaw read your files: before that, macOS would ask in the middle of a scan.
 - Each one is checked again just before the move, and files that exist only there stay where they are. See `YourCall.swift` and `Leftovers.swift`.
 

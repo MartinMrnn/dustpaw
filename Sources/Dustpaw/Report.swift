@@ -261,6 +261,13 @@ extension Report {
         let owner = owner()
         return Dictionary(grouping: items.compactMap { item in owner(item).map { ($0, item) } }) { $0.0 }.mapValues { $0.map(\.1) }
     }
+    /// Where each line is on the disk, the heaviest first. Nothing is looked at there: macOS could ask for access.
+    func places(isPending: Bool) -> [Pick: [String]] {
+        var places = Dictionary(own.flatMap { row in (row.files ?? []).map { (Pick(card: row.name, file: $0.name), $0.parts.filter { $0.hasPrefix("/") }) } }) { first, _ in first }.filter { !$0.value.isEmpty }
+        guard isPending, let listPath, let list = try? String(contentsOfFile: listPath, encoding: .utf8) else { return places }
+        places.merge(owned(Item.preview(list)).mapValues { items in items.sorted { $0.bytes > $1.bytes }.map(\.path) }) { first, _ in first }
+        return places
+    }
     /// What Mole is about to delete.
     func promised(_ picks: Set<Pick>, list: String) -> [Item] {
         let owner = owner()
