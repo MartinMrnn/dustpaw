@@ -100,7 +100,7 @@ struct RootView: View {
             } else if model.hasMole {
                 GeometryReader { geo in
                     let isList = model.page.isList, height = min(190, max(142, geo.size.height * 0.21)), hero = model.page.hasBlocks ? 132 : height
-                    let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), stage = model.isOnStage ? Stage(size: panel) : nil
+                    let panel = CGSize(width: geo.size.width - 216, height: geo.size.height - 16), whole = Stage(size: panel, hasSliders: model.page == .optimize), stage = model.isOnStage ? whole : nil
                     HStack(spacing: 0) {
                         // The menu stays in sight while the page changes: its rings keep their moves.
                         ZStack { if !model.isEditing { SidebarView().transaction { $0.disablesAnimations = false }.transition(aside) } }
@@ -117,7 +117,7 @@ struct RootView: View {
                                 // Next to the details, never over their buttons.
                                 .overlay(alignment: .bottomLeading) { if isList || model.page.hasBlocks { TrashNote().padding(.leading, 20).padding(.bottom, 18).padding(.trailing, 272) } }
                         }
-                        .modifier(StageSet(stage: Stage(size: panel)))
+                        .modifier(StageSet(stage: whole))
                         .environment(\.isNarrow, geo.size.width < 1010)
                         // Out by the door that led here. The pages of blocks have their own.
                         .modifier(SwipesBack { !model.page.hasBlocks && model.behind(nil) != nil } move: { _ in } end: { if $0 { model.goBack(nil) } })

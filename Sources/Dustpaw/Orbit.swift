@@ -1,12 +1,24 @@
 import SwiftUI
 
-/// The middle of the page, for a page of this size: the cat, and the ring around it.
+/// The middle of the page, for a page of this size: the cat, and the ring around it, or the sliders under it.
 struct Stage: Equatable {
     let size: CGSize
+    /// Optimize has them, and no ring.
+    var hasSliders = false
 
     /// 1 is a cat 330 points tall. The usual window gives 1.08, the smallest one 0.94.
     var scale: Double { min(1.3, 0.94 + max(0, size.height - 664) * 0.00156) }
-    var cat: CGPoint { CGPoint(x: size.width / 2, y: 165 * scale + max(0, Double(size.height) - 363 * scale - 130) * 0.4) }
+    /// Smaller above the sliders: it needs room around it.
+    var catHeight: Double { (hasSliders ? 212 : 330) * scale }
+    var cat: CGPoint {
+        // What stands on the words: with the sliders, the cat, a gap and the deck.
+        let stack = hasSliders ? 441 * scale + 130 : 363 * scale + 130
+        return CGPoint(x: size.width / 2, y: catHeight / 2 + max(0, Double(size.height) - stack) * 0.4)
+    }
+    var deck: CGRect { let width = min(Double(size.width) - 64, 800); return CGRect(x: (Double(size.width) - width) / 2, y: cat.y + catHeight / 2 + 28 * scale, width: width, height: 160 * scale) }
+    /// From one slider to the next.
+    var step: Double { (Double(deck.width) - 40) / Double(Report.order.count) }
+    func slider(_ n: Int) -> CGPoint { CGPoint(x: Double(deck.minX) + 20 + (Double(n) + 0.5) * step, y: Double(deck.midY)) }
     /// Where a file goes when the cat eats it.
     var mouth: CGPoint { CGPoint(x: cat.x, y: cat.y + 30 * scale) }
     var bin: CGPoint { CGPoint(x: size.width - 62, y: size.height - 60) }
@@ -18,18 +30,16 @@ struct Stage: Equatable {
     }
 }
 
-/// What turns around the cat: a file Mole found, or a setting it looks at.
+/// What turns around the cat: a file Mole found, or a part of the Mac it will look at.
 struct Thing: Identifiable, Equatable {
-    enum Mark { case waiting, now, fine, fix, aside }
     let id: String
     let name: String
     var bytes = 0.0
     /// The names a logo is looked for under.
     var parts: [String] = []
     var icon = Icon.package
-    /// Nil for a file.
-    var mark: Mark?
-    var size: Double { switch mark { case nil: min(74, max(32, 30 + (bytes / 8.6e9).squareRoot() * 44)); case .now, .fix: 54; default: 42 } }
+    var isFile = true
+    var size: Double { isFile ? min(74, max(32, 30 + (bytes / 8.6e9).squareRoot() * 44)) : 42 }
 }
 
 /// Where each thing is at a given time. Nothing is drawn here, and nothing ticks: the same date always gives the same places.
@@ -115,16 +125,6 @@ struct Orbit {
             }
         }
         items = ring + out
-    }
-
-    /// Settings have their own place: the one Mole looks at comes to the front.
-    mutating func show(steps things: [Thing], current: Int, at date: Date, exit: (Thing) -> Way) {
-        let step = 2 * Double.pi / Double(max(things.count, 1))
-        show(things, at: date, from: { _ in nil }, exit: exit)
-        for (k, thing) in things.enumerated() { if let i = items.firstIndex(where: { $0.id == thing.id && $0.exit == nil }) {
-            let goal = Self.front - turned(date) + Double(k - current) * step
-            if items[i].born == date || items[i].born > date { items[i].slot = Glide(goal) } else { items[i].slot.go(to: goal, at: date) }
-        } }
     }
 
     private static func length(_ way: Way) -> Double { switch way { case .eaten: meal; case .binned, .card: flight; case .gone: 0.22 } }

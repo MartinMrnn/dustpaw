@@ -9,8 +9,6 @@ struct Cast: Equatable {
     var hasFailed = false
     var page = Page.overview
     var run: Date?
-    /// Settings keep their place around the ring.
-    var isFixed = false
     /// Some of it goes to the Trash.
     var hasBin = false
 }
@@ -24,10 +22,11 @@ extension Model {
     }
 
     var cast: Cast {
-        guard isOnStage, let action = page.action else { return Cast(page: page) }
-        var cast = Cast(parts: action == .clean ? Run.areas.count : Report.order.count, page: page, isFixed: action == .optimize)
+        // Optimize has its sliders.
+        guard isOnStage, page == .clean else { return Cast(page: page) }
+        var cast = Cast(parts: Run.areas.count, page: page)
         guard let run = current else {
-            if report == nil { cast.things = action == .clean ? Run.areas.map { Thing(id: $0.title, name: $0.name, icon: $0.icon, mark: .waiting) } : settings(nil) }
+            if report == nil { cast.things = Run.areas.map { Thing(id: $0.title, name: $0.name, icon: $0.icon, isFile: false) } }
             else if isCelebrating { cast.parts = 0; cast.hasBin = report?.block(.binned) != nil } else { cast.isWhole = true }
             return cast
         }
@@ -35,8 +34,8 @@ extension Model {
         cast.parts = max(run.expectedSections, run.sections.count)
         cast.current = run.sections.isEmpty ? nil : run.sections.count - 1
         cast.hasFailed = failure != nil
-        cast.hasBin = action == .clean && !run.isPreview && failure == nil && report?.binned(selection).isEmpty == false
-        if action == .optimize { cast.things = settings(run) } else { cast.things = run.isPreview ? found(run) : Orbit.heaviest(chosen) }
+        cast.hasBin = !run.isPreview && failure == nil && report?.binned(selection).isEmpty == false
+        cast.things = run.isPreview ? found(run) : Orbit.heaviest(chosen)
         return cast
     }
 
@@ -62,21 +61,6 @@ extension Model {
             .filter { (!report.isPickable || selection.contains($0.0)) && !eaten.contains($0.0) }
             .map { Thing(id: "\($0.0.card)/\($0.0.file)", name: $0.1.name, bytes: $0.1.bytes, parts: $0.1.parts, icon: Icon.of($0.0.card)) }
     }
-    private func settings(_ run: Run?) -> [Thing] {
-        // The repair only goes through what can be improved.
-        let toDo = run?.isPreview == false ? report?.block(.improvement)?.rows.map(\.name) : nil
-        return Report.order.filter { toDo?.contains($0.value.name) ?? true }.map { title, task in
-            let n = run?.sections.firstIndex { $0.title == title }, isLast = n == (run?.sections.count ?? 0) - 1
-            let mark: Thing.Mark = switch n.map({ Report.outcome(run!.sections[$0], isPreview: run!.isPreview) }) {
-            case nil: .waiting
-            case _ where isLast && isRunning: .now
-            case .improvement: run!.isPreview ? .fix : .fine
-            case .fine: .fine
-            default: .aside
-            }
-            return Thing(id: title, name: task.name, icon: Icon.of(task.name), mark: mark)
-        }
-    }
 
     /// The first words under the cat. `mood` keeps still while Mole works: VoiceOver would read out every figure.
     var headline: (title: String, detail: String) {
@@ -96,7 +80,7 @@ extension Model {
 
     /// Where a thing goes once it leaves the ring.
     func way(of thing: Thing) -> Orbit.Way {
-        if thing.mark != nil { return .gone }
+        if !thing.isFile { return .gone }
         if current != nil { return isRunning && current?.isPreview == false ? .eaten : .gone }
         guard let report else { return .gone }
         if !report.isPreview {
@@ -247,14 +231,14 @@ private struct ThingsView: NSViewRepresentable {
             draw(ThingView(thing: thing).grayscale(isOff ? 1 : 0).opacity(isOff ? 0.55 : 1), in: new.ink)
             new.ink.position = CGPoint(x: size.width / 2, y: size.height / 2)
             new.layer.addSublayer(new.ink)
-            if thing.mark == nil {
+            if thing.isFile {
                 let name = draw(NameView(thing: thing), in: new.name)
                 new.name.position = CGPoint(x: size.width / 2, y: 12 - 4 - name.height / 2 + 6)
                 new.name.opacity = old?.name.opacity ?? 0
                 new.layer.addSublayer(new.name)
             }
             layer?.addSublayer(new.layer)
-            // Checked, or improved: from one picture to the other.
+            // From one picture to the other.
             if old != nil { let fade = CATransition(); fade.duration = 0.25; new.ink.add(fade, forKey: "fade") }
             old?.layer.removeFromSuperlayer()
             pictures[thing.id] = new
@@ -301,26 +285,20 @@ private struct NameView: View {
     }
 }
 
-/// A file, or a setting with its mark.
+/// A file, or a part of the Mac.
 private struct ThingView: View {
     let thing: Thing
 
     var body: some View {
-        if let mark = thing.mark { tile(mark) } else { FileSheet(file: .init(name: thing.name, bytes: thing.bytes, parts: thing.parts), icon: thing.icon, height: thing.size * 1.06) }
+        if !thing.isFile { tile } else { FileSheet(file: .init(name: thing.name, bytes: thing.bytes, parts: thing.parts), icon: thing.icon, height: thing.size * 1.06) }
     }
 
-    private func tile(_ mark: Thing.Mark) -> some View {
-        let isBlue = mark == .fix
-        return IconView(thing.icon, size: thing.size * 0.47).foregroundStyle(isBlue ? .white : Theme.accent)
+    private var tile: some View {
+        IconView(thing.icon, size: thing.size * 0.47).foregroundStyle(Theme.accent)
             .frame(width: thing.size * 0.84, height: thing.size * 0.84)
-            .background { RoundedRectangle(cornerRadius: thing.size * 0.22).fill(LinearGradient(colors: isBlue ? [Color(hex: 0x5BA0FF), Color(hex: 0x1F6FE5)] : [.white, Color(hex: 0xF1F6FD)], startPoint: .top, endPoint: .bottom)) }
+            .background { RoundedRectangle(cornerRadius: thing.size * 0.22).fill(LinearGradient(colors: [.white, Color(hex: 0xF1F6FD)], startPoint: .top, endPoint: .bottom)) }
             .compositingGroup()
             .shadow(color: Theme.text.opacity(0.3), radius: 0.5).shadow(color: Theme.text.opacity(0.12), radius: 6, y: 5)
-            .overlay(alignment: .bottomTrailing) {
-                if mark == .fine || mark == .aside {
-                    IconView(mark == .fine ? .circleCheckSolid : .circleMinusSolid).foregroundStyle(mark == .fine ? Mood.Level.good.fill : Theme.neutral).background(.white, in: .circle).offset(x: 5, y: 5)
-                }
-            }
     }
 }
 
@@ -360,16 +338,11 @@ struct StageSet: ViewModifier {
     private func follow(_ old: Cast, _ new: Cast) {
         let now = Date.now, isSame = old.page == new.page
         if !isSame { orbit = Orbit(); prey = nil }
-        if new.page.action == nil { return }
+        if new.page != .clean { return }
         guard !isSame || old.things != new.things || old.current != new.current || orbit.isEmpty && !new.things.isEmpty else { return }
         let known = Set(orbit.items.map(\.id)), before = orbit.meals
-        if new.isFixed {
-            orbit.turn(at: 0, from: now)
-            orbit.show(steps: new.things, current: model.current?.isPreview == false ? 0 : max(0, new.current ?? 0), at: now, exit: model.way)
-        } else {
-            orbit.turn(at: model.current?.isPreview == false ? 0.3 : 0.17, from: now)
-            orbit.show(new.things, at: now, from: { isSame ? start(of: $0) : nil }, exit: model.way)
-        }
+        orbit.turn(at: model.current?.isPreview == false ? 0.3 : 0.17, from: now)
+        orbit.show(new.things, at: now, from: { isSame ? start(of: $0) : nil }, exit: model.way)
         flight = max(now.addingTimeInterval(1.2), orbit.end ?? now)
         guard !reduceMotion, isSame else { return }
         if new.run != nil, new.things.count == old.things.count + 1, let find = new.things.first(where: { !known.contains($0.id) }) {
@@ -389,15 +362,16 @@ struct StageSet: ViewModifier {
         return seats.first { $0.key.hasSuffix("/\(card)") }.map { CGPoint(x: $0.value.midX, y: $0.value.midY - 20) }
     }
 
-    /// The cat follows the newest find, or whatever passes in front when the pointer is not there to be followed.
+    /// The cat follows the slider that moves, the newest find, or whatever passes in front when the pointer is not there to be followed.
     private func chase() async {
         guard let cat = CatWebView.current else { return }
         defer { cat.prey = nil }
         while !Task.isCancelled {
             let now = Date.now, spots = orbit.items.compactMap { item in orbit.spot(item, at: now, on: stage).map { (item, $0) } }
             let target = spots.first { $0.0.exit != nil } ?? spots.first { $0.0.id == prey?.id && now < prey!.until } ?? (cat.pointer == nil ? spots.max { $0.1.scale < $1.1.scale } : nil)
+            let slider = stage.hasSliders ? model.current?.sections.last.flatMap { section in Report.order.firstIndex { $0.key == section.title } } : nil
             // The page sits right of the menu, 8 points under the top.
-            if cat.window?.occlusionState.contains(.visible) == true { cat.prey = target.map { CGPoint(x: $0.1.point.x + 208, y: $0.1.point.y + 8) } }
+            if cat.window?.occlusionState.contains(.visible) == true { cat.prey = (slider.map(stage.slider) ?? target?.1.point).map { CGPoint(x: $0.x + 208, y: $0.y + 8) } }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
