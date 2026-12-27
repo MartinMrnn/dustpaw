@@ -47,7 +47,8 @@ final class AIModel {
         if let pieces { (self.pieces, isJudged) = (pieces, false) }
         guard !isReading else { return }
         isReading = true
-        draw()
+        // A cleanup may have moved some of it to the Trash.
+        forgetMissing()
         reading = Task { while await refresh() {}; isReading = false }
     }
     /// What the tools left behind, for a scan of Clean. Projects are only looked for once the home folder may be read: macOS would ask.

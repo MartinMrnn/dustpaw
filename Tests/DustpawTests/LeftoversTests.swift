@@ -147,7 +147,7 @@ private let shopTalk = "11111111-2222-3333-4444-555555555555", otherTalk = "9999
 @Test func aNumberedFolderBelongsToTheConversationThatNamesIt() async throws {
     let home = try Home(), room = home.url.appending(path: "tmp/claude-501/s/111111111111").path
     // The other one only talks about that folder, then says where its own is.
-    let quote = #"{"type":"user","message":{"content":"\"environment\" Scratchpad directory: \#(room)/scratchpad"}}"# + "\n"
+    let quote = #"{"type":"attachment","attachment":{"type":"file","name":"environment"},"rendered":[{"role":"user","content":"Scratchpad directory: \#(room)/scratchpad"}]}"# + "\n"
     try home.write(".claude/projects/-shop/\(shopTalk).jsonl", quote.replacing("111111111111", with: "333333333333") + note(room))
     try home.write(".claude/projects/-other/\(otherTalk).jsonl", quote + note("/private/tmp/claude-501/s/222222222222"))
     let rooms = Conversations(home: home.url).rooms()
@@ -221,6 +221,9 @@ private let shopTalk = "11111111-2222-3333-4444-555555555555", otherTalk = "9999
     #expect(files.scan != nil && pieces.contains { $0.kind == .build } && pieces.contains { $0.kind == .temporary })
     let all = await ai.leftovers(in: pieces, isWhole: true)
     #expect(Set(all.map(\.kind)).isSuperset(of: [.project, .copy, .build]) && !ai.isReading)
+    // Clean moved it to the Trash: the page of AI and dev does not wait for its next reading.
+    try FileManager.default.removeItem(at: home.url.appending(path: "code/shop/node_modules")); ai.open()
+    #expect(ai.leftovers?.isEmpty == false && ai.leftovers?.contains { $0.kind == .build } == false)
 }
 
 @Test func buildFilesLeaveWithTheirProjectOrAlone() async throws {
