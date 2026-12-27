@@ -14,7 +14,7 @@
 
 ## Overview
 
-**The health of your Mac, on one screen.** Disk, memory, battery, temperature and processor, live. A score out of 100, and what lowers it. Sixteen widgets, in the layout you choose.
+**The health of your Mac, on one screen.** Disk, memory, battery, temperature and processor, live. A score out of 100, and what lowers it. Seventeen widgets, in the layout you choose. One of them tests the speed of your connection: Wi-Fi, Ethernet or phone.
 
 ![The Overview: a health score of 96, and widgets for the disk, the battery, the memory and the processor](docs/dashboard.png)
 

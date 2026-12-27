@@ -4,7 +4,7 @@ import Foundation
 enum WidgetKind: String, CaseIterable {
     case processor, memory, appMemory, processes, graphics, temperature
     case disk, category, sources, diskActivity, cleanup
-    case network, bluetooth
+    case network, speed, bluetooth
     case battery, age, uptime
 
     var name: String {
@@ -13,6 +13,7 @@ enum WidgetKind: String, CaseIterable {
         case .memory: "Memory"
         case .disk: "Disk"
         case .network: "Network"
+        case .speed: "Speed test"
         case .battery: "Battery"
         case .processes: "Busiest processes"
         case .temperature: "Temperature"
@@ -31,7 +32,7 @@ enum WidgetKind: String, CaseIterable {
         switch self {
         case .processor, .memory, .appMemory, .processes, .graphics, .temperature: .performance
         case .disk, .category, .sources, .diskActivity, .cleanup: .storage
-        case .network, .bluetooth: .connections
+        case .network, .speed, .bluetooth: .connections
         case .battery, .age, .uptime: .mac
         }
     }

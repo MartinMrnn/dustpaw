@@ -24,6 +24,7 @@ struct WidgetCard: View {
     let isWide: Bool
     @Environment(Model.self) private var model
     @Environment(FilesModel.self) private var files
+    @Environment(SpeedTest.self) private var speedTest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pointedApp: String?
 
@@ -52,6 +53,8 @@ struct WidgetCard: View {
             if let disk = s.disk { self.disk(disk) }
         case .network:
             rates(.wifi, ("Download", model.down), ("Upload", model.up))
+        case .speed:
+            speedCard
         case .battery:
             if let battery = s.batteries?.first { self.battery(battery, watts: s.thermal?.batteryPower) } else { header(.batteryFull) }
         case .processes:
@@ -188,6 +191,36 @@ struct WidgetCard: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue("\(decimal(value)) megabytes per second")
     }
 
+    private var speedCard: some View {
+        let test = speedTest, shown = test.shown, isOffline = test.connection == .none
+        let dial = Dial(speed: shown?.down ?? 0, color: test.isRunning || test.isNew ? Theme.accent : Theme.neutral, isFlat: !isWide)
+        let button = Button(test.isRunning ? "Stop" : "Test") { test.isRunning ? test.stop() : test.start() }.buttonStyle(ActionButtonStyle()).disabled(isOffline)
+            .help("macOS measures the speed with Apple’s servers, for 8 seconds. \(test.connection == .phone ? "On a phone, 100 MB at most." : "It uses data.")")
+        let figure = HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(shown.map { megabits($0.down) } ?? "–").font(Theme.headline)
+            Text("Mbps").font(Theme.caption).foregroundStyle(Theme.secondary)
+        }
+        .accessibilityElement(children: .combine).accessibilityLabel("Download")
+        let detail = Text(test.hasFailed ? "It did not work" : shown.map { "\(megabits($0.up)) up" + (test.isRunning ? "" : ", \(dayName($0.date))") } ?? (isOffline ? "Offline" : test.connection == .phone ? "Uses up to 100 MB" : "Not tested yet"))
+            .font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+        return VStack(alignment: .leading, spacing: 0) {
+            header(.gaugeCard) { HStack(spacing: 6) { IconView(test.connection.icon); Text(test.connection.rawValue).font(Theme.label) }.foregroundStyle(Theme.secondary).frame(height: 18) }
+            if isWide {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) { figure; detail; Spacer(minLength: 4); button.frame(width: 96) }.frame(width: 140, alignment: .leading)
+                    dial.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                figure; detail
+                Spacer(minLength: 4)
+                dial.frame(height: 12)
+                Spacer(minLength: 4)
+                button
+            }
+        }
+        .overlay(alignment: .topTrailing) { if !isWide { IconView(test.connection.icon).foregroundStyle(Theme.secondary).frame(height: 18).help(test.connection.rawValue).accessibilityLabel(test.connection.rawValue) } }
+    }
+
     @ViewBuilder private var sources: some View {
         let colors: [Storage.Source: Color] = [.downloaded: Theme.accent, .store: Color(hex: 0x80B6F2), .apple: Theme.neutral]
         let parts = Storage.Source.allCases.compactMap { source in files.storage?.sources[source].map { (name: source.rawValue, bytes: Double($0), color: colors[source]!) } }
@@ -320,4 +353,6 @@ func decimal(_ value: Double, _ digits: Int = 1) -> String {
     value.formatted(.number.precision(.fractionLength(digits)).locale(Locale(identifier: "en_US")))
 }
 private func speed(_ value: Double) -> String { "\(decimal(value, value < 10 ? 2 : value < 100 ? 1 : 0)) MB/s" }
+/// Without a decimal once it no longer matters.
+func megabits(_ value: Double) -> String { value > 0 && value < 9.95 ? decimal(value) : "\(Int(value.rounded()))" }
 private func celsius(_ value: Double) -> String { "\(Int(value.rounded())) °C" }
