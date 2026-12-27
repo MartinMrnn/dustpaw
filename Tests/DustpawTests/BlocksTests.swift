@@ -173,6 +173,37 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     #expect(files.large?.bytes == 1_000_000_000)
 }
 
+/// Large and Duplicates open with the types of the last time, and the real ones take these places.
+@MainActor @Test func theColumnsStayWhereTheyWereAwaited() {
+    let name = "types-\(UUID())", defaults = UserDefaults(suiteName: name)!, size = CGSize(width: 900, height: 500)
+    defer { defaults.removePersistentDomain(forName: name) }
+    let files = FilesModel(home: home, defaults: defaults), first = files.coming(.large)
+    #expect(first.parts.count == 5 && first.parts.allSatisfy(\.isComing))
+    var scan = HomeScan(); scan.items = [file("a.mov", 100_000_000), file(".tool/disk.raw", 900_000_000, .documents), file("b.jpg", 200_000_000, .photos)]
+    files.scan = scan
+    let real = files.large!, held = real.placed(like: first)
+    #expect(real.parts.map(\.name) == ["Photos", "Videos", "Hidden files"])
+    #expect(held.parts.map(\.id) == first.parts.map(\.id) && held.bytes == real.bytes && !held.parts.contains(where: \.isComing))
+    #expect(Shelf(of: held, in: size).columns.map(\.frame) == Shelf(of: first, in: size).columns.map(\.frame))
+    #expect(FilesModel(home: home, defaults: defaults).coming(.large).parts.map(\.id) == real.parts.map(\.id), "in their final order the next time")
+    #expect(files.coming(.twice).parts.count == 5, "each view has its own")
+    // One that nobody awaited comes last.
+    #expect(real.placed(like: FileBlocks.coming(["Videos"])).parts.map(\.name) == ["Videos", "Photos", "Hidden files"])
+}
+
+/// The line about what macOS blocks is awaited as well: until something says that there is none.
+@MainActor @Test func theLineOnTopIsAwaitedToo() {
+    let name = "refused-\(UUID())", defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    func next() -> FilesModel { FilesModel(home: home, defaults: defaults) }
+    #expect(next().mayBeRefused, "nothing was ever read")
+    next().scan = HomeScan()
+    #expect(!next().mayBeRefused)
+    var scan = HomeScan(); scan.refused = [.init(path: "/home/Pictures/Photos Library.photoslibrary", isProtected: true)]
+    next().scan = scan
+    #expect(next().mayBeRefused)
+}
+
 @Test func sizesAreShortOnBlocks() {
     let sizes = [118_400_000_000, 34_240_000_000, 2_000_000_000, 100_400_000, 999_700_000, 1_260_000_000_000, 99_960_000_000]
     #expect(sizes.map { brief($0).replacing("\u{00A0}", with: " ") } == ["118 GB", "34.2 GB", "2 GB", "100 MB", "1 GB", "1.3 TB", "100 GB"])

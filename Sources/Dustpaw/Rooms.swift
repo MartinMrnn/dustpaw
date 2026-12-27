@@ -71,6 +71,9 @@ struct RoomMap: Equatable, Sendable {
     private let names: [Name]
     static let folders = "kept"
 
+    /// Before anything is read.
+    static let unread = RoomMap([], [], [], [], home: URL(fileURLWithPath: "/"))
+
     func block(_ room: Room) -> Block? { root.parts.first { $0.id == room.rawValue } }
 
     /// `names` are those of `things`. `held` is what else is weighed on its own, by its path: the folder around it weighs less.
@@ -157,6 +160,8 @@ struct MapDays: Codable, Equatable, Sendable {
         days[date.formatted(Self.format)] = Dictionary(uniqueKeysWithValues: map.root.parts.map { ($0.id, $0.bytes) })
         for old in days.keys.sorted().dropLast(60) { days[old] = nil }
     }
+    /// Those of the last day.
+    var rooms: Set<Room>? { days.max { $0.key < $1.key }.map { Set($0.value.keys.compactMap(Room.init(rawValue:))) } }
     /// Since a week ago, or the first day that was kept. A room that was empty may only have been closed to Dustpaw.
     func grown(_ room: Room, _ map: RoomMap, now: Date = .now) -> (bytes: Int, since: Date)? {
         let today = now.formatted(Self.format), week = (now - 7 * 86400).formatted(Self.format)

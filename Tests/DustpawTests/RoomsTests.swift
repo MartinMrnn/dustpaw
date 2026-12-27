@@ -144,3 +144,30 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     try await wait { rooms.found != nil }
     #expect(rooms.found?.map(\.name) == ["Notes"])
 }
+
+/// From the click on Files to the last figure, no room changes place.
+@MainActor @Test func theRoomsAreThereBeforeTheyAreRead() async throws {
+    let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "map-\(UUID())"), file = home.appending(path: "kept/map.json")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let movie = home.appending(path: "Movies/a.mov")
+    try FileManager.default.createDirectory(at: movie.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 1, count: 2_000_000).write(to: movie)
+    let files = FilesModel(home: home), ai = AIModel(home: home, root: home), rooms = MapModel(file: file), before = rooms.places
+    func wait(_ isDone: () -> Bool) async throws { for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(20)) } }
+    #expect(rooms.map == nil && before.isSuperset(of: Room.allCases.filter { !$0.isHidden }), "nothing was ever read: any room may come")
+    files.open()
+    try await wait { files.hidden != nil && files.apps != nil }
+    rooms.draw(files, ai)
+    try await wait { rooms.map != nil }
+    #expect(rooms.places == before && !rooms.isRead && rooms.first == .movies)
+    rooms.tidy()
+    #expect(rooms.places == before, "the others may still come")
+    ai.open(files.scan!.pieces + files.hidden!.pieces)
+    try await wait { ai.date != nil && !ai.isReading }
+    rooms.draw(files, ai)
+    try await wait { FileManager.default.fileExists(atPath: file.path) }
+    #expect(rooms.places == before && rooms.isRead, "an empty one does not leave under the eyes")
+    rooms.tidy()
+    #expect(rooms.places == [.movies])
+    #expect(MapModel(file: file).places == [.movies], "the next time starts with the rooms of this one")
+}

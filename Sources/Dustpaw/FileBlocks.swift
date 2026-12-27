@@ -34,8 +34,11 @@ enum FileBlocks {
         let hidden = blocks.firstIndex { $0.id == Kind.hidden.rawValue }.map { blocks.remove(at: $0) }
         return Block(id: "files", name: name, parts: sorted(blocks) + [hidden].compactMap { $0 })
     }
-    /// Before anything is read.
-    static var coming: Block { Block(id: "files", name: "Files", parts: Kind.allCases.map { var one = Block(id: $0.rawValue, name: $0.rawValue, icon: $0.icon, things: []); one.isComing = true; return one }) }
+    /// Before anything is read: the types of the last time, or any that may come.
+    static func coming(_ last: [String] = []) -> Block {
+        let last = last.compactMap(Kind.init(rawValue:))
+        return Block(id: "files", name: "Files", parts: (last.isEmpty ? Kind.allCases : last).map { var one = Block(id: $0.rawValue, name: $0.rawValue, icon: $0.icon, things: []); one.isComing = true; return one })
+    }
     /// What is there more than once, by type. One of each stays: only the others are weighed.
     static func twice(_ copies: [[FileItem]]) -> Block {
         Block(id: "copies", name: "Duplicates", parts: sorted(Dictionary(grouping: copies) { Kind($0[0]) }.map { kind, groups in

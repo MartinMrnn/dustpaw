@@ -71,6 +71,12 @@ struct Block: Identifiable, Equatable, Sendable {
         /// In these parts, so much is out of scale.
         var apart: [String: Int] = [:]
     }
+    /// Each part where it was awaited, even one that turned out to be empty: nothing moves under the eyes.
+    func placed(like shape: Block) -> Block {
+        var one = self
+        one.parts = shape.parts.map { old in parts.first { $0.id == old.id } ?? Block(id: old.id, name: old.name, icon: old.icon, things: []) } + parts.filter { new in !shape.parts.contains { $0.id == new.id } }
+        return one
+    }
     /// Nothing is said of it as a whole, only of what is inside.
     func veiled() -> Block { var one = self; (one.sizes, one.counts) = ([.unknown: bytes], [.unknown: count]); return one }
 

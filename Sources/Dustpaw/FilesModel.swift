@@ -10,13 +10,19 @@ final class FilesModel {
             changes += 1
             let new = scan.map { FileBlocks.tree($0.items.filter { $0.size >= 100_000_000 }, apps: [], home: home, name: Cut.large.rawValue) }
             if new != large { large = new }
+            if let scan { defaults.set(!scan.refused.isEmpty, forKey: "wasRefused") }
         }
     }
     /// The files of 100 MB or more, in blocks.
-    private(set) var large: Block?
+    private(set) var large: Block? { didSet { remember(large, .large) } }
     /// The files that are there more than once. Nil until someone asks.
     var copies: [[FileItem]]? { didSet { twice = copies.map(FileBlocks.twice) } }
-    private(set) var twice: Block?
+    private(set) var twice: Block? { didSet { remember(twice, .twice) } }
+    /// What a view shows before it is read. The types of the last time are kept, in their order.
+    func coming(_ cut: Cut) -> Block { FileBlocks.coming(defaults.stringArray(forKey: "types \(cut.rawValue)") ?? []) }
+    /// Whether macOS may block a folder again. Most Macs have a Photos library that it keeps to itself.
+    var mayBeRefused: Bool { defaults.object(forKey: "wasRefused") as? Bool ?? true }
+    private func remember(_ root: Block?, _ cut: Cut) { if let root, !root.parts.isEmpty { defaults.set(root.parts.map(\.id), forKey: "types \(cut.rawValue)") } }
     var apps: [AppItem]? { didSet { changes += 1 } }
     /// Counts them, for the pages that sort these lists their own way.
     private(set) var changes = 0
