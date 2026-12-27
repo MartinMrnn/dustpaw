@@ -231,7 +231,7 @@ enum Mole {
 
     /// Runs `mo` and yields its output line by line. Cancelling the task that reads it stops Mole and its children.
     /// `onExit` is called once Mole is really gone, however it ended.
-    static func lines(_ arguments: [String], executable: String? = executable, adding extra: [String: String] = [:], withErrors: Bool = false, onExit: @escaping @Sendable () -> Void = {}) -> AsyncThrowingStream<String, Error> {
+    static func lines(_ arguments: [String], executable: String? = executable, adding extra: [String: String] = [:], withErrors: Bool = false, endings: Set<UInt8> = [0x0A], onExit: @escaping @Sendable () -> Void = {}) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             guard let executable else { onExit(); continuation.finish(throwing: CocoaError(.fileNoSuchFile)); return }
             let process = Process(), pipe = Pipe()
@@ -246,7 +246,7 @@ enum Mole {
             pipe.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 buffer.append(chunk)
-                while let newline = buffer.firstIndex(of: 0x0A) {
+                while let newline = buffer.firstIndex(where: endings.contains) {
                     continuation.yield(String(decoding: buffer[..<newline], as: UTF8.self))
                     buffer = Data(buffer[(newline + 1)...])
                 }
