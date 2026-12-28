@@ -41,9 +41,9 @@ private struct FakeMole {
     model.listen()
     try await wait { model.cpu.count > 3 }
     model.isOutOfSight = true
-    var last = ""
-    try await wait { defer { last = mole.last ?? "" }; return mole.last == last && !last.isEmpty }
-    try await Task.sleep(for: .milliseconds(200))
+    // On a busy Mac, two equal figures in a row are not a proof.
+    var last: String?, tries = 0
+    repeat { (last, tries) = (mole.last, tries + 1); try await Task.sleep(for: .milliseconds(300)) } while mole.last != last && tries < 30
     #expect(mole.last == last && mole.starts == 1, "Mole is gone")
 
     model.isOutOfSight = false
