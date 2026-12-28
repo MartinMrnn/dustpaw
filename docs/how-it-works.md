@@ -8,6 +8,7 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 - Nothing is cleaned without a report on screen and your confirmation. Caches are deleted for good. “AI and dev leftovers” and what is “Your call” go to the Trash.
 - Tasks that need an admin password are skipped, and unknown places are never called safe.
+- Large files and duplicates are shown at the end of a scan, but never cleaned from there: a click opens them in Files, where you choose them one by one. Their size is not in the total. A scan does not look for duplicates, so they have a size once Files has compared them.
 - A report can be used once, within an hour. After that, you scan again.
 - What you keep is protected first. If the list changed since the scan, the cleanup does not start.
 - After an update, macOS asks about your folders again: it takes the new version for a new app.

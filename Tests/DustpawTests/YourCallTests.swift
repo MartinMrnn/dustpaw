@@ -198,6 +198,18 @@ private let docker = "Library/Containers/com.docker.docker/Data"
     #expect(model.refusal == "Quit Docker first." && model.question == nil && model.selection == cache)
 }
 
+/// Clean leads to the large files: what was ticked waits.
+@MainActor @Test func theWayBackFromFilesKeepsTheTicks() async throws {
+    let desk = try Desk(); try desk.folder("dev/notes/target")
+    let model = try await desk.model("  ⊙ Build artifacts · 1 dirs, 2.1MB · mo purge"), report = try #require(model.report)
+    model.toggle(try #require(report.block(.leftovers)?.rows.first?.picks))
+    let ticked = model.selection
+    model.visit(.files); #expect(model.page == .files && model.report == nil)
+    model.goBack(nil)
+    #expect(model.page == .clean && model.report?.id == report.id)
+    #expect(ticked.count == 2 && model.selection == ticked)
+}
+
 // MARK: the move
 
 private extension Desk {
