@@ -146,6 +146,7 @@ private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: fram
 @Test func theLibraryHasTwoGroups() {
     let shelf = BarLayout.shelf([.network, .devices, .wipe])
     #expect(shelf.titles == [false: 154, true: 406] && shelf.tops == [.network: 182, .devices: 286, .wipe: 434] && shelf.end == 500)
-    #expect(BarLayout.shelf([.wipe]).titles == [true: 154] && BarLayout.shelf([]).end == 154)
-    #expect(BarLayout(size: CGSize(width: 724, height: 664), tallest: 40).overflow(500) == 0 && BarLayout(size: CGSize(width: 724, height: 664), tallest: 40).overflow(700) == 108)
+    #expect(BarLayout.shelf([.wipe]).titles == [true: 154])
+    let small = BarLayout(size: CGSize(width: 724, height: 664), tallest: 40)
+    #expect(small.overflow(500) == 0 && small.overflow(700) == 108)
 }

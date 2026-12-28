@@ -48,7 +48,7 @@ import Testing
       "device_not_connected":[{"Old mouse":{"device_batteryLevelMain":"1%"}}]}]}
     """#
     #expect(Vitals.devices(Data(said.utf8)) == [.init(name: "Buds", kind: "Headphones", percent: 18), .init(name: "Desk mouse", kind: "Mouse", percent: 64)], "a case is not what stops the music")
-    #expect(Vitals.devices(Data("{}".utf8)).isEmpty && Vitals.devices(Data()).isEmpty && Vitals.devices(Data(#"{"SPBluetoothDataType":[{}]}"#.utf8)).isEmpty)
+    for nothing in ["", "{}", #"{"SPBluetoothDataType":[{}]}"#] { #expect(Vitals.devices(Data(nothing.utf8)).isEmpty) }
 }
 
 @Test func aSlowAnswerIsNotWaitedFor() async {
