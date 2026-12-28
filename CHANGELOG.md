@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.0 · 2026-12-28 · your own menu bar
+
+- **Menu bar: choose its widgets**: in the settings, **Menu bar widgets** shows the panel next to what it can hold. Drag in what you want, drag out what you do not need, in the order you like. Four are new: **Network**, **Devices** for the battery of your mouse and headphones, **Wipe** for a black screen and a quiet keyboard while you clean them, and **Screen off**. A click on a widget opens what is behind it: the apps that use the memory or the processor, the health of the battery, the disks to eject. **Keep awake** always stays (#176)
+- **Settings**: a gear at the bottom left, or ⌘, opens them: Light, Dark or System, and **Show in menu bar**. It takes the place of the pause button. The live figures now rest on their own once the window has been out of sight for 2 minutes, and start again when you come back (#175)
+- **New versions of Dustpaw**: a blue dot on the gear says there is one. **Update** installs it the way you installed Dustpaw, with Homebrew or with the `curl` line, then opens Dustpaw again. Once a day, Dustpaw asks GitHub for the number of its latest version, and says nothing about you or your Mac (#177)
+- **Files: App data opens again**: most of its categories opened on an empty list. What **AI and dev** already lists is now a door to it, so each thing is on one page only (#174)
+
 ## 1.14.0 · 2026-12-28 · dark mode
 
 - **Dark mode**: Dustpaw follows the look of your Mac, or the one you choose in **Dustpaw > Appearance**: System, Light or Dark. The cat hops, and the new look spreads from its paws. Every page has it, and so does the menu bar (#167)
