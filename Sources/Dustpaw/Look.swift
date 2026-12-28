@@ -29,7 +29,12 @@ final class LookChange {
     }
 
     private func follow() {
-        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }), let view = window.contentView, window.occlusionState.contains(.visible) else { return shown = NSApp.effectiveAppearance }
+        let main = NSApp.windows.first { $0.identifier?.rawValue == "main" }
+        guard let window = main, let view = window.contentView, window.occlusionState.contains(.visible) else {
+            // Nobody is looking.
+            main?.appearance = nil
+            return shown = NSApp.effectiveAppearance
+        }
         // SwiftUI takes this back when the look has changed.
         window.appearance = shown.isDark == NSApp.effectiveAppearance.isDark ? nil : shown
         guard window.appearance != nil, !isRunning else { return }
