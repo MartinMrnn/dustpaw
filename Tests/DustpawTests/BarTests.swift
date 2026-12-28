@@ -17,9 +17,9 @@ private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: fram
     let bar = Bar.standard, frames = bar.frames
     #expect(bar.widgets == [.speed, .storage, .memory, .processor, .battery])
     #expect(frames[.speed] == CGRect(x: 0, y: 0, width: 292, height: 234))
-    #expect(frames[.storage] == CGRect(x: 0, y: 246, width: 141, height: 92) && frames[.memory] == CGRect(x: 151, y: 246, width: 141, height: 92))
-    #expect(frames[.processor] == CGRect(x: 0, y: 348, width: 141, height: 92) && frames[.battery] == CGRect(x: 151, y: 348, width: 141, height: 92))
-    #expect(bar.awake == 450 && bar.height == 490, "the row that keeps the Mac awake is under all of them")
+    #expect(frames[.storage] == CGRect(x: 0, y: 246, width: 141, height: 90) && frames[.memory] == CGRect(x: 151, y: 246, width: 141, height: 90))
+    #expect(frames[.processor] == CGRect(x: 0, y: 346, width: 141, height: 90) && frames[.battery] == CGRect(x: 151, y: 346, width: 141, height: 90))
+    #expect(bar.awake == 446 && bar.height == 486, "the row that keeps the Mac awake is under all of them")
 }
 
 @Test func thePanelNeverHasAHole() {
@@ -88,5 +88,42 @@ private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: fram
     let all = Bar(widgets: BarWidget.allCases)
     // Under the menu bar, with some air, and its last line in sight.
     #expect(Bar.standard.room(on: 900) == Bar.standard.height && all.room(on: 600) == 600 - 14 - Bar.around)
-    #expect(all.room(on: 600) + Bar.around < 600 && Bar.standard.height + Bar.around == 552)
+    #expect(all.room(on: 600) + Bar.around < 600 && Bar.standard.height + Bar.around == 548)
+}
+
+@Test func anArrowMeansThereIsMore() {
+    let vitals = Vitals(free: 1, disk: 2, used: 1, memory: 2, busy: nil, heat: nil, power: nil)
+    var figures = BarFigures(vitals: vitals, speed: .init())
+    #expect(BarWidget.allCases.filter(figures.hasMore) == [.memory, .processor, .battery, .network], "no other disk, no device")
+    #expect(BarWidget.allCases.filter { !vitals.canShow($0) } == [.battery, .devices])
+    figures.vitals.disks = [.init(name: "Backup", path: "/Volumes/Backup", free: 1, size: 2)]
+    figures.vitals.devices = [.init(name: "Desk mouse", kind: "Mouse", percent: 64)]
+    #expect(figures.hasMore(.storage) && !figures.hasMore(.devices) && figures.vitals.canShow(.devices), "one device is all on its tile")
+    figures.vitals.devices.append(.init(name: "Keyboard", kind: "Keyboard", percent: 80))
+    #expect(figures.hasMore(.devices))
+}
+
+@Test func theDetailsFitWhereTheyOpen() {
+    #expect(BarDetails.lines(in: Bar.dial) == 5 && BarDetails.lines(in: 480) == 5)
+    // The smallest panel with details: one tile over "Keep awake".
+    #expect(BarDetails.lines(in: Bar(widgets: [.memory]).height) == 2 && BarDetails.lines(in: 0) == 1)
+}
+
+@Test func theBarOfTheNetworkIsItsShareOfTheConnection() {
+    let traffic = Vitals.Traffic(down: 5_000_000, up: 250_000)
+    #expect(traffic.share(of: nil) == 0.4, "40 of 100 Mbps")
+    #expect(traffic.share(of: .init(down: 400, up: 4, latency: nil, server: nil)) == 0.5, "sending takes half of what it can")
+    #expect(traffic.share(of: .init(down: 10, up: 10, latency: nil, server: nil)) == 1)
+}
+
+@Test func onlyAnAppWithWindowsCanQuit() {
+    #expect(Sensors.App.canQuit("com.example.web", .regular) && Sensors.App.canQuit(nil, .regular))
+    #expect(!Sensors.App.canQuit("com.example.helper", .accessory) && !Sensors.App.canQuit("com.apple.finder", .regular) && !Sensors.App.canQuit("local.dustpaw", .regular))
+}
+
+@Test func holdingEscapeEndsTheWipe() {
+    let start = Date(timeIntervalSince1970: 0)
+    func left(_ now: Double, held: Double? = nil) -> Int { Wipe.left(start, held: held.map { start + $0 }, now: start + now) }
+    #expect(left(0) == 30 && left(0.9) == 30 && left(12.5) == 18 && left(30) == 0 && left(90) == 0)
+    #expect(left(6, held: 5) == 24 && left(7, held: 5) == 0, "a cloth on the key is not enough")
 }

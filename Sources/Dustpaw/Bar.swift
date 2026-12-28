@@ -47,7 +47,7 @@ struct Bar: Equatable {
 
     // MARK: where each one is
 
-    static let width = 292.0, tile = 92.0, button = 40.0, dial = 234.0
+    static let width = 292.0, tile = 90.0, button = 40.0, dial = 234.0
     /// What the panel adds to its widgets: the margins and the last line.
     static let around = 62.0
 
