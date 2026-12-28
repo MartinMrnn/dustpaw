@@ -8,6 +8,8 @@ enum BarWidget: String, CaseIterable, Sendable {
     /// Two tiles or two buttons share a row.
     enum Shape { case dial, tile, button }
     var shape: Shape { self == .speed ? .dial : self == .wipe || self == .screenOff ? .button : .tile }
+    /// Next to another one. Alone, a tile or a button takes the whole row.
+    var size: CGSize { CGSize(width: shape == .dial ? Bar.width : (Bar.width - 10) / 2, height: shape == .dial ? Bar.dial : shape == .tile ? Bar.tile : Bar.button) }
     /// Something to use, and not a figure to look at.
     var isTool: Bool { shape != .tile }
 
@@ -60,12 +62,11 @@ struct Bar: Equatable {
     private var layout: (frames: [BarWidget: CGRect], awake: Double) {
         var frames: [BarWidget: CGRect] = [:], top = 0.0, wasDial = false
         for row in rows {
-            let shape = row[0].shape, height = shape == .dial ? Self.dial : shape == .tile ? Self.tile : Self.button
+            let shape = row[0].shape, size = row[0].size
             // The dial has no edge of its own: a little more air.
             if !frames.isEmpty { top += wasDial || shape == .dial ? 12 : 10 }
-            let width = row.count == 1 ? Self.width : (Self.width - 10) / 2
-            for (column, widget) in row.enumerated() { frames[widget] = CGRect(x: Double(column) * (width + 10), y: top, width: width, height: height) }
-            top += height
+            for (column, widget) in row.enumerated() { frames[widget] = CGRect(x: Double(column) * (Double(size.width) + 10), y: top, width: row.count == 1 ? Self.width : size.width, height: size.height) }
+            top += size.height
             wasDial = shape == .dial
         }
         return (frames, frames.isEmpty ? 0 : top + (wasDial ? 12 : 10))
@@ -86,6 +87,10 @@ struct Bar: Equatable {
     private func places(for widget: BarWidget) -> [Bar] {
         let rest = removing(widget).widgets
         return (0...rest.count).map { Bar(widgets: rest[..<$0] + [widget] + rest[$0...]) }
+    }
+    /// The tallest it gets while the widget looks for its place.
+    func tallest(with widget: BarWidget) -> Double {
+        places(for: widget).compactMap { $0.frames[widget] }.map { dropping(widget, at: CGPoint(x: $0.midX, y: $0.midY)).height }.max() ?? height
     }
     /// The widget at the place nearest to `point`. Two orders can put it there: the one of now stays, or else a pair is not parted.
     func dropping(_ widget: BarWidget, at point: CGPoint) -> Bar {

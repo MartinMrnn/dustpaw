@@ -127,3 +127,25 @@ private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: fram
     #expect(left(0) == 30 && left(0.9) == 30 && left(12.5) == 18 && left(30) == 0 && left(90) == 0)
     #expect(left(6, held: 5) == 24 && left(7, held: 5) == 0, "a cloth on the key is not enough")
 }
+
+@Test func thePanelOfTheEditorIsAlwaysWhole() {
+    for size in [CGSize(width: 724, height: 664), CGSize(width: 864, height: 754), CGSize(width: 1500, height: 1000)] {
+        for widgets in [[], [.memory], Bar.standard.widgets, BarWidget.allCases] as [[BarWidget]] {
+            let bar = Bar(widgets: widgets), tallest = BarWidget.allCases.map(bar.tallest).max()!, layout = BarLayout(size: size, tallest: tallest)
+            #expect(tallest >= bar.height && layout.scale <= 1)
+            #expect(layout.panelTop + (tallest + Bar.around) * layout.scale <= Double(size.height) - 20)
+            #expect(layout.words.width >= 150 && Double(layout.words.maxX) < layout.panelLeft, "room to read, and never under the panel")
+            for frame in bar.frames.values {
+                let back = layout.inPanel(layout.center(frame))
+                #expect(abs(back.x - frame.midX) < 0.01 && abs(back.y - frame.midY) < 0.01)
+            }
+        }
+    }
+}
+
+@Test func theLibraryHasTwoGroups() {
+    let shelf = BarLayout.shelf([.network, .devices, .wipe])
+    #expect(shelf.titles == [false: 154, true: 406] && shelf.tops == [.network: 182, .devices: 286, .wipe: 434] && shelf.end == 500)
+    #expect(BarLayout.shelf([.wipe]).titles == [true: 154] && BarLayout.shelf([]).end == 154)
+    #expect(BarLayout(size: CGSize(width: 724, height: 664), tallest: 40).overflow(500) == 0 && BarLayout(size: CGSize(width: 724, height: 664), tallest: 40).overflow(700) == 108)
+}

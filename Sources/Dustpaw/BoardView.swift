@@ -124,7 +124,12 @@ struct BoardView: View {
                 let spot: Spot = widget == held?.widget ? .held : widget == pulled?.widget ? .pulled : places[widget].map { .board($0) } ?? before[widget].map { .out($0) } ?? .shelf(shelf[widget] ?? Slot(), end: end)
                 tile(widget, spot, held, spot == .pulled ? places[widget] : before[widget], overflow)
             }
-            if model.isEditing { LibraryEdges(scroll: scroll, overflow: overflow) { front = nil }.frame(width: Self.menu).frame(maxWidth: .infinity, alignment: .leading).zIndex(0.5).transition(.opacity) }
+            if model.isEditing {
+                LibraryEdges(scroll: scroll, overflow: overflow) { front = nil } foot: {
+                    if !model.isStandard { Button("Restore default") { model.restoreBoard() }.buttonStyle(ActionButtonStyle()).padding(12).transition(.opacity) }
+                }
+                .frame(width: Self.menu).frame(maxWidth: .infinity, alignment: .leading).zIndex(0.5).transition(.opacity)
+            }
         }
         .frame(width: window.width, height: window.height)
         .coordinateSpace(.named("board"))
@@ -164,7 +169,7 @@ struct BoardView: View {
             .background { RoundedRectangle(cornerRadius: 12).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.22), radius: 18, y: 12).opacity(isHeld || isPulled ? 1 : 0) }
             .overlay { if focused == widget, isOutlined, model.isEditing, !isHeld { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2 / scale) } }
             .overlay(alignment: corner) { if widget.sizes.count > 1 { grip(widget, corner, isPulled).opacity(isPlaced || isPulled ? 1 : 0).allowsHitTesting(isPlaced || isPulled) } }
-            .overlay(alignment: .topTrailing) { minus(widget).scaleEffect(isPlaced ? 1 : 0.01).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced).offset(x: 8, y: -8) }
+            .overlay(alignment: .topTrailing) { MinusButton { remove(widget) }.scaleEffect(isPlaced ? 1 : 0.01).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced).offset(x: 8, y: -8) }
             .onTapGesture { if model.isEditing { if isShelf { add(widget) } else { focused = widget; isOutlined = true } } }
             .gesture(drag(widget, center, size, scale, isShelf, overflow), including: model.isEditing ? .all : .subviews)
             .contextMenu { menu(widget, places, isShelf) }
@@ -185,14 +190,6 @@ struct BoardView: View {
             .animation(isHeld || isPulled ? nil : spring, value: spot)
             .zIndex(isHeld || isPulled ? 2 : front == widget ? 1 : 0)
             .transition(.opacity.combined(with: .offset(x: -16)))
-    }
-
-    private func minus(_ widget: WidgetKind) -> some View {
-        Button { remove(widget) } label: {
-            IconView(.minus).foregroundStyle(.white).frame(width: 22, height: 22).background(Mood.Level.critical.fill, in: .circle)
-                .background { Circle().fill(Theme.background).padding(-2).shadow(color: Theme.shadow.opacity(0.25), radius: 2, y: 1) }
-        }
-        .buttonStyle(.plain).focusable(false).help("Remove")
     }
 
     /// A small card in the last column is pulled by its left corner: on the right, the window ends.
@@ -363,12 +360,12 @@ struct BoardView: View {
 }
 
 /// Where the held card is, and how wide the pulled one is. Apart from the rest, so that a move of the pointer draws a single card again.
-@Observable private final class Hand { var center = CGPoint.zero; var width = 0.0 }
+@Observable final class Hand { var center = CGPoint.zero; var width = 0.0 }
 
 /// How far the library is scrolled. Apart too: only the positions change.
-@Observable private final class Scroll { var offset = 0.0 }
+@Observable final class Scroll { var offset = 0.0 }
 
-private struct Follow: ViewModifier {
+struct Follow: ViewModifier {
     let hand: Hand?
     let center: CGPoint
     var scroll: Scroll?
@@ -382,29 +379,40 @@ private struct Stretch: ViewModifier {
     func body(content: Content) -> some View { content.frame(width: hand?.width ?? size.width, height: size.height) }
 }
 
-/// What the previews fade under when the library scrolls: the window's buttons, and "Restore default".
-private struct LibraryEdges: View {
+/// On the corner of a widget that can go.
+struct MinusButton: View {
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            IconView(.minus).foregroundStyle(.white).frame(width: 22, height: 22).background(Mood.Level.critical.fill, in: .circle)
+                .background { Circle().fill(Theme.background).padding(-2).shadow(color: Theme.shadow.opacity(0.25), radius: 2, y: 1) }
+        }
+        .buttonStyle(.plain).focusable(false).help("Remove")
+    }
+}
+
+/// What the previews fade under when the library scrolls: the window's buttons, and what is at its foot.
+struct LibraryEdges<Foot: View>: View {
     let scroll: Scroll
     let overflow: Double
+    var color = Theme.backdrop, top = 44.0
     let onScroll: () -> Void
-    @Environment(Model.self) private var model
+    @ViewBuilder let foot: Foot
     var body: some View {
         VStack(spacing: 0) {
-            edge(.top).frame(height: 44)
+            edge(.top).frame(height: top)
             Wheel { delta in
                 scroll.offset = max(0, min(overflow, min(scroll.offset, overflow) - delta))
                 onScroll()
             }
-            edge(.bottom).frame(height: 72).overlay(alignment: .bottom) {
-                if !model.isStandard { Button("Restore default") { model.restoreBoard() }.buttonStyle(ActionButtonStyle()).padding(12).transition(.opacity) }
-            }
+            edge(.bottom).frame(height: 72).overlay(alignment: .bottom) { foot }
         }
     }
     private func edge(_ side: Edge.Set) -> some View {
         VStack(spacing: 0) {
-            let fade = LinearGradient(colors: [Theme.backdrop, Theme.backdrop.opacity(0)], startPoint: side == .top ? .top : .bottom, endPoint: side == .top ? .bottom : .top).frame(height: 12)
+            let fade = LinearGradient(colors: [color, color.opacity(0)], startPoint: side == .top ? .top : .bottom, endPoint: side == .top ? .bottom : .top).frame(height: 12)
             if side == .bottom { fade }
-            Theme.backdrop
+            color
             if side == .top { fade }
         }
     }

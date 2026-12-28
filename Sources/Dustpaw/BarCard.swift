@@ -58,7 +58,7 @@ extension Vitals.Traffic {
 /// One widget of the panel. The panel and its editor say where, and how big.
 struct BarCard: View {
     let widget: BarWidget, figures: BarFigures
-    var isOpen = false
+    var isOpen = false, isHeld = false
     var act: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -70,7 +70,7 @@ struct BarCard: View {
         case .button:
             Button(action: act) {
                 HStack(spacing: 7) { IconView(widget.icon).foregroundStyle(Theme.secondary); Text(widget.name).font(Theme.label); Spacer(minLength: 0) }
-                    .lineLimit(1).padding(.horizontal, 12).frame(height: Bar.button).background(Theme.backdrop, in: .rect(cornerRadius: 12))
+                    .lineLimit(1).padding(.horizontal, 12).frame(height: Bar.button).background(isHeld ? Theme.raised : Theme.backdrop, in: .rect(cornerRadius: 12))
             }
             .buttonStyle(TileStyle()).help(widget.words)
         }
@@ -125,7 +125,7 @@ struct BarCard: View {
         }
         .lineLimit(1).minimumScaleFactor(0.85)
         .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(isOpen ? Theme.selection : Theme.backdrop, in: .rect(cornerRadius: 12))
+        .background(isOpen ? Theme.selection : isHeld ? Theme.raised : Theme.backdrop, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .combine).accessibilityValue(level == nil ? "" : "Needs attention")
     }
     static let track = Color(light: 0xDDE3EA, dark: 0x3A3D42)
