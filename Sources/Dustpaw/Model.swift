@@ -311,7 +311,7 @@ final class Model {
         stream = Task {
             do {
                 var lines = 0
-                for try await line in Mole.lines(["status", "--watch", "--interval", "2s"], executable: mole) {
+                for try await line in Mole.lines(["status", "--watch", "--interval", "2s"], executable: mole) where !Task.isCancelled {
                     lines += 1
                     await take(try Snapshot.decode(line), isFirst: lines == 1)
                 }
@@ -328,6 +328,8 @@ final class Model {
         // After a rest, what is on screen says more than a first line.
         if isFirst, isComplete { return }
         let sensed = await sense()
+        // Mole was stopped meanwhile: an old figure would come among the new ones.
+        guard !Task.isCancelled else { return }
         let show = { [self] in
             if isNewCurve { (cpu, memory, down, up, read, write, heat, graphics, isNewCurve) = ([], [], [], [], [], [], [], [], false) }
             sensed()
