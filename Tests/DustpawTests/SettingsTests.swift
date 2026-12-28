@@ -3,10 +3,11 @@ import SwiftUI
 import Testing
 @testable import Dustpaw
 
-/// A Mole that says a new figure every 20 ms, and counts how many times it was started.
+/// A Mole that says a new figure every 20 ms while its file `on` is there, and counts how many times it was started.
 private struct FakeMole {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     var file: URL { folder.appending(path: "mo") }
+    var on: URL { folder.appending(path: "on") }
     var starts: Int { ((try? String(contentsOf: folder.appending(path: "starts"), encoding: .utf8)) ?? "").count }
     /// The last figure it said: it stands still once Mole is gone.
     var last: String? { try? String(contentsOf: folder.appending(path: "last"), encoding: .utf8) }
@@ -19,11 +20,12 @@ private struct FakeMole {
         cd "\(folder.path)"
         case "$1" in
           status) printf x >> starts; n=$(( $(wc -c < starts) * 1000 ))
-            while :; do n=$((n + 1)); printf '\(line)\\n' $n; echo $n > last; sleep 0.02; done;;
+            while [ -e on ]; do n=$((n + 1)); printf '\(line)\\n' $n; echo $n > last; sleep 0.02; done;;
           clean) sleep 30;;
         esac
         """.write(to: file, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        try Data().write(to: on)
     }
     @MainActor func model(patience: Duration) throws -> Model {
         try Model(file: folder.appending(path: "reports.json"), defaults: #require(UserDefaults(suiteName: "test-\(UUID())")), mole: file.path, patience: patience, sensors: { _ in .init() })
@@ -102,15 +104,35 @@ private struct FakeMole {
     #expect(Theme.background.resolve(in: dark) == Color(hex: 0x1E1F21).resolve(in: dark))
 }
 
+/// Mole stops on its own, with figures on screen: Overview still offers to start them again.
+@MainActor @Test func theFiguresCanStartAgain() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .seconds(60))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.listen()
+    try await wait { model.cpu.count > 3 }
+    #expect(model.lead == .checkup)
+    try FileManager.default.removeItem(at: mole.on)
+    try await wait { model.streamError != nil }
+    #expect(model.hasFigures && model.lead == .restart)
+    try Data().write(to: mole.on)
+    model.listen()
+    try await wait { (model.cpu.last ?? 0) > 2000 }
+    #expect(mole.starts == 2 && model.lead == .checkup)
+    // What Mole does goes first.
+    model.preview(.clean)
+    #expect(model.lead == .progress(.clean))
+    model.cancel()
+}
+
 /// Escape also stops Mole, or leaves a report: never while the settings are on top.
 @MainActor @Test func escapeClosesTheMenuFirst() async throws {
     let mole = try FakeMole(), model = try mole.model(patience: .seconds(1)), defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
     defer { try? FileManager.default.removeItem(at: mole.folder) }
-    let files = FilesModel(home: mole.folder, defaults: defaults), ai = AIModel(home: mole.folder, root: mole.folder), trash = Trash(files: files, ai: ai) { $0 }
-    let keeper = Keeper(app: mole.folder, folder: mole.folder) { _ in true }
-    let view = ZStack { HeroView(height: 160, isNarrow: false, stage: nil); SettingsMenu() }
-        .environment(model).environment(files).environment(ai).environment(trash).environment(Installers(ai: ai, trash: trash, defaults: defaults)).environment(keeper).environment(DaysModel()).environment(MapModel()).defaultAppStorage(defaults)
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .titled, backing: .buffered, defer: false)
+    // Without the cat: it needs a graphics processor, and the Macs of GitHub have none.
+    let view = ZStack { NextStep(isConfirming: .constant(false)); SettingsMenu() }
+        .environment(model).environment(Keeper(app: mole.folder, folder: mole.folder) { _ in true }).defaultAppStorage(defaults)
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: view)
     func escape() async throws -> Bool {
         window.contentView?.layoutSubtreeIfNeeded()

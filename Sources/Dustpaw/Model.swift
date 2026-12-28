@@ -286,6 +286,14 @@ final class Model {
 
     // MARK: live metrics
 
+    /// The main button of Overview. When Mole stops on its own, nothing else starts the figures again.
+    enum Lead: Equatable { case progress(Action), report(Action), restart, checkup }
+    var lead: Lead {
+        if isRunning, let run { return .progress(run.action) }
+        if failure == nil, let unread { return .report(unread.action) }
+        return streamError == nil ? .checkup : .restart
+    }
+
     func start() {
         guard hasMole, stream == nil else { return }
         // Left over if Dustpaw was killed during a clean.
