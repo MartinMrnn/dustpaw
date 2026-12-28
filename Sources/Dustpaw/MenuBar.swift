@@ -119,8 +119,8 @@ private final class BarPanel: NSPanel {
 
 /// The head of the cat of the app's icon. macOS gives it the colour of the menu bar.
 enum CatHead {
-    private static let head = "M162 176 C160 160 160 146 164 131 C168 113 183 111 196 121 C208 130 218 141 226 153 C248 146 274 146 297 153 C306 139 319 124 333 114 C347 105 359 113 360 131 C361 146 361 158 360 170 C371 190 375 218 370 243 C364 272 342 284 262 284 C186 284 162 272 156 240 C152 216 155 194 162 176 Z"
-    private static let eyes = "M188 219 Q205 189 224 217 M247 217 Q267 184 288 216"
+    static let head = "M162 176 C160 160 160 146 164 131 C168 113 183 111 196 121 C208 130 218 141 226 153 C248 146 274 146 297 153 C306 139 319 124 333 114 C347 105 359 113 360 131 C361 146 361 158 360 170 C371 190 375 218 370 243 C364 272 342 284 262 284 C186 284 162 272 156 240 C152 216 155 194 162 176 Z"
+    static let eyes = "M188 219 Q205 189 224 217 M247 217 Q267 184 288 216"
     private static let open = "<ellipse cx=\"206\" cy=\"207\" rx=\"21\" ry=\"24\"/><ellipse cx=\"268\" cy=\"207\" rx=\"21\" ry=\"24\"/>"
 
     static func image(width: Double, isAwake: Bool = false) -> NSImage {

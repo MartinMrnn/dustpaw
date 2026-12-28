@@ -99,7 +99,7 @@ ln -sf "$(brew --prefix dustpaw)/Dustpaw.app" /Applications/
 open /Applications/Dustpaw.app
 ```
 
-[Homebrew](https://brew.sh) builds it on your Mac in a few minutes, and installs Mole with it. To update: `brew upgrade dustpaw`.
+[Homebrew](https://brew.sh) builds it on your Mac in a few minutes, and installs Mole with it.
 
 ### Without Homebrew
 
@@ -110,9 +110,11 @@ open ~/Applications/Dustpaw.app
 
 No administrator password. [The script](install.sh) puts Dustpaw, already built, in `~/Applications`. It then runs [Mole’s own installer](https://github.com/tw93/Mole#quick-start), which puts Mole in `~/.local/bin`. If Homebrew already installed Mole, it stays as it is.
 
-To update both, run the first line again, then quit Dustpaw and open it again.
-
 Dustpaw is not notarized by Apple. A Mac managed by a company can refuse to open it.
+
+### New versions
+
+A blue dot on the gear says there is one. **Update**, in the settings, installs it the way you installed Dustpaw, then opens Dustpaw again. You can also do it in a terminal: `brew upgrade dustpaw`, or the `curl` line again, which updates Mole too. Then quit Dustpaw and open it again.
 
 ## Safety
 
@@ -120,7 +122,7 @@ Dustpaw is not notarized by Apple. A Mac managed by a company can refuse to open
 - **Your files only go to the Trash.** Caches are deleted for good, and a command line tool is removed by what installed it.
 - **No admin password.** A task that needs one is skipped.
 - **When in doubt, it says so.** A place it doesn’t know is never called safe.
-- **No account, no tracking.** Dustpaw goes online only when you check for updates, or update a tool. It then sends the names of your tools to the sites they come from, and your country to the App Store. Nothing else.
+- **No account, no tracking.** Once a day, Dustpaw asks GitHub for the number of its latest version, and says nothing about you or your Mac. Otherwise it goes online only when you check for updates, install one, or test your connection. Checking sends the names of your tools to the sites they come from, and your country to the App Store. Nothing else.
 
 Like any cleaner, use it at your own risk, and keep a backup. Every rule is written down in [How it works](docs/how-it-works.md).
 

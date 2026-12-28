@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Over the window, above the button that opens it: the look, and the menu bar.
+/// Over the window, above the button that opens it: the look, the menu bar, and the new versions of Dustpaw.
 struct SettingsMenu: View {
     @Environment(Model.self) private var model
+    @Environment(OwnUpdate.self) private var own
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -19,11 +20,13 @@ struct SettingsMenu: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.12), value: model.isMenuOpen)
     }
-    private func close() { model.isMenuOpen = false }
+    /// An installation stays in sight.
+    private func close() { if !own.isInstalling { model.isMenuOpen = false } }
 }
 
 struct SettingsCard: View {
     @Environment(Keeper.self) private var keeper
+    @Environment(OwnUpdate.self) private var own
     @AppStorage(Look.key) private var look = Look.system
     @AccessibilityFocusState private var isRead: Bool
 
@@ -40,6 +43,7 @@ struct SettingsCard: View {
                     .toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Theme.solid)
             }
             .frame(height: 32).padding(.horizontal, 4)
+            if let version = own.version { OwnUpdateBand(version: version).padding(.top, 8).padding(.bottom, 5) }
         }
         .font(Theme.body)
         .padding(.horizontal, 13).padding(.top, 12).padding(.bottom, 8).frame(width: 284)
@@ -89,16 +93,105 @@ private struct LookPicture: View {
     }
 }
 
+/// The version of Dustpaw, and the next one. It never changes size.
+private struct OwnUpdateBand: View {
+    let version: String
+    @Environment(OwnUpdate.self) private var own
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var problem: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            CatFace(isLooking: own.state == .looking, found: own.next)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Theme.label).monospacedDigit()
+                caption.font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            action
+        }
+        .padding(.horizontal, 10).frame(height: 54)
+        .background(own.next == nil ? Theme.hover : Theme.selection, in: .rect(cornerRadius: 9))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: own.state)
+        .alert(problem ?? "", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {}
+    }
+
+    private var title: String {
+        guard let next = own.next, own.state != .looking else { return "Dustpaw \(version)" }
+        return own.isInstalling ? "Installing \(next)" : "\(next) is out"
+    }
+    @ViewBuilder private var caption: some View {
+        if own.state == .looking { Text("Looking for a new version…") }
+        else if own.isInstalling { Text(own.isBuilt ? "A few minutes, then Dustpaw opens again." : "Dustpaw will open again.") }
+        else if let news = own.news { Link(own.canInstall ? "What’s new" : "See the release", destination: news).foregroundStyle(Theme.accent) }
+        else if let failure = own.failure { Text(failure) }
+        // The date goes on.
+        else { TimelineView(.everyMinute) { _ in Text(own.newest.map { "Up to date, \(briefAgo($0.date))" } ?? "Not checked yet") } }
+    }
+    @ViewBuilder private var action: some View {
+        if own.isInstalling { ProgressView().controlSize(.small) }
+        else if own.state == .looking { EmptyView() }
+        else if own.next == nil {
+            Button { Task { await own.look() } } label: { IconView(.refresh).foregroundStyle(Theme.secondary).padding(.horizontal, -5) }
+                .buttonStyle(ActionButtonStyle()).fixedSize().help("Check for a new version").accessibilityLabel("Check for a new version")
+        } else if own.canInstall {
+            Button("Update") { Task { await own.install(); problem = own.failure } }
+                .buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
+                .disabled(!own.isFree).help(own.isFree ? "" : "Once what is running is done")
+        }
+    }
+}
+
+/// The cat opens its eyes to look around, and hops when there is something.
+private struct CatFace: View {
+    let isLooking: Bool, found: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hops = 0
+
+    private struct Glance: Equatable { var x = 0.0, lid = 1.0, tilt = 0.0 }
+    private static let around = [Glance(), Glance(x: -2, tilt: -4), Glance(x: -2, lid: 0.1, tilt: -4), Glance(x: -2, tilt: -4), Glance(x: 2, tilt: 4), Glance(x: 2, lid: 0.1, tilt: 4), Glance(x: 2, tilt: 4)]
+    /// The drawing is 230 wide.
+    private static let size = CGSize(width: 34, height: 27.2)
+    private static let head = layer("<path d=\"\(CatHead.head)\"/>")
+    private static let shut = layer("<path d=\"\(CatHead.eyes)\" fill=\"none\" stroke=\"#000\" stroke-width=\"15\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
+    private static func layer(_ path: String) -> NSImage {
+        let image = NSImage(data: Data("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"148 106 230 184\" width=\"\(size.width)\" height=\"\(size.height)\">\(path)</svg>".utf8)) ?? NSImage()
+        image.isTemplate = true
+        return image
+    }
+
+    var body: some View {
+        PhaseAnimator(isLooking && !reduceMotion ? Self.around : [Glance()]) { glance in
+            Image(nsImage: Self.head).foregroundStyle(Theme.bright)
+                .overlay {
+                    if isLooking {
+                        HStack(spacing: 4.2) { ForEach(0..<2, id: \.self) { _ in Ellipse().frame(width: 5, height: 6.5).scaleEffect(y: glance.lid) } }.offset(x: glance.x - 3.8, y: 1.3)
+                    } else { Image(nsImage: Self.shut) }
+                }
+                .rotationEffect(.degrees(glance.tilt))
+        } animation: { glance in glance.lid < 1 ? .easeIn(duration: 0.08) : .easeInOut(duration: 0.24) }
+        .foregroundStyle(.black)
+        .keyframeAnimator(initialValue: 0.0, trigger: hops) { $0.offset(y: $1) } keyframes: { _ in
+            CubicKeyframe(-7, duration: 0.16); CubicKeyframe(0, duration: 0.14); CubicKeyframe(-3, duration: 0.1); CubicKeyframe(0, duration: 0.1)
+        }
+        .onChange(of: found, initial: true) { if found != nil, !reduceMotion { hops += 1 } }
+        .frame(width: Self.size.width, height: Self.size.height).accessibilityHidden(true)
+    }
+}
+
 /// At the bottom of the menu, next to the name of the Mac.
 struct SettingsButton: View {
     @Environment(Model.self) private var model
+    @Environment(OwnUpdate.self) private var own
     @State private var isHovered = false
 
     var body: some View {
         Button { model.isMenuOpen.toggle() } label: {
             IconView(.settings).foregroundStyle(model.isMenuOpen ? Theme.text : Theme.secondary).frame(width: 32, height: 32)
                 .background(model.isMenuOpen ? Theme.track : isHovered ? Theme.sideHover : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                .overlay(alignment: .topTrailing) { if own.next != nil { Circle().fill(Theme.accent).frame(width: 7, height: 7).padding(5) } }
         }
-        .buttonStyle(.plain).onHover { isHovered = $0 }.help("Settings (⌘,)").accessibilityLabel("Settings")
+        .buttonStyle(.plain).onHover { isHovered = $0 }.help("Settings (⌘,)").accessibilityLabel("Settings").accessibilityValue(own.next == nil ? "" : "A new version is out")
     }
 }

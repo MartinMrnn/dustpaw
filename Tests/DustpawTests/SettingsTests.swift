@@ -131,7 +131,7 @@ private struct FakeMole {
     defer { try? FileManager.default.removeItem(at: mole.folder) }
     // Without the cat: it needs a graphics processor, and the Macs of GitHub have none.
     let view = ZStack { NextStep(isConfirming: .constant(false)); SettingsMenu() }
-        .environment(model).environment(Keeper(app: mole.folder, folder: mole.folder) { _ in true }).defaultAppStorage(defaults)
+        .environment(model).environment(Keeper(app: mole.folder, folder: mole.folder) { _ in true }).environment(OwnUpdate(defaults: defaults, isBusy: { false })).defaultAppStorage(defaults)
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: view)
