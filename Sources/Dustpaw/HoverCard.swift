@@ -58,7 +58,7 @@ struct HoverCard: View {
             OwnerMarks(marks: marks, size: 18)
         }
         .padding(.horizontal, 12).padding(.vertical, 10).frame(width: Self.width, alignment: .leading)
-        .background { RoundedRectangle(cornerRadius: 11).fill(.white).shadow(color: Theme.text.opacity(0.16), radius: 14, y: 6) }
+        .background { RoundedRectangle(cornerRadius: 11).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.16), radius: 14, y: 6) }
         .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(Theme.text.opacity(0.1), lineWidth: 0.5) }
         .accessibilityHidden(true)
     }

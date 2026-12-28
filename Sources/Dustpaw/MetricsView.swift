@@ -91,7 +91,7 @@ struct WidgetCard: View {
                 InfoButton(label: "How the age is calculated", text: "Counts your battery’s wear, not the year of your Mac. Apple considers a battery used up after 1000 charge cycles: here, that is 80 human years.").offset(x: 4, y: -3)
             }
             if let cycles = battery?.cycleCount {
-                PartsBar(parts: [(Double(min(cycles, 1000)), Theme.accent)], total: 1000, height: 24).padding(.top, 4).accessibilityHidden(true)
+                PartsBar(parts: [(Double(min(cycles, 1000)), Theme.solid)], total: 1000, height: 24).padding(.top, 4).accessibilityHidden(true)
                 Spacer(minLength: 4)
                 fact("Cycles", "\(cycles) of 1000")
             }
@@ -115,12 +115,12 @@ struct WidgetCard: View {
         let free = disk.total - disk.used, gain = min(model.pending(.clean)?.bytes ?? 0, disk.used)
         let used = issue(.disk)?.level.fill ?? Theme.neutral
         header(.hardDrive, bytes(free), isWide ? "free of \(bytes(disk.total))" : "free", alert(.disk))
-        PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.accent)] : []), total: disk.total, height: 24).padding(.top, 4).accessibilityHidden(true)
+        PartsBar(parts: [(disk.used - gain, used)] + (gain > 0 ? [(gain, Theme.solid)] : []), total: disk.total, height: 24).padding(.top, 4).accessibilityHidden(true)
         Spacer(minLength: 4)
         HStack(alignment: .top, spacing: 18) {
             if isWide || gain == 0 { Legend(color: used, name: "Used", value: bytes(disk.used - gain)) }
-            if gain > 0 { Legend(color: Theme.accent, name: "Can be freed", value: bytes(gain)) }
-            if isWide { Legend(color: Color(hex: 0xCDD4DB), name: "Free", value: bytes(free)) }
+            if gain > 0 { Legend(color: Theme.solid, name: "Can be freed", value: bytes(gain)) }
+            if isWide { Legend(color: Theme.edge, name: "Free", value: bytes(free)) }
         }
     }
 
@@ -158,7 +158,7 @@ struct WidgetCard: View {
         let isPlugged = battery.status != "discharging", parts = battery.timeLeft.split(separator: ":")
         header(isPlugged ? .batteryCharging : battery.percent < 38 ? .batteryLow : battery.percent < 63 ? .batteryMedium : .batteryFull, "\(Int(battery.percent.rounded()))%",
                !isPlugged && parts.count == 2 ? "\(parts[0])h \(parts[1])m left" : isPlugged ? "plugged in" : "on battery", alert(.battery))
-        PartsBar(parts: [(battery.percent, issue(.battery)?.level.fill ?? Theme.accent)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
+        PartsBar(parts: [(battery.percent, issue(.battery)?.level.fill ?? Theme.solid)], total: 100, height: 24).padding(.top, 4).accessibilityHidden(true)
         Spacer(minLength: 4)
         HStack(alignment: .top, spacing: 22) {
             if battery.capacity > 0 { fact("Capacity", "\(battery.capacity)%") }
@@ -247,7 +247,7 @@ struct WidgetCard: View {
     }
 
     @ViewBuilder private var sources: some View {
-        let colors: [Storage.Source: Color] = [.downloaded: Theme.accent, .store: Color(hex: 0x80B6F2), .apple: Theme.neutral]
+        let colors: [Storage.Source: Color] = [.downloaded: Theme.solid, .store: Color(hex: 0x80B6F2), .apple: Theme.neutral]
         let parts = Storage.Source.allCases.compactMap { source in files.storage?.sources[source].map { (name: source.rawValue, bytes: Double($0), color: colors[source]!) } }
         let total = parts.reduce(0) { $0 + $1.bytes }
         header(.package, files.storage.map { _ in bytes(total) })
@@ -351,7 +351,7 @@ struct WidgetCard: View {
         ForEach(rows.indices, id: \.self) { i in
             HStack(spacing: isWide ? 10 : 6) {
                 Text(rows[i].name).font(Theme.caption).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                if isWide { PartsBar(parts: [(rows[i].share, Theme.accent)], total: 1, height: 8).frame(width: 96).accessibilityHidden(true) }
+                if isWide { PartsBar(parts: [(rows[i].share, Theme.solid)], total: 1, height: 8).frame(width: 96).accessibilityHidden(true) }
                 Text(rows[i].value).font(Theme.figure).fixedSize().frame(width: isWide ? 58 : nil, alignment: .trailing)
             }
             .frame(height: 21)

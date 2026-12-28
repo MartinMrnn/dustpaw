@@ -306,7 +306,7 @@ private struct EntryRow: View, Equatable {
             }
             .font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
             .padding(.horizontal, 10).frame(height: 46)
-            .background(isSelected ? Theme.selection : isHovered ? Theme.backdrop : .clear, in: .rect(cornerRadius: 8))
+            .background(isSelected ? Theme.selection : isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 8))
             .overlay { if isSelected, isOutlined { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 1.5) } }
             .contentShape(.rect)
         }

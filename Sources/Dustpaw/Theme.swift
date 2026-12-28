@@ -2,30 +2,47 @@ import SwiftUI
 
 /// Design tokens: white and neutral greys, one blue accent, and colour for states only. Every text pair is at least 4.5:1.
 enum Theme {
-    static let background = Color.white
-    /// Under the sidebar and around the white panel.
-    static let backdrop = Color(hex: 0xF3F5F8)
-    static let line = Color(hex: 0xE1E5EA)
-    static let track = Color(hex: 0xE9EDF1)
-    /// Around a white button, or a ring that is still empty.
-    static let edge = Color(hex: 0xCDD4DB)
-    static let text = Color(hex: 0x1F2328)
-    static let secondary = Color(hex: 0x59636E)
-    static let accent = Color(hex: 0x0969DA)
+    /// The panel, and the sheets.
+    static let background = Color(light: 0xFFFFFF, dark: 0x1E1F21)
+    /// Under the sidebar and around the panel, and behind what sits in it.
+    static let backdrop = Color(light: 0xF3F5F8, dark: 0x161719)
+    /// Cards and bubbles, over the panel.
+    static let raised = Color(light: 0xFFFFFF, dark: 0x27292C)
+    /// The chosen one of a few.
+    static let chosen = Color(light: 0xFFFFFF, dark: 0x33363A)
+    /// Under the pointer.
+    static let hover = Color(light: 0xF3F5F8, dark: 0x2B2D31)
+    static let line = Color(light: 0xE1E5EA, dark: 0x35383C)
+    static let track = Color(light: 0xE9EDF1, dark: 0x3A3D42)
+    /// Around a button, or a ring that is still empty.
+    static let edge = Color(light: 0xCDD4DB, dark: 0x4B5057)
+    static let text = Color(light: 0x1F2328, dark: 0xE9EBEE)
+    static let secondary = Color(light: 0x59636E, dark: 0xA4AAB3)
+    /// Words, icons and lines.
+    static let accent = Color(light: 0x0969DA, dark: 0x58A6FF)
+    /// The same blue where white words sit on it.
+    static let solid = Color(light: 0x0969DA, dark: 0x0C71EB)
     /// The cat's own blue.
     static let bright = Color(hex: 0x3B8CFF)
     /// Behind the chosen line or filter.
-    static let selection = Color(hex: 0xE4F0FE)
+    static let selection = Color(light: 0xE4F0FE, dark: 0x1C2F49)
     /// Behind what removes something, under the pointer.
-    static let danger = Color(hex: 0xFDEBEC)
+    static let danger = Color(light: 0xFDEBEC, dark: 0x3D2326)
     /// Behind what is worth a look.
-    static let caution = Color(hex: 0xFFF6E5)
+    static let caution = Color(light: 0xFFF6E5, dark: 0x372C17)
 
     /// What is still in use, next to the accent.
-    static let idle = Color(hex: 0xD5DBE3)
+    static let idle = Color(light: 0xD5DBE3, dark: 0x4A4F56)
 
     /// Next to the accent when a graph needs a second tone.
     static let neutral = Color(hex: 0x6E7781)
+    /// On the map: what the Finder shows, what it hides, and a place in there.
+    static let shown = Color(light: 0xE6EFFC, dark: 0x1B2431)
+    static let hidden = Color(light: 0x1F2730, dark: 0x161719)
+    static let hiddenCard = Color(light: 0x303A46, dark: 0x27292C)
+    static let sideHover = Color(light: 0xE9EDF1, dark: 0x222427)
+    /// A shadow stays dark: a light one would glow.
+    static let shadow = Color(light: 0x1F2328, dark: 0x000000)
 
     static let display = Font.system(size: 32, weight: .semibold)
     static let headline = Font.system(size: 24, weight: .semibold).monospacedDigit()
@@ -43,6 +60,16 @@ extension Color {
     }
 }
 
+extension Color {
+    /// Follows the look of the window it is in.
+    init(light: UInt32, dark: UInt32) {
+        self.init(nsColor: NSColor(name: nil) { look in
+            let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+}
+
 extension Mood.Level {
     /// Graphs and icons.
     var fill: Color {
@@ -50,18 +77,18 @@ extension Mood.Level {
         case .good: Color(hex: 0x2DA44E)
         case .warning: Color(hex: 0xE8A200)
         case .critical: Color(hex: 0xDC3C3D)
-        case .busy: Theme.accent
+        case .busy: Theme.solid
         case .asleep: Color(hex: 0x8A94A0)
         }
     }
     /// Text.
     var ink: Color {
         switch self {
-        case .good: Color(hex: 0x116329)
-        case .warning: Color(hex: 0x7D4E00)
-        case .critical: Color(hex: 0xB01C27)
-        case .busy: Color(hex: 0x0860C7)
-        case .asleep: Color(hex: 0x4B5560)
+        case .good: Color(light: 0x116329, dark: 0x5CC47A)
+        case .warning: Color(light: 0x7D4E00, dark: 0xE5B454)
+        case .critical: Color(light: 0xB01C27, dark: 0xFF8E89)
+        case .busy: Color(light: 0x0860C7, dark: 0x7CB8FF)
+        case .asleep: Color(light: 0x4B5560, dark: 0xA4AAB3)
         }
     }
 }
@@ -75,9 +102,9 @@ struct ActionButtonStyle: ButtonStyle {
 
     private var background: Color {
         switch kind {
-        case .primary: isHovered ? Color(hex: 0x0757B5) : Theme.accent
-        case .plain: isHovered ? Theme.backdrop : .white
-        case .danger: isHovered ? Theme.danger : .white
+        case .primary: isHovered ? Color(light: 0x0757B5, dark: 0x0A62CC) : Theme.solid
+        case .plain: isHovered ? Theme.hover : Theme.raised
+        case .danger: isHovered ? Theme.danger : Theme.raised
         }
     }
 
@@ -105,7 +132,7 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { RoundedRectangle(cornerRadius: 12).fill(.white).shadow(color: Theme.text.opacity(0.06), radius: 4, y: 2) }
+            .background { RoundedRectangle(cornerRadius: 12).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.06), radius: 4, y: 2) }
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.text.opacity(0.12), lineWidth: 0.5) }
     }
 }

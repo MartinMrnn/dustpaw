@@ -48,7 +48,6 @@ struct DustpawApp: App {
                 .environment(speed)
                 .environment(keeper)
                 .frame(minWidth: 940, minHeight: 680)
-                .preferredColorScheme(.light)
                 .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start(); speed.watch() }
                 // A test can have run in the menu bar.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in speed.reload() }
@@ -148,7 +147,7 @@ struct RootView: View {
                         }
                         .modifier(veil)
                         .clipShape(.rect(cornerRadius: 10))
-                        .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.08), radius: 1.5, y: 1) }
+                        .background { RoundedRectangle(cornerRadius: 10).fill(Theme.background).shadow(color: Theme.shadow.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)
                     }
                     // Over the menu and the page: a widget goes from one to the other.

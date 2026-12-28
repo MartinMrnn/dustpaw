@@ -80,7 +80,7 @@ struct CommandToCopy: View {
             .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
         }
         .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 7)
-        .background(.white, in: .rect(cornerRadius: 8))
+        .background(Theme.raised, in: .rect(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
     }
 }

@@ -125,7 +125,7 @@ struct PagePicture: View {
                         .scaleEffect(Self.zoom).frame(width: Self.room.width, height: Self.room.height)
                         .background(.white).clipShape(.rect(cornerRadius: 6))
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.text.opacity(0.16), lineWidth: 0.5) }
-                        .shadow(color: Theme.text.opacity(0.12), radius: 2, y: 1)
+                        .shadow(color: Theme.shadow.opacity(0.12), radius: 2, y: 1)
                         .overlay(alignment: .bottomTrailing) { if isHovered { ExpandHint() } }
                         .contentShape(.rect)
                 }
@@ -180,7 +180,7 @@ private struct PageSheet: View {
             .padding(14)
         }
         .frame(width: 680, height: min(860, (NSApp.mainWindow?.frame.height ?? 680) - 70))
-        .foregroundStyle(Theme.text).background(.white)
+        .foregroundStyle(Theme.text).background(Theme.background)
     }
 }
 

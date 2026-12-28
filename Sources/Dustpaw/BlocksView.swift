@@ -10,8 +10,8 @@ struct BlockWords: Equatable {
 }
 
 extension Block.State {
-    var fill: Color { self == .unused ? Theme.accent : self == .inUse ? Theme.idle : Theme.track }
-    var ink: Color { self == .unused ? .white : Color(hex: 0x3B434C) }
+    var fill: Color { self == .unused ? Theme.solid : self == .inUse ? Theme.idle : Theme.track }
+    var ink: Color { self == .unused ? .white : Color(light: 0x3B434C, dark: 0xE1E4E8) }
 }
 
 /// One colour, flat or hatched.
@@ -20,7 +20,7 @@ struct Paint: View {
     let radius: Double
     var body: some View {
         RoundedRectangle(cornerRadius: radius).fill(state.fill)
-            .overlay { if state == .unknown { Hatch().stroke(Color(hex: 0xBFC7D0), lineWidth: 1.25).clipShape(.rect(cornerRadius: radius)) } }
+            .overlay { if state == .unknown { Hatch().stroke(Color(light: 0xBFC7D0, dark: 0x5B616A), lineWidth: 1.25).clipShape(.rect(cornerRadius: radius)) } }
     }
 }
 struct Hatch: Shape {
@@ -160,7 +160,7 @@ private struct Zoom: ViewModifier, Animatable {
         content
             .opacity(!isOver ? 1 - progress : from == nil ? progress : min(1, max(0, (progress - 0.35) / 0.5)))
             // It fades where it starts: on the way back, the block shows through before the end.
-            .background { if isOver, from != nil, progress < 1 { window.fill(.white).opacity(min(1, progress * 4)) } }
+            .background { if isOver, from != nil, progress < 1 { window.fill(Theme.background).opacity(min(1, progress * 4)) } }
             .clipShape(window)
             .scaleEffect(isOver || from == nil ? 1 : 1 + progress * 0.08)
     }
@@ -296,7 +296,7 @@ private struct Pointing: View {
             Color.clear.contentShape(.rect)
             if let aim = patience.aim, let frame = shelf.frame(of: aim) {
                 RoundedRectangle(cornerRadius: aim.slice == nil ? 16 : min(9, frame.height / 2 + 3)).strokeBorder(Theme.accent, lineWidth: 2)
-                    .background { RoundedRectangle(cornerRadius: aim.slice == nil ? 15 : min(8, frame.height / 2 + 2)).strokeBorder(.white, lineWidth: 1.5).padding(1.5) }
+                    .background { RoundedRectangle(cornerRadius: aim.slice == nil ? 15 : min(8, frame.height / 2 + 2)).strokeBorder(Theme.background, lineWidth: 1.5).padding(1.5) }
                     .frame(width: frame.width + 7, height: frame.height + 7).offset(x: frame.minX - 3.5, y: frame.minY - 3.5)
                     .allowsHitTesting(false)
             }
@@ -466,7 +466,7 @@ struct Choice<Value: Hashable>: View {
             }
         }
         // One for all: it slides to the chosen one.
-        .background { RoundedRectangle(cornerRadius: 7).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1).matchedGeometryEffect(id: chosen, in: places, isSource: false) }
+        .background { RoundedRectangle(cornerRadius: 7).fill(Theme.chosen).shadow(color: Theme.shadow.opacity(0.1), radius: 1, y: 1).matchedGeometryEffect(id: chosen, in: places, isSource: false) }
         .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: chosen)
         .padding(3).background(Theme.backdrop, in: .rect(cornerRadius: 9))
     }

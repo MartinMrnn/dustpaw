@@ -81,7 +81,7 @@ private struct SidebarItem: View {
             }
             .padding(.horizontal, 8).frame(height: 32)
             .background {
-                Group { if isOpen { RoundedRectangle(cornerRadius: 8).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1) } else if isHovered { RoundedRectangle(cornerRadius: 8).fill(Theme.track) } }
+                Group { if isOpen { RoundedRectangle(cornerRadius: 8).fill(Theme.chosen).shadow(color: Theme.shadow.opacity(0.1), radius: 1, y: 1) } else if isHovered { RoundedRectangle(cornerRadius: 8).fill(Theme.sideHover) } }
                     // Wide again once the line has faded.
                     .padding(.trailing, isNarrow ? 30 : 0).animation(reduceMotion ? nil : .smooth(duration: 0.35).delay(isNarrow ? 0 : 0.2), value: isNarrow)
             }

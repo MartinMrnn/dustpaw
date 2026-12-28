@@ -36,7 +36,7 @@ struct Trend: View {
                         .fill(LinearGradient(colors: [series[s].color.opacity(0.28), series[s].color.opacity(0.03)], startPoint: .top, endPoint: .bottom))
                         Path { $0.addLines(points) }
                             .stroke(series[s].color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        Circle().fill(series[s].color).stroke(.white, lineWidth: 2).frame(width: 8, height: 8).position(last)
+                        Circle().fill(series[s].color).stroke(Theme.raised, lineWidth: 2).frame(width: 8, height: 8).position(last)
                     }
                 }
                 if let hoverX, count > 0 {
@@ -74,7 +74,7 @@ struct Trend: View {
 private extension View {
     /// Behind what a drawing says under the pointer.
     func bubble() -> some View {
-        background(.white, in: .rect(cornerRadius: 6))
+        background(Theme.raised, in: .rect(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
             .shadow(color: .black.opacity(0.10), radius: 6, y: 2)
     }
@@ -276,7 +276,7 @@ private struct TileLabel: View {
         let words = VStack(alignment: .leading, spacing: 0) { name; size }
         ViewThatFits {
             if asks, part.name == "Other" {
-                let button = Text("See your files").font(Theme.caption.weight(.medium)).foregroundStyle(Theme.accent).padding(.horizontal, 8).padding(.vertical, 4).background(.white, in: .rect(cornerRadius: 6))
+                let button = Text("See your files").font(Theme.caption.weight(.medium)).foregroundStyle(Theme.accent).padding(.horizontal, 8).padding(.vertical, 4).background(Theme.raised, in: .rect(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 8) { HStack(spacing: 6) { TileIcon(name: part.name, size: 24); words }; button }.padding(8)
                 VStack(alignment: .leading, spacing: 4) { HStack(spacing: 4) { name; size }; button }.padding(6)
                 button.padding(2)
@@ -319,7 +319,7 @@ private struct TileLabel: View {
         case "Free": Theme.track
         case "Used": Theme.edge
         case "Other": Theme.neutral
-        default: Theme.accent
+        default: Theme.solid
         }
     }
 }
@@ -345,7 +345,7 @@ struct CoreBars: View {
             ForEach(cores.indices, id: \.self) { i in
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: 2).fill(Theme.track)
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(height: max(2, 28 * min(100, max(0, cores[i])) / 100))
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.solid).frame(height: max(2, 28 * min(100, max(0, cores[i])) / 100))
                 }
                 .frame(width: 7, height: 28)
                 .help("Core \(i + 1): \(Int(cores[i].rounded()))%")
@@ -371,7 +371,7 @@ struct AppColumns: View {
                     GeometryReader { geo in
                         VStack(spacing: 4) {
                             AppMark(app: app, size: icon)
-                            RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(maxWidth: 36).frame(height: max(3, ((geo.size.height - icon - 4) * app.bytes / top).rounded()))
+                            RoundedRectangle(cornerRadius: 4).fill(Theme.solid).frame(maxWidth: 36).frame(height: max(3, ((geo.size.height - icon - 4) * app.bytes / top).rounded()))
                         }
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
@@ -428,7 +428,7 @@ struct Bars: View {
                 VStack(spacing: 4) {
                     GeometryReader { geo in
                         let height = max(3, geo.size.height * bars[i].value / top)
-                        RoundedRectangle(cornerRadius: 4).fill(Theme.accent).frame(height: height).offset(y: geo.size.height - height)
+                        RoundedRectangle(cornerRadius: 4).fill(Theme.solid).frame(height: height).offset(y: geo.size.height - height)
                     }
                     Text(bars[i].label).font(Theme.axis).foregroundStyle(Theme.secondary).lineLimit(1)
                 }

@@ -44,7 +44,7 @@ struct CardView: View {
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .background { Level(whole: kind.isWeighed ? row.bytes / scale : 0, picked: kind.isWeighed ? picked / scale : 0) }
         .clipShape(.rect(cornerRadius: 14))
-        .background { RoundedRectangle(cornerRadius: 14).fill(.white).shadow(color: Theme.text.opacity(isHovered && acts ? 0.12 : 0.06), radius: isHovered && acts ? 9 : 4, y: isHovered && acts ? 6 : 3) }
+        .background { RoundedRectangle(cornerRadius: 14).fill(Theme.raised).shadow(color: Theme.shadow.opacity(isHovered && acts ? 0.12 : 0.06), radius: isHovered && acts ? 9 : 4, y: isHovered && acts ? 6 : 3) }
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(canPick && isOn ? Color(hex: 0x3B8CFF).opacity(0.5) : isHovered && acts ? Color(hex: 0x3B8CFF).opacity(0.4) : Theme.text.opacity(0.1), lineWidth: canPick && isOn ? 1.5 : 1) }
         .contentShape(.rect(cornerRadius: 14))
         .onTapGesture { if opens { open() } else if canPick { model.toggle(row.picks) } }
@@ -140,15 +140,15 @@ private struct Level: View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 Color.clear
-                fill(whole, geo.size.height, 0xF1F4F7, 0xE6EBF1)
-                fill(picked, geo.size.height, 0xE0EDFF, 0xCFE3FF)
+                fill(whole, geo.size.height, Color(light: 0xF1F4F7, dark: 0x34373C), Color(light: 0xE6EBF1, dark: 0x34373C))
+                fill(picked, geo.size.height, Color(light: 0xE0EDFF, dark: 0x1F3A5F), Color(light: 0xCFE3FF, dark: 0x1F3A5F))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: picked)
         .accessibilityHidden(true)
     }
-    private func fill(_ part: Double, _ height: CGFloat, _ top: UInt32, _ bottom: UInt32) -> some View {
-        LinearGradient(colors: [Color(hex: top), Color(hex: bottom)], startPoint: .top, endPoint: .bottom).frame(height: part > 0 ? max(3, height * min(1, part)) : 0)
+    private func fill(_ part: Double, _ height: CGFloat, _ top: Color, _ bottom: Color) -> some View {
+        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom).frame(height: part > 0 ? max(3, height * min(1, part)) : 0)
     }
 }
 
@@ -181,8 +181,8 @@ struct FileSheet: View {
 
     var body: some View {
         ZStack {
-            Paper().fill(LinearGradient(colors: [.white, Color(hex: 0xF3F7FC)], startPoint: .top, endPoint: .bottom))
-            Fold().fill(Color(hex: 0xCBDAEC))
+            Paper().fill(LinearGradient(colors: [Color(light: 0xFFFFFF, dark: 0x43474D), Color(light: 0xF3F7FC, dark: 0x43474D)], startPoint: .top, endPoint: .bottom))
+            Fold().fill(Color(light: 0xCBDAEC, dark: 0x6A7079))
             Group {
                 if let logo = Logo.of(file.parts) { Image(nsImage: logo).resizable().interpolation(.high).frame(width: height * 0.52, height: height * 0.52) } else { IconView(icon, size: height > 44 ? height * 0.5 : min(icon.size, icon.size * height / 33)).foregroundStyle(Theme.accent) }
             }
@@ -190,7 +190,7 @@ struct FileSheet: View {
         }
         .frame(width: height * 0.79, height: height)
         .compositingGroup()
-        .shadow(color: Theme.text.opacity(0.45), radius: 0.5).shadow(color: Theme.text.opacity(0.14), radius: 2, y: 1.5)
+        .shadow(color: Theme.shadow.opacity(0.45), radius: 0.5).shadow(color: Theme.shadow.opacity(0.14), radius: 2, y: 1.5)
         .accessibilityHidden(true)
     }
 
@@ -293,10 +293,10 @@ struct OpenCard: View {
             content
                 .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                 .background(alignment: .topLeading) { Level(whole: row.bytes / scale, picked: (canPick ? model.weight(of: row) : kind.goes ? row.bytes : 0) / scale).frame(height: origin.height).opacity(isOpen ? 0 : 1) }
-                .background(.white)
+                .background(Theme.raised)
                 .clipShape(Reveal(progress: isOpen || reduceMotion ? 1 : 0, from: origin.offsetBy(dx: -frame.minX, dy: -frame.minY)))
                 .compositingGroup()
-                .shadow(color: Theme.text.opacity(0.4), radius: 0.5).shadow(color: Theme.text.opacity(isOpen ? 0.22 : 0), radius: 17, y: 14)
+                .shadow(color: Theme.shadow.opacity(0.4), radius: 0.5).shadow(color: Theme.shadow.opacity(isOpen ? 0.22 : 0), radius: 17, y: 14)
                 .opacity(isOpen || !reduceMotion ? 1 : 0)
                 .offset(x: frame.minX, y: frame.minY)
         }
@@ -394,7 +394,7 @@ private struct FileLine: View {
             }
         }
         .padding(.horizontal, 10).frame(height: 42)
-        .background(alignment: .leading) { GeometryReader { geo in (isOn ? Color(hex: 0xD6E7FF) : Color(hex: 0xE6EBF1)).frame(width: file.bytes > 0 ? max(4, geo.size.width * share) : 0) } }
+        .background(alignment: .leading) { GeometryReader { geo in (isOn ? Color(light: 0xD6E7FF, dark: 0x1F3A5F) : Color(light: 0xE6EBF1, dark: 0x34373C)).frame(width: file.bytes > 0 ? max(4, geo.size.width * share) : 0) } }
         .background(Theme.backdrop)
         .clipShape(.rect(cornerRadius: 9))
         .overlay { if isHovered, canPick { RoundedRectangle(cornerRadius: 9).strokeBorder(Color(hex: 0x3B8CFF).opacity(0.33)) } }

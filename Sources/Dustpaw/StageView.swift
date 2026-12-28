@@ -139,7 +139,7 @@ struct OrbitView: View {
         ForEach(0..<cast.parts, id: \.self) { i in
             if Arc.isFront(i, of: cast.parts) == isFront {
                 let isDone = cast.isWhole || (cast.current.map { i < $0 } ?? false)
-                Arc(index: i, count: cast.parts, stage: stage).stroke(isDone ? Theme.bright : Color(hex: 0xD5DDE6), style: Arc.style)
+                Arc(index: i, count: cast.parts, stage: stage).stroke(isDone ? Theme.bright : Color(light: 0xD5DDE6, dark: 0x3D4147), style: Arc.style)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: cast.current)
@@ -169,12 +169,14 @@ private struct ThingsView: NSViewRepresentable {
     let isStill: Bool
 
     func makeNSView(context: Context) -> Box { Box() }
-    func updateNSView(_ box: Box, context: Context) { box.view = self }
+    func updateNSView(_ box: Box, context: Context) { box.look = context.environment.colorScheme; box.view = self }
 
     final class Box: NSView {
         var view: ThingsView? { didSet { show(); pace() } }
+        /// The pictures are drawn outside of the window: they have to be told.
+        var look = ColorScheme.light
         private var link: CADisplayLink?
-        private struct Picture { let thing: Thing; let isOff: Bool; let layer = CALayer(), ink = CALayer(), name = CALayer() }
+        private struct Picture { let thing: Thing; let isOff: Bool; let look: ColorScheme; let layer = CALayer(), ink = CALayer(), name = CALayer() }
         private var pictures: [String: Picture] = [:]
         private let now = CAShapeLayer()
         private var pulse: (index: Int, count: Int, stage: Stage, hasFailed: Bool)?
@@ -226,8 +228,8 @@ private struct ThingsView: NSViewRepresentable {
 
         private func picture(_ thing: Thing, isOff: Bool) -> Picture {
             let old = pictures[thing.id]
-            if let old, old.thing == thing, old.isOff == isOff { return old }
-            let new = Picture(thing: thing, isOff: isOff), size = draw(ThingView(thing: thing).brightness(1), in: new.layer)
+            if let old, old.thing == thing, old.isOff == isOff, old.look == look { return old }
+            let new = Picture(thing: thing, isOff: isOff, look: look), size = draw(ThingView(thing: thing).brightness(1).colorMultiply(Theme.background), in: new.layer)
             draw(ThingView(thing: thing).grayscale(isOff ? 1 : 0).opacity(isOff ? 0.55 : 1), in: new.ink)
             new.ink.position = CGPoint(x: size.width / 2, y: size.height / 2)
             new.layer.addSublayer(new.ink)
@@ -246,7 +248,7 @@ private struct ThingsView: NSViewRepresentable {
         }
         /// With room around it for the shadow.
         @discardableResult private func draw(_ view: some View, in layer: CALayer) -> CGSize {
-            let renderer = ImageRenderer(content: view.padding(12))
+            let renderer = ImageRenderer(content: view.padding(12).environment(\.colorScheme, look))
             // Sharp at its largest too, in front of the cat.
             renderer.scale = (window?.backingScaleFactor ?? 2) * 1.1
             guard let image = renderer.cgImage else { return .zero }
@@ -281,7 +283,7 @@ private struct NameView: View {
             Text(thing.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
             Text(bytes(thing.bytes)).font(.system(size: 11)).foregroundStyle(Theme.secondary).monospacedDigit()
         }
-        .fixedSize().shadow(color: .white, radius: 2).shadow(color: .white, radius: 2)
+        .fixedSize().shadow(color: Theme.background, radius: 2).shadow(color: Theme.background, radius: 2)
     }
 }
 
@@ -296,9 +298,9 @@ private struct ThingView: View {
     private var tile: some View {
         IconView(thing.icon, size: thing.size * 0.47).foregroundStyle(Theme.accent)
             .frame(width: thing.size * 0.84, height: thing.size * 0.84)
-            .background { RoundedRectangle(cornerRadius: thing.size * 0.22).fill(LinearGradient(colors: [.white, Color(hex: 0xF1F6FD)], startPoint: .top, endPoint: .bottom)) }
+            .background { RoundedRectangle(cornerRadius: thing.size * 0.22).fill(LinearGradient(colors: [Color(light: 0xFFFFFF, dark: 0x33363A), Color(light: 0xF1F6FD, dark: 0x33363A)], startPoint: .top, endPoint: .bottom)) }
             .compositingGroup()
-            .shadow(color: Theme.text.opacity(0.3), radius: 0.5).shadow(color: Theme.text.opacity(0.12), radius: 6, y: 5)
+            .shadow(color: Theme.shadow.opacity(0.3), radius: 0.5).shadow(color: Theme.shadow.opacity(0.12), radius: 6, y: 5)
     }
 }
 

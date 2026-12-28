@@ -209,7 +209,7 @@ private struct Plan: View {
     }
 
     private func block(_ frame: CGRect, _ title: String, isDark: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 14).fill(isDark ? Color(hex: 0x1F2730) : Color(hex: 0xE6EFFC))
+        RoundedRectangle(cornerRadius: 14).fill(isDark ? Theme.hidden : Theme.shown)
             .overlay(alignment: .topLeading) { Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text).padding(.leading, 14).padding(.top, 8).accessibilityAddTraits(.isHeader) }
             .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
     }
@@ -222,7 +222,7 @@ private struct Plan: View {
             IconView(.search).foregroundStyle(Theme.secondary)
             TextField("Find anything", text: $rooms.search).textFieldStyle(.plain).font(Theme.body).onKeyPress(.escape) { rooms.search = ""; return .handled }
         }
-        .padding(.horizontal, 10).frame(height: 34).background(.white, in: .rect(cornerRadius: 8)).padding([.horizontal, .top], 8)
+        .padding(.horizontal, 10).frame(height: 34).background(Theme.raised, in: .rect(cornerRadius: 8)).padding([.horizontal, .top], 8)
     }
 
     @ViewBuilder private func panel(_ chosen: Room?) -> some View {
@@ -281,7 +281,7 @@ private struct FoundRow: View {
                 Spacer(minLength: 0)
                 Text(brief(name.bytes)).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().fixedSize()
             }
-            .padding(.horizontal, 8).padding(.vertical, 6).background(isHovered ? .white : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
+            .padding(.horizontal, 8).padding(.vertical, 6).background(isHovered ? Theme.chosen : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
         }
         .buttonStyle(.plain).onHover { isHovered = $0 }
     }
@@ -320,16 +320,16 @@ private struct RoomCard: View, Equatable {
         }
         .lineLimit(1).minimumScaleFactor(0.75).padding(.leading, size.width < 90 ? 8 : 10).padding(.trailing, 4).padding(.top, 8).padding(.bottom, 10)
         .frame(width: size.width, height: size.height, alignment: .leading)
-        .background(isDark ? .clear : .white.opacity(0.5), in: shape)
-        .overlay { shape.strokeBorder(isDark ? Color(hex: 0x66717D) : Color(hex: 0xA9B8CB), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+        .background(isDark ? .clear : Theme.raised.opacity(0.5), in: shape)
+        .overlay { shape.strokeBorder(isDark ? Color(hex: 0x66717D) : Color(light: 0xA9B8CB, dark: 0x596069), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
         .contentShape(shape)
     }
 
     private var open: some View {
         let isDark = room.isHidden, isStrip = size.height < 40, ink: Color = isDark ? .white : Theme.text, soft = isDark ? Color(hex: 0xB9C2CD) : Theme.secondary, isLarge = room == .movies && size.width > 170
         return ZStack(alignment: .topLeading) {
-            (isDark ? Color(hex: 0x303A46) : .white)
-            if room == .macOS { Hatch().stroke(Color(hex: 0x3B4653), lineWidth: 5) }
+            (isDark ? Theme.hiddenCard : Theme.raised)
+            if room == .macOS { Hatch().stroke(Color(light: 0x3B4653, dark: 0x303338), lineWidth: 5) }
             if isStrip {
                 HStack(spacing: 8) {
                     if !isDark { FolderPicture(room: room).frame(width: 20, height: 20) }
@@ -343,7 +343,7 @@ private struct RoomCard: View, Equatable {
                 // It rises under the name, never over it.
                 let head = isLarge ? 62.0 : 48.0
                 if let unused, let bytes, bytes > 0 {
-                    Rectangle().fill(isDark ? Color(hex: 0x1F6FEB) : Theme.accent).frame(height: max(5, (size.height - head) * Double(unused) / Double(bytes))).frame(maxHeight: .infinity, alignment: .bottom)
+                    Rectangle().fill(isDark ? Color(light: 0x1F6FEB, dark: 0x0C71EB) : Theme.solid).frame(height: max(5, (size.height - head) * Double(unused) / Double(bytes))).frame(maxHeight: .infinity, alignment: .bottom)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(room.rawValue).font(.system(size: isLarge ? 17 : 13, weight: .semibold)).foregroundStyle(ink)

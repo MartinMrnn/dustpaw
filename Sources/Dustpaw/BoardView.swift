@@ -161,7 +161,7 @@ struct BoardView: View {
             .modifier(Stretch(hand: isPulled ? hand : nil, size: size))
             // Under the two buttons: over them, it would take the clicks past its rounded corner.
             .contentShape(.rect(cornerRadius: 12))
-            .background { RoundedRectangle(cornerRadius: 12).fill(.white).shadow(color: Theme.text.opacity(0.22), radius: 18, y: 12).opacity(isHeld || isPulled ? 1 : 0) }
+            .background { RoundedRectangle(cornerRadius: 12).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.22), radius: 18, y: 12).opacity(isHeld || isPulled ? 1 : 0) }
             .overlay { if focused == widget, isOutlined, model.isEditing, !isHeld { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2 / scale) } }
             .overlay(alignment: corner) { if widget.sizes.count > 1 { grip(widget, corner, isPulled).opacity(isPlaced || isPulled ? 1 : 0).allowsHitTesting(isPlaced || isPulled) } }
             .overlay(alignment: .topTrailing) { minus(widget).scaleEffect(isPlaced ? 1 : 0.01).opacity(isPlaced ? 1 : 0).allowsHitTesting(isPlaced).offset(x: 8, y: -8) }
@@ -190,7 +190,7 @@ struct BoardView: View {
     private func minus(_ widget: WidgetKind) -> some View {
         Button { remove(widget) } label: {
             IconView(.minus).foregroundStyle(.white).frame(width: 22, height: 22).background(Mood.Level.critical.fill, in: .circle)
-                .background { Circle().fill(.white).padding(-2).shadow(color: Theme.text.opacity(0.25), radius: 2, y: 1) }
+                .background { Circle().fill(Theme.background).padding(-2).shadow(color: Theme.shadow.opacity(0.25), radius: 2, y: 1) }
         }
         .buttonStyle(.plain).focusable(false).help("Remove")
     }
@@ -201,7 +201,7 @@ struct BoardView: View {
     /// The corner: a click changes the size, a pull shapes the card.
     private func grip(_ widget: WidgetKind, _ corner: Alignment, _ isPulled: Bool) -> some View {
         Path { $0.move(to: CGPoint(x: 18, y: 7)); $0.addQuadCurve(to: CGPoint(x: 7, y: 18), control: CGPoint(x: 18, y: 18)) }
-            .stroke(isPulled ? Theme.accent : Color(hex: 0x8A94A0), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .stroke(isPulled ? Theme.accent : Mood.Level.asleep.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round))
             .frame(width: 24, height: 24).scaleEffect(x: corner == .bottomLeading ? -1 : 1).contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("board"))
                 .updating($isPressed) { _, isPressed, _ in isPressed = true }

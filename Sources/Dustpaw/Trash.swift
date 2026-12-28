@@ -97,8 +97,8 @@ struct TrashNote: View {
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 42).padding(.vertical, 2)
-                .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.15), radius: 12, y: 6) }
-                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0xCDD4DB)) }
+                .background { RoundedRectangle(cornerRadius: 10).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.15), radius: 12, y: 6) }
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.edge) }
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                 .id(note.id)
             }
