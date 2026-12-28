@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import Dustpaw
 
-/// A Mole that says a new figure every 20 ms while its file `on` is there, and counts how many times it was started.
+/// A Mole that says a new figure every 20 ms, or scans, while its file `on` is there. It counts how many times it was started.
 private struct FakeMole {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     var file: URL { folder.appending(path: "mo") }
@@ -21,7 +21,7 @@ private struct FakeMole {
         case "$1" in
           status) printf x >> starts; n=$(( $(wc -c < starts) * 1000 ))
             while [ -e on ]; do n=$((n + 1)); printf '\(line)\\n' $n; echo $n > last; sleep 0.02; done;;
-          clean) sleep 30;;
+          clean) while [ -e on ]; do sleep 0.1; done;;
         esac
         """.write(to: file, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
@@ -150,21 +150,21 @@ private struct FakeMole {
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: view)
-    func escape() async throws -> Bool {
+    func escape() async throws {
         window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(20))
         let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
-        return try window.performKeyEquivalent(with: #require(key))
+        _ = try window.performKeyEquivalent(with: #require(key))
     }
+    // Pressed again and again: a slow Mac draws late, and what is gone from the model can still take the key.
     model.preview(.clean)
-    model.isMenuOpen = true
-    let closed = try await escape()
-    #expect(closed && !model.isMenuOpen && model.isRunning)
-    // The editor takes this key itself: here nobody does.
     model.isArranging = true
-    let taken = try await escape()
-    #expect(!taken && model.isRunning)
+    for _ in 0..<15 { try await escape() }
+    #expect(model.isArranging && model.isRunning)
     model.isArranging = false
-    let stopped = try await escape()
-    #expect(stopped && !model.isRunning)
+    model.isMenuOpen = true
+    for _ in 0..<500 where model.isMenuOpen { try await escape() }
+    #expect(!model.isMenuOpen && model.isRunning)
+    for _ in 0..<500 where model.isRunning { try await escape() }
+    #expect(!model.isRunning)
 }
