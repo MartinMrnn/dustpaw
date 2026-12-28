@@ -52,9 +52,14 @@ import Testing
 }
 
 @Test func aSlowAnswerIsNotWaitedFor() async {
-    let start = ContinuousClock.now
-    let late = await Vitals.within(.milliseconds(50)) { () -> Int? in try? await Task.sleep(for: .seconds(20)); return 1 }
-    #expect(late == nil && ContinuousClock.now - start < .seconds(5))
+    // Not timed: on a busy Mac, 50 milliseconds can take seconds.
+    await confirmation("it was stopped") { stopped in
+        let late = await Vitals.within(.milliseconds(50)) { () -> Int? in
+            if (try? await Task.sleep(for: .seconds(20))) == nil { stopped() }
+            return 1
+        }
+        #expect(late == nil)
+    }
     let soon = await Vitals.within(.seconds(20)) { 1 }
     #expect(soon == 1)
 }
@@ -71,9 +76,11 @@ import Testing
 }
 
 @Test func thisProgramUsesTheProcessor() async throws {
-    let old = Sensors.read([.appMemory]).apps, start = ContinuousClock.now
+    // Its own time, not the one of the clock: on a busy Mac, others take most of that one.
+    func used() -> UInt64 { clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) }
+    let old = Sensors.read([.appMemory]).apps, start = used()
     var x = 1.0
-    while ContinuousClock.now - start < .milliseconds(400) { x = sin(x) + 1 }
+    while used() - start < 400_000_000 { x = sin(x) + 1 }
     let loads = Sensors.loads(Sensors.read([.appMemory]).apps, since: old, seconds: 0.4, cores: 1, busy: nil)
     // In seconds, and not in the units of the chip: 40 times less.
     #expect(x > 0 && (loads.first?.percent ?? 0) > 50)
