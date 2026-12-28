@@ -109,7 +109,7 @@ private struct FakeMole {
     let files = FilesModel(home: mole.folder, defaults: defaults), ai = AIModel(home: mole.folder, root: mole.folder), trash = Trash(files: files, ai: ai) { $0 }
     let keeper = Keeper(app: mole.folder, folder: mole.folder) { _ in true }
     let view = ZStack { HeroView(height: 160, isNarrow: false, stage: nil); SettingsMenu() }
-        .environment(model).environment(files).environment(ai).environment(trash).environment(Installers(ai: ai, trash: trash, defaults: defaults)).environment(keeper).environment(DaysModel()).environment(MapModel()).defaultAppStorage(defaults)
+        .environment(model).environment(files).environment(ai).environment(trash).environment(Installers(ai: ai, trash: trash, defaults: defaults)).environment(keeper).environment(OwnUpdate(defaults: defaults, isBusy: { false })).environment(DaysModel()).environment(MapModel()).defaultAppStorage(defaults)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .titled, backing: .buffered, defer: false)
     window.contentView = NSHostingView(rootView: view)
     func escape() async throws -> Bool {

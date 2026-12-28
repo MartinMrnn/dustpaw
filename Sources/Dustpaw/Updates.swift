@@ -56,9 +56,13 @@ struct Updates: Sendable {
     let starter: Starter
     var ask: Ask = Updates.online
 
-    static let online: Ask = { url in
+    /// By default, a request also gives the version of macOS and the languages of its user.
+    static var settings: URLSessionConfiguration {
         let settings = URLSessionConfiguration.ephemeral
-        (settings.timeoutIntervalForRequest, settings.httpShouldSetCookies) = (15, false)
+        (settings.timeoutIntervalForRequest, settings.httpShouldSetCookies, settings.httpAdditionalHeaders) = (15, false, ["User-Agent": "Dustpaw", "Accept-Language": "en"])
+        return settings
+    }
+    static let online: Ask = { url in
         let (data, answer) = try await URLSession(configuration: settings).data(from: url)
         switch (answer as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return data

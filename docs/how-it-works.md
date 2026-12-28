@@ -34,6 +34,16 @@ The gear at the bottom left, or ⌘, opens them. See `SettingsMenu.swift`.
 
 - **Light**, **Dark** or **System**: System follows your Mac. The menu bar does the same. See `Look.swift`.
 - **Show in menu bar** turns the second app below on or off.
+- At the bottom, the version of Dustpaw, and the next one when there is one.
+
+## New versions of Dustpaw
+
+- Once a day, when you open Dustpaw or come back to it, it asks GitHub for the latest version of this repository. You can also ask in the settings. The request holds the name “Dustpaw” and nothing else: not your version, nor the one of macOS, nor your languages. As for any site, GitHub sees your internet address.
+- It reads one thing in the answer: a version, three numbers. A new one puts a blue dot on the gear. Offline, or without an answer, the last one stays.
+- **Update** does what you would do. With Homebrew: `brew update`, then `brew upgrade dustpaw`. With the script: it runs [install.sh](../install.sh) again, which also updates Mole when Homebrew did not install it. For a Dustpaw that is anywhere else, such as one you built, it only shows the page of the new version.
+- It waits for the end of a scan, a cleanup, an update or a speed test. While it installs, you can’t start one.
+- Then Dustpaw reads the version of the app on the disk. If it is the new one, it opens it and quits. If not, it says why, and the old one goes on.
+- After an update, macOS can ask again for access to your folders. See `OwnUpdate.swift`.
 
 ## When nobody looks
 
