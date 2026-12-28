@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0 · 2026-12-28 · dark mode
+
+- **Dark mode**: Dustpaw follows the look of your Mac, or the one you choose in **Dustpaw > Appearance**: System, Light or Dark. The cat hops, and the new look spreads from its paws. Every page has it, and so does the menu bar (#167)
+- **Keep your Mac awake**: from the menu bar, for 1, 2 or 5 hours, or until you turn it off. The row says how long is left, and the cat opens its eyes. The screen still turns off, and a closed lid still puts a laptop to sleep. On battery, it stops at 10% and tells you (#168)
+- **Clean: your large files and duplicates**: a scan now ends with **Your files**, two lines that open the right list in Files. You choose them there, so they are not in the total, and the way back leads to the same report (#166)
+- **Clean: the button gives the whole amount**: it counts everything you ticked, also what goes to the Trash. It says **Free**, **Clean** or **Move to Trash**, depending on what happens, and the confirmation gives the same amount (#165)
+
 ## 1.13.0 · 2026-12-27 · install without Homebrew
 
 - **Install without Homebrew**: one line in Terminal installs Dustpaw and Mole in your home folder, without an administrator password. The same line updates both. Homebrew still works as before (#159)
