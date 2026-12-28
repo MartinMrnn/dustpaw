@@ -142,7 +142,7 @@ private struct NextStep: View {
     }
 
     private func applyLabel(_ report: Report) -> String {
-        report.action == .clean ? (isEmpty(report) ? "Nothing checked" : report.deletes(model.selection) ? "Free \(report.amount(of: model.selection))…" : "Move to Trash…") : report.count == 1 ? "Apply…" : "Apply all…"
+        report.action == .clean ? report.call(model.selection) : report.count == 1 ? "Apply…" : "Apply all…"
     }
     private func isEmpty(_ report: Report) -> Bool { report.action == .clean && !report.deletes(model.selection) && report.binned(model.selection).isEmpty }
 }

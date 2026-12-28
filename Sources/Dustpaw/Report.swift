@@ -68,11 +68,19 @@ struct Report: Codable, Identifiable {
     /// What goes to the Trash.
     func binned(_ picks: Set<Pick>) -> [Row] { own.filter(\.canGo).compactMap { row in row.only { picks.contains(Pick(card: row.name, file: $0.name)) } } }
 
-    /// Mole's own total when everything goes, else the sum of what is ticked.
+    /// Everything ticked: what Mole deletes, by its own total when all of it goes, and what goes to the Trash.
     func amount(of picks: Set<Pick>) -> String {
-        let kept = kept(without: picks)
-        guard isPickable, !kept.isEmpty else { return total ?? "these caches" }
-        return Dustpaw.bytes(choices.reduce(0) { $0 + $1.bytes } - kept.reduce(0) { $0 + $1.bytes })
+        let bin = binned(picks).reduce(0) { $0 + $1.bytes }, kept = kept(without: picks)
+        if kept.isEmpty, bin == 0, let total { return total }
+        let found = kept.isEmpty && total != nil ? bytes : choices.reduce(0) { $0 + $1.bytes }
+        return Dustpaw.bytes(found - kept.reduce(0) { $0 + $1.bytes } + bin)
+    }
+    /// The button that cleans.
+    func call(_ picks: Set<Pick>) -> String {
+        let hasBin = !binned(picks).isEmpty
+        guard deletes(picks) else { return hasBin ? "Move \(amount(of: picks)) to Trash…" : "Nothing checked" }
+        // The Trash frees nothing until it is emptied.
+        return "\(hasBin ? "Clean" : "Free") \(amount(of: picks))…"
     }
     /// The cards, with only what stays in them.
     func kept(without picks: Set<Pick>) -> [Row] {

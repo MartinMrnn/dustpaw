@@ -723,7 +723,7 @@ final class Model {
             if isOld { return Mood(level: .asleep, act: .clean, title: "\(total) found.", detail: old) }
             guard isPending else { return Mood(level: .asleep, act: .clean, title: "\(total) to free up.", detail: "\(old) Scan again to clean.") }
             let effect = report.block(.notice)?.bytes ?? 0
-            if bin > 0 { return Mood(level: .busy, act: .asking, title: "\(total) to free up.", detail: "\(report.deletes(selection) ? "\(report.amount(of: selection)) to delete, " : "")\(bytes(bin)) to the Trash.") }
+            if bin > 0 { return Mood(level: .busy, act: .asking, title: "\(total) to free up.", detail: "\(report.deletes(selection) ? "\(report.amount(of: selection.intersection(report.picks()))) to delete, " : "")\(bytes(bin)) to the Trash.") }
             return Mood(level: .busy, act: .asking, title: "\(total) to free up.",
                         detail: effect < 1e6 ? "All of it is safe to delete." : "\(bytes(report.block(.safe)?.bytes ?? 0)) safe to delete, \(bytes(effect)) with a side effect.")
         case (.optimize, true):

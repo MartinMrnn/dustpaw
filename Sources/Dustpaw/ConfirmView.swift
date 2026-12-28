@@ -10,9 +10,14 @@ struct ConfirmView: View {
     private var deleted: [Report.Row] { report.choices.flatMap(\.rows).filter { !report.isPickable || $0.picks.contains(where: model.selection.contains) } }
     private var binned: [Report.Row] { report.own.filter { $0.canGo && $0.picks.contains(where: model.selection.contains) } }
 
+    private var title: String {
+        let amount = report.amount(of: model.selection)
+        return deleted.isEmpty ? "Move \(amount) to the Trash?" : binned.isEmpty ? "Delete \(amount)?" : "Clean \(amount)?"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(deleted.isEmpty ? "Move \(bytes(report.binned(model.selection).reduce(0) { $0 + $1.bytes })) to the Trash?" : "Delete \(report.amount(of: model.selection))?").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+            Text(title).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
             group("Deleted for good", .circleXSolid, Mood.Level.critical.fill, deleted, isPartial: report.isPickable)
             group("Moved to the Trash", .trash, Theme.secondary, binned, isPartial: true)
             Text("Your installed apps stay.").font(Theme.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity)
