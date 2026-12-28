@@ -5,7 +5,8 @@ import IOKit
 enum Sensors {
     struct Heat: Equatable { let chip: Double; let storage: Double?; let battery: Double? }
     /// `path`: the app itself, for its icon. nil for a plain program.
-    struct App: Equatable { let name: String; var bytes: Double; let path: String? }
+    /// `time`: what it took of the processor since it started, in seconds.
+    struct App: Equatable { let name: String; var bytes: Double; let path: String?; var time = 0.0 }
     struct Reading { var heat: Heat?; var graphics: Double?; var apps: [App] = [] }
 
     /// 60 ms for the three: never on the main thread.
@@ -77,18 +78,38 @@ enum Sensors {
     // MARK: memory by app
 
     /// An app is many processes, up to dozens for a browser: together, they say what it really takes.
-    static func apps(_ processes: [(path: String, bytes: Double)]) -> [App] {
+    static func apps(_ processes: [(path: String, bytes: Double, time: Double)]) -> [App] {
         var apps: [String: App] = [:]
         for process in processes where !process.path.isEmpty {
             let app = process.path.range(of: ".app/").map { String(process.path[..<$0.lowerBound]) }
             let name = String((app ?? process.path).split(separator: "/").last ?? "")
-            apps[name, default: App(name: name, bytes: 0, path: app.map { $0 + ".app" })].bytes += process.bytes
+            var one = apps[name] ?? App(name: name, bytes: 0, path: app.map { $0 + ".app" })
+            one.bytes += process.bytes
+            one.time += process.time
+            apps[name] = one
         }
         return apps.values.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
     }
 
+    /// What each app took of the whole processor between two readings, in percent. "macOS" is the rest: it does not answer for its own processes.
+    static func loads(_ now: [App], since old: [App], seconds: Double, cores: Int, busy: Double?) -> [(app: App, percent: Double)] {
+        guard seconds > 0 else { return [] }
+        let before = Dictionary(old.map { ($0.name, $0.time) }) { $1 }
+        var loads = now.compactMap { app in before[app.name].map { (app: app, percent: max(0, app.time - $0) / seconds / Double(cores) * 100) } }.filter { $0.percent > 0 }
+        let rest = (busy ?? 0) - loads.reduce(0) { $0 + $1.percent }
+        if rest > 0 { loads.append((App(name: "macOS", bytes: 0, path: nil), rest)) }
+        return loads.sorted { ($0.percent, $1.app.name) > ($1.percent, $0.app.name) }
+    }
+
+    /// The chip counts in its own units.
+    private static let second: Double = {
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return 1e9 * Double(base.denom) / Double(base.numer)
+    }()
+
     /// The figure of Activity Monitor. macOS answers for the user's own processes only.
-    private static func processes() -> [(path: String, bytes: Double)] {
+    private static func processes() -> [(path: String, bytes: Double, time: Double)] {
         // Room for the ones that start in between.
         var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
@@ -97,7 +118,7 @@ enum Sensors {
             let answer = withUnsafeMutablePointer(to: &usage) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
             var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
             guard answer == 0, proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
-            return (String(cString: path), Double(usage.ri_phys_footprint))
+            return (String(cString: path), Double(usage.ri_phys_footprint), (Double(usage.ri_user_time) + Double(usage.ri_system_time)) / second)
         }
     }
 }

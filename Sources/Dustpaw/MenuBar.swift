@@ -56,16 +56,16 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         isOpening = true
         // A few milliseconds. Before the window, or a tile would come after the others.
         Task {
-            let first = await Vitals.read(since: nil)
+            let first = await Vitals.read(for: Set(BarWidget.allCases), since: nil)
             isOpening = false
             open(first)
         }
     }
 
-    private func open(_ first: (vitals: Vitals, ticks: Vitals.Ticks?)) {
+    private func open(_ first: (vitals: Vitals, counts: Vitals.Counts)) {
         test.reload()
         hideNote()
-        guard let panel = window(LiveBar(test: test, awake: awake, vitals: first.vitals, ticks: first.ticks, open: { [weak self] in self?.openDustpaw() }, quit: { NSApp.terminate(nil) })) else { return }
+        guard let panel = window(LiveBar(test: test, awake: awake, vitals: first.vitals, ticks: first.counts, open: { [weak self] in self?.openDustpaw() }, quit: { NSApp.terminate(nil) })) else { return }
         panel.shut = { [weak self] in self?.close() }
         panel.makeKeyAndOrderFront(nil)
         item?.button?.highlight(true)
@@ -141,7 +141,7 @@ enum CatHead {
 private struct LiveBar: View {
     let test: SpeedTest, awake: Awake
     @State var vitals: Vitals
-    @State var ticks: Vitals.Ticks?
+    @State var ticks: Vitals.Counts
     let open: () -> Void, quit: () -> Void
     @State private var apps: [Sensors.App] = []
     @State private var isMemory = false
@@ -153,7 +153,7 @@ private struct LiveBar: View {
                 var pause = 0.3
                 while true {
                     do { try await Task.sleep(for: .seconds(pause)) } catch { return }
-                    (vitals, ticks) = await Vitals.read(since: ticks)
+                    (vitals, ticks) = await Vitals.read(for: Set(BarWidget.allCases), since: ticks)
                     pause = 2
                 }
             }

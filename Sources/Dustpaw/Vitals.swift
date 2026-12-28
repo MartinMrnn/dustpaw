@@ -1,7 +1,7 @@
 import Foundation
 import IOKit.ps
 
-/// What the menu bar shows. Read from macOS without Mole: this one is always there, so it has to stay small.
+/// What the menu bar shows. Read from macOS without Mole: this one is always there, so it has to stay small. 0 or nil for what nobody asked for.
 struct Vitals: Equatable, Sendable {
     struct Power: Equatable, Sendable {
         let percent: Double, isPlugged: Bool, isCharging: Bool
@@ -24,6 +24,19 @@ struct Vitals: Equatable, Sendable {
     let heat: Double?
     /// nil without a battery.
     let power: Power?
+    /// nil at the first reading, and offline.
+    var traffic: Traffic?
+    /// The ones that can leave, without the one of this Mac.
+    var disks: [Disk] = []
+    /// The first one to run out comes first.
+    var devices: [Device] = []
+
+    /// In bytes per second.
+    struct Traffic: Equatable, Sendable { let down: Double, up: Double }
+    struct Disk: Equatable, Sendable { let name: String, path: String, free: Double, size: Double }
+    struct Device: Equatable, Sendable {
+        let name: String, kind: String, percent: Double
+    }
 
     /// What the processor did since it started. Only the difference between two of them says something.
     struct Ticks: Sendable {
@@ -31,15 +44,128 @@ struct Vitals: Equatable, Sendable {
         func busy(since old: Ticks) -> Double? { all > old.all && busy >= old.busy ? (busy - old.busy) / (all - old.all) * 100 : nil }
     }
 
-    /// A few milliseconds, off the main thread.
-    static func read(since old: Ticks?) async -> (vitals: Vitals, ticks: Ticks?) {
+    struct Bytes: Equatable, Sendable { let down: UInt32, up: UInt32 }
+    /// What says nothing alone, only next to an older one.
+    struct Counts: Sendable {
+        let date: ContinuousClock.Instant
+        var ticks: Ticks?
+        /// For each way out of this Mac.
+        var bytes: [String: Bytes] = [:]
+
+        /// A counter that started again counts for nothing: it happens every 4 GB too.
+        func traffic(since old: Counts) -> Traffic? {
+            let seconds = (date - old.date) / .seconds(1)
+            guard seconds > 0, !bytes.isEmpty else { return nil }
+            var down = 0.0, up = 0.0
+            for (name, now) in bytes {
+                guard let before = old.bytes[name] else { continue }
+                if now.down > before.down { down += Double(now.down - before.down) }
+                if now.up > before.up { up += Double(now.up - before.up) }
+            }
+            return Traffic(down: down / seconds, up: up / seconds)
+        }
+    }
+
+    /// A few milliseconds, off the main thread, and only what the widgets need. The battery always: it can stop "Keep awake".
+    static func read(for widgets: Set<BarWidget>, since old: Counts?) async -> (vitals: Vitals, counts: Counts) {
+        let now = Counts(date: .now, ticks: widgets.contains(.processor) ? ticks() : nil, bytes: widgets.contains(.network) ? network().bytes : [:])
+        let room = widgets.contains(.storage) ? storage() : (free: 0, disk: 0), hasMemory = widgets.contains(.memory)
+        let memory = hasMemory ? Double(ProcessInfo.processInfo.physicalMemory) : 0
+        return (Vitals(free: room.free, disk: room.disk, used: hasMemory ? memory - unused() : 0, memory: memory, pressure: hasMemory ? pressure() : nil,
+                       busy: old?.ticks.flatMap { now.ticks?.busy(since: $0) }, heat: widgets.contains(.processor) ? Sensors.read([.temperature]).heat?.chip : nil, power: power(),
+                       traffic: old.flatMap(now.traffic), disks: widgets.contains(.storage) ? disks() : []), now)
+    }
+
+    // MARK: storage
+
+    private static func storage() -> (free: Double, disk: Double) {
         // As in the Finder: with what macOS empties by itself when it needs the room.
         let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey])
-        let memory = Double(ProcessInfo.processInfo.physicalMemory), now = ticks()
         // 0 where macOS does not keep that count.
         let free = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? Double($0) : nil } ?? Double(values?.volumeAvailableCapacity ?? 0)
-        return (Vitals(free: free, disk: Double(values?.volumeTotalCapacity ?? 0), used: memory - unused(), memory: memory, pressure: pressure(),
-                       busy: old.flatMap { now?.busy(since: $0) }, heat: Sensors.read([.temperature]).heat?.chip, power: power()), now)
+        return (free, Double(values?.volumeTotalCapacity ?? 0))
+    }
+    /// Its size is asked from the disk itself: nothing on it is opened.
+    private static func disks() -> [Disk] {
+        let first: Set<URLResourceKey> = [.volumeIsLocalKey, .volumeIsRootFileSystemKey, .volumeIsInternalKey, .volumeIsEjectableKey], then: Set<URLResourceKey> = [.volumeLocalizedNameKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey]
+        return (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: .skipHiddenVolumes) ?? []).compactMap { url in
+            // A server that does not answer would stop everything: only what is plugged in.
+            guard let facts = try? url.resourceValues(forKeys: first), facts.volumeIsLocal == true,
+                  canLeave(isRoot: facts.volumeIsRootFileSystem == true, isInternal: facts.volumeIsInternal, isEjectable: facts.volumeIsEjectable == true),
+                  let disk = try? url.resourceValues(forKeys: then), let size = disk.volumeTotalCapacity, size > 0 else { return nil }
+            return Disk(name: disk.volumeLocalizedName ?? url.lastPathComponent, path: url.path, free: Double(disk.volumeAvailableCapacity ?? 0), size: Double(size))
+        }
+    }
+    /// macOS does not always say that a disk image is outside, nor that a USB disk can be ejected.
+    static func canLeave(isRoot: Bool, isInternal: Bool?, isEjectable: Bool) -> Bool { !isRoot && (isEjectable || isInternal == false) }
+
+    // MARK: network
+
+    /// The cables and the Wi-Fi: a VPN goes through them, and would count twice. The address is the one of the first that has one.
+    static func network() -> (bytes: [String: Bytes], address: String?) {
+        var list: UnsafeMutablePointer<ifaddrs>?, bytes: [String: Bytes] = [:], addresses: [String: String] = [:]
+        guard getifaddrs(&list) == 0 else { return ([:], nil) }
+        defer { freeifaddrs(list) }
+        var next = list
+        while let one = next?.pointee {
+            next = one.ifa_next
+            guard let address = one.ifa_addr, one.ifa_flags & UInt32(IFF_RUNNING) != 0 else { continue }
+            let name = String(cString: one.ifa_name)
+            guard name.hasPrefix("en") else { continue }
+            if address.pointee.sa_family == UInt8(AF_LINK), let data = one.ifa_data?.assumingMemoryBound(to: if_data.self).pointee {
+                bytes[name] = Bytes(down: data.ifi_ibytes, up: data.ifi_obytes)
+            } else if address.pointee.sa_family == UInt8(AF_INET) {
+                var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 { addresses[name] = String(cString: text) }
+            }
+        }
+        // Without an address, nothing goes through.
+        return (bytes.filter { addresses[$0.key] != nil }, addresses.min { $0.key < $1.key }?.value)
+    }
+
+    // MARK: what takes longer
+
+    /// About 0.1 s. Mole asks the same tool: no permission.
+    static func devices() async -> [Device] { await profile("SPBluetoothDataType").map(devices) ?? [] }
+    static func devices(_ json: Data) -> [Device] {
+        let parts = (try? JSONSerialization.jsonObject(with: json) as? [String: Any])?["SPBluetoothDataType"] as? [[String: Any]] ?? []
+        let found = parts.flatMap { $0["device_connected"] as? [[String: Any]] ?? [] }.flatMap { $0 }
+        return found.compactMap { name, facts in
+            guard let facts = facts as? [String: Any] else { return nil }
+            // The first ear to run out counts. The case has its own light.
+            let levels = ["Main", "Left", "Right"].compactMap { percent(facts["device_batteryLevel\($0)"]) }
+            return levels.min().map { Device(name: name, kind: facts["device_minorType"] as? String ?? name, percent: $0) }
+        }
+        .sorted { ($0.percent, $0.name) < ($1.percent, $1.name) }
+    }
+    /// The capacity that macOS shows: the one of the battery itself is a few points lower.
+    static func capacity() async -> Double? { await profile("SPPowerDataType").flatMap(capacity) }
+    static func capacity(_ json: Data) -> Double? {
+        let parts = (try? JSONSerialization.jsonObject(with: json) as? [String: Any])?["SPPowerDataType"] as? [[String: Any]] ?? []
+        return parts.lazy.compactMap { percent(($0["sppower_battery_health_info"] as? [String: Any])?["sppower_battery_health_maximum_capacity"]) }.first
+    }
+    private static func percent(_ value: Any?) -> Double? { (value as? String)?.firstMatch(of: /\d+/).flatMap { Double($0.output) } }
+    private static func profile(_ part: String) async -> Data? {
+        await within(.seconds(1)) { try? await Data(Mole.output([part, "-json"], executable: "/usr/sbin/system_profiler").utf8) }
+    }
+    /// The panel does not wait for a tool that is stuck.
+    static func within<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async -> T?) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
+            group.addTask(operation: work)
+            group.addTask { try? await Task.sleep(for: limit); return nil }
+            defer { group.cancelAll() }
+            return await group.next() ?? nil
+        }
+    }
+
+    /// What this Mac uses now, in watts, and how many times its battery was charged.
+    static func use() -> (watts: Double?, cycles: Int?) {
+        let battery = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard battery != 0 else { return (nil, nil) }
+        defer { IOObjectRelease(battery) }
+        func fact(_ name: String) -> Any? { IORegistryEntryCreateCFProperty(battery, name as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+        let load = (fact("PowerTelemetryData") as? [String: Any])?["SystemLoad"] as? Double
+        return (load.flatMap { $0 > 0 ? $0 / 1000 : nil }, fact("CycleCount") as? Int)
     }
 
     private static let host = mach_host_self()

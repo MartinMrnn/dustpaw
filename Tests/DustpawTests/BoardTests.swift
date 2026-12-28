@@ -151,8 +151,8 @@ private let center = { (spot: Int, size: Int) in Board.Place(spot: spot, size: s
 }
 
 @Test func anAppCountsAllItsProcesses() {
-    let apps = Sensors.apps([("/Applications/Web.app/Contents/MacOS/Web", 100), ("/usr/libexec/helperd", 250), ("/Applications/Web.app/Contents/Frameworks/Web Helper.app/Contents/MacOS/Web Helper", 200), ("", 900)])
-    #expect(apps == [.init(name: "Web", bytes: 300, path: "/Applications/Web.app"), .init(name: "helperd", bytes: 250, path: nil)], "its icon is the one of the outer app")
+    let apps = Sensors.apps([("/Applications/Web.app/Contents/MacOS/Web", 100, 4), ("/usr/libexec/helperd", 250, 1), ("/Applications/Web.app/Contents/Frameworks/Web Helper.app/Contents/MacOS/Web Helper", 200, 3), ("", 900, 9)])
+    #expect(apps == [.init(name: "Web", bytes: 300, path: "/Applications/Web.app", time: 7), .init(name: "helperd", bytes: 250, path: nil, time: 1)], "its icon is the one of the outer app")
 }
 
 @Test func thisMacAnswers() async {

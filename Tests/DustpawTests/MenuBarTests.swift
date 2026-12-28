@@ -21,9 +21,73 @@ import Testing
 }
 
 @Test func thisMacCanBeRead() async {
-    let now = await Vitals.read(since: nil)
+    let now = await Vitals.read(for: [.storage, .memory, .network], since: nil)
     #expect(now.vitals.disk > 1e9 && now.vitals.free > 0 && now.vitals.free < now.vitals.disk)
     #expect(now.vitals.memory > 1e9 && now.vitals.used > 0 && now.vitals.used < now.vitals.memory)
+    #expect(now.vitals.traffic == nil && now.vitals.heat == nil, "it takes two readings, and nobody asked for the heat")
+    let none = await Vitals.read(for: [], since: now.counts)
+    #expect(none.vitals.disk == 0 && none.vitals.used == 0 && none.vitals.busy == nil && none.vitals.traffic == nil)
+}
+
+@Test func theNetworkIsCountedBetweenTwoReadings() {
+    let start = ContinuousClock.now
+    func counts(_ seconds: Double, _ cables: [String: Vitals.Bytes]) -> Vitals.Counts { .init(date: start + .seconds(seconds), bytes: cables) }
+    let old = counts(0, ["en0": .init(down: 1000, up: 500), "en5": .init(down: 4_000_000_000, up: 10)])
+    #expect(counts(2, ["en0": .init(down: 5000, up: 700), "en5": .init(down: 4_000_002_000, up: 10)]).traffic(since: old) == .init(down: 3000, up: 100))
+    // A counter that starts again, and a cable that was not there: silence, never a huge speed.
+    #expect(counts(2, ["en0": .init(down: 10, up: 900), "en5": .init(down: 7, up: 10), "en7": .init(down: 900_000, up: 900_000)]).traffic(since: old) == .init(down: 0, up: 200))
+    #expect(counts(0, [:]).traffic(since: old) == nil && counts(2, [:]).traffic(since: old) == nil, "offline")
+}
+
+@Test func theFirstDeviceToRunOutComesFirst() {
+    let said = #"""
+    {"SPBluetoothDataType":[{"controller_properties":{"controller_state":"attrib_on"},
+      "device_connected":[{"Desk mouse":{"device_batteryLevelMain":"64%","device_minorType":"Mouse"}},
+        {"Buds":{"device_batteryLevelCase":"3%","device_batteryLevelLeft":"40 %","device_batteryLevelRight":"18%","device_minorType":"Headphones"}},
+        {"Speaker":{"device_minorType":"Speaker"}}],
+      "device_not_connected":[{"Old mouse":{"device_batteryLevelMain":"1%"}}]}]}
+    """#
+    #expect(Vitals.devices(Data(said.utf8)) == [.init(name: "Buds", kind: "Headphones", percent: 18), .init(name: "Desk mouse", kind: "Mouse", percent: 64)], "a case is not what stops the music")
+    #expect(Vitals.devices(Data("{}".utf8)).isEmpty && Vitals.devices(Data()).isEmpty && Vitals.devices(Data(#"{"SPBluetoothDataType":[{}]}"#.utf8)).isEmpty)
+}
+
+@Test func aSlowAnswerIsNotWaitedFor() async {
+    let start = ContinuousClock.now
+    let late = await Vitals.within(.milliseconds(50)) { () -> Int? in try? await Task.sleep(for: .seconds(20)); return 1 }
+    #expect(late == nil && ContinuousClock.now - start < .seconds(5))
+    let soon = await Vitals.within(.seconds(20)) { 1 }
+    #expect(soon == 1)
+}
+
+@Test func theAppsAddUpToTheProcessor() {
+    func app(_ name: String, _ time: Double) -> Sensors.App { .init(name: name, bytes: 0, path: nil, time: time) }
+    let old = [app("Video", 100), app("Web", 50), app("Gone", 9)], now = [app("Video", 108), app("Web", 51), app("New", 0.4), app("Quiet", 3)]
+    // Two seconds of eight cores.
+    let loads = Sensors.loads(now, since: old, seconds: 2, cores: 8, busy: 62.5)
+    #expect(loads.map(\.app.name) == ["Video", "Web", "macOS"], "a new one had no first reading")
+    #expect(loads.map(\.percent) == [50, 6.25, 6.25])
+    #expect(Sensors.loads(now, since: old, seconds: 2, cores: 8, busy: 40).map(\.app.name) == ["Video", "Web"], "never less than nothing")
+    #expect(Sensors.loads(now, since: old, seconds: 0, cores: 8, busy: 40).isEmpty)
+}
+
+@Test func thisProgramUsesTheProcessor() async throws {
+    let old = Sensors.read([.appMemory]).apps, start = ContinuousClock.now
+    var x = 1.0
+    while ContinuousClock.now - start < .milliseconds(400) { x = sin(x) + 1 }
+    let loads = Sensors.loads(Sensors.read([.appMemory]).apps, since: old, seconds: 0.4, cores: 1, busy: nil)
+    // In seconds, and not in the units of the chip: 40 times less.
+    #expect(x > 0 && (loads.first?.percent ?? 0) > 50)
+}
+
+@Test func theHealthOfTheBatteryIsTheOneOfMacOS() {
+    let said = #"{"SPPowerDataType":[{"_name":"spbattery_information","sppower_battery_health_info":{"sppower_battery_cycle_count":112,"sppower_battery_health":"Good","sppower_battery_health_maximum_capacity":"96 %"}},{"_name":"other"}]}"#
+    #expect(Vitals.capacity(Data(said.utf8)) == 96 && Vitals.capacity(Data()) == nil)
+}
+
+@Test func onlyADiskThatCanLeaveIsListed() {
+    #expect(Vitals.canLeave(isRoot: false, isInternal: false, isEjectable: false) && Vitals.canLeave(isRoot: false, isInternal: nil, isEjectable: true))
+    #expect(!Vitals.canLeave(isRoot: true, isInternal: true, isEjectable: false) && !Vitals.canLeave(isRoot: false, isInternal: true, isEjectable: false))
+    #expect(!Vitals.canLeave(isRoot: true, isInternal: false, isEjectable: true), "a Mac that starts from an external disk")
 }
 
 /// What launchctl was asked, and nothing done.
