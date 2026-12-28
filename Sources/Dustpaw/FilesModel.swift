@@ -28,6 +28,8 @@ final class FilesModel {
     private(set) var changes = 0
     /// What the first reading has found so far: someone waits for that one, and sees the places grow.
     private(set) var early: [FileItem] = []
+    /// What the places and their lists show.
+    var items: [FileItem] { scan?.items ?? early }
     /// What the page shows.
     enum Cut: String, CaseIterable { case all = "All files", large = "Large", twice = "Duplicates" }
     var cut = Cut.all { didSet { if cut == .twice, oldValue != .twice { read(olderThan: 3600) } } }
