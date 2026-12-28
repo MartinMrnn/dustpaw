@@ -7,9 +7,10 @@ struct Vitals: Equatable, Sendable {
         let percent: Double, isPlugged: Bool, isCharging: Bool
         /// Until it is empty, or full. nil while macOS counts.
         let minutes: Int?
+        var isAlmostEmpty: Bool { Mark.battery(percent, isPlugged: isPlugged) == .critical }
 
         var line: String {
-            let time = minutes.map { $0 < 60 ? "\($0)m" : "\($0 / 60)h \($0 % 60)m" }
+            let time = minutes.map(hoursAndMinutes)
             if isCharging { return time.map { "Full in \($0)" } ?? "Charging" }
             return isPlugged ? percent >= 99 ? "On power, full" : "On power" : time.map { "\($0) left" } ?? "On battery"
         }
@@ -63,7 +64,7 @@ struct Vitals: Equatable, Sendable {
     }
     /// 1 is normal.
     static func pressure(_ level: Int32) -> Mood.Level? { level == 4 ? .critical : level == 2 ? .warning : nil }
-    private static func power() -> Power? {
+    static func power() -> Power? {
         guard let all = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(all)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         return list.lazy.compactMap { (IOPSGetPowerSourceDescription(all, $0)?.takeUnretainedValue() as? [String: Any]).flatMap(power) }.first
     }
@@ -73,3 +74,6 @@ struct Vitals: Equatable, Sendable {
         return Power(percent: Double(now) / Double(most) * 100, isPlugged: facts["Power Source State"] as? String == "AC Power", isCharging: isCharging, minutes: minutes > 0 ? minutes : nil)
     }
 }
+
+/// "6h 42m"
+func hoursAndMinutes(_ minutes: Int) -> String { minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m" }
