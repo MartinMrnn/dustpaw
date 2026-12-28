@@ -186,7 +186,9 @@ private let docker = "Library/Containers/com.docker.docker/Data"
     #expect(model.question?.name == "Docker data" && model.question?.text == "Images, containers and volumes. May hold your databases." && model.question?.bytes == 8.61e9)
     model.include(try #require(model.question)); model.question = nil
     #expect(model.selection == cache.union([pick]) && model.mood.detail == "1.42\u{00A0}GB to delete, 8.61\u{00A0}GB to the Trash.")
-    #expect(report.amount(of: model.selection) == "1.42GB" || report.amount(of: model.selection) == "1.42\u{00A0}GB", "the Trash is not counted as freed")
+    #expect(report.amount(of: model.selection) == "10.03\u{00A0}GB", "everything ticked, wherever it goes")
+    #expect(report.call(model.selection) == "Clean 10.03\u{00A0}GB…", "the Trash frees nothing until it is emptied")
+    #expect(report.call(cache) == "Free 1.42\u{00A0}GB…" && report.call([pick]) == "Move 8.61\u{00A0}GB to Trash…" && report.call([]) == "Nothing checked")
     model.toggle([pick])
     #expect(model.question == nil && model.selection == cache, "unticking asks nothing")
     // Its app is open.

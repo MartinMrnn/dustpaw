@@ -140,6 +140,10 @@ private func covers(_ rules: [String], _ path: String) -> Bool { rules.contains 
     // Mole gave no list: all or nothing.
     let blind = Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · 3.56GB dry\n=====\nPotential space: 3.56GB\n====="))
     #expect(blind.canApply && !blind.isPickable && blind.amount(of: []) == "3.56\u{00A0}GB")
+    // With something of the user's: Mole's total, and what goes to the Trash.
+    let docker = Report.Row(name: "Docker data", text: "", bytes: 1e9, files: [.init(name: "Docker data", bytes: 1e9, parts: [], canGo: true)])
+    let both = Report(run(.clean, "➤ Browsers\n  ○ Chrome cache · 3.56GB dry\n=====\nPotential space: 3.56GB\n====="), yours: [docker])
+    #expect(!both.isPickable && both.amount(of: []) == "3.56\u{00A0}GB" && both.amount(of: Set(docker.picks)) == "4.56\u{00A0}GB")
 }
 
 /// Written by 1.4.2: it opens, and cannot be applied since it does not say which files it holds.
