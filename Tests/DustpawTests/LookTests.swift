@@ -38,3 +38,21 @@ import Testing
 @MainActor @Test func aShadowNeverGlows() {
     #expect(contrast(Theme.shadow, .black, .darkAqua) == 1)
 }
+
+@Test func theLookIsTheOneOfTheMacUntilAChoice() {
+    let name = "look-\(UUID())", defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    #expect(Look.saved(in: defaults) == .system && Look.system.appearance == nil)
+    defaults.set("Dark", forKey: Look.key)
+    #expect(Look.saved(in: defaults) == .dark && Look.dark.appearance?.name == .darkAqua && Look.light.appearance?.name == .aqua)
+    defaults.set("Sepia", forKey: Look.key)
+    #expect(Look.saved(in: defaults) == .system, "from a later version")
+}
+
+@Test func theWaveReachesEveryCorner() {
+    let room = CGSize(width: 1080, height: 770)
+    for origin in [CGPoint.zero, CGPoint(x: 0, y: 770), CGPoint(x: 540, y: 385), CGPoint(x: 1000, y: 100)] {
+        let reach = LookChange.reach(from: origin, in: room)
+        for corner in [CGPoint.zero, CGPoint(x: 1080, y: 0), CGPoint(x: 0, y: 770), CGPoint(x: 1080, y: 770)] { #expect(reach > hypot(corner.x - origin.x, corner.y - origin.y)) }
+    }
+}

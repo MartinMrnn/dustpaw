@@ -19,6 +19,7 @@ struct DustpawApp: App {
     @State private var welcome: Welcome
     @State private var speed = SpeedTest()
     @State private var keeper = Keeper()
+    @AppStorage(Look.key) private var look = Look.system
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -52,6 +53,7 @@ struct DustpawApp: App {
                 // A test can have run in the menu bar.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in speed.reload() }
                 .task { await keeper.refresh() }
+                .onChange(of: look) { NSApp.appearance = look.appearance }
                 .alert(keeper.failure ?? "", isPresented: Binding { keeper.failure != nil } set: { if !$0 { keeper.failure = nil } }) {}
         }
         .windowStyle(.hiddenTitleBar)
@@ -59,6 +61,7 @@ struct DustpawApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 Toggle("Show in menu bar", isOn: Binding { keeper.isOn } set: { isOn in Task { await keeper.turn(on: isOn) } })
+                Picker("Appearance", selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.rawValue) } }
             }
             CommandGroup(before: .toolbar) {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn)
@@ -86,6 +89,12 @@ struct DustpawApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: Model?
     var installers: Installers?
+    private var change: LookChange?
+    /// Before the window: it opens in the chosen look.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = Look.saved(in: .standard).appearance
+        change = LookChange()
+    }
     /// An installer stopped halfway would leave half a tool.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let installers, installers.isRunning else { return .terminateNow }

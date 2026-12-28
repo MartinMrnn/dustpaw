@@ -52,6 +52,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         (panel.isOpaque, panel.backgroundColor, panel.hasShadow) = (false, .clear, true)
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        // The choice made in Dustpaw.
+        panel.appearance = Look.saved(in: UserDefaults(suiteName: "local.dustpaw") ?? .standard).appearance
         panel.setFrameOrigin(CGPoint(x: min(max(frame.midX - size.width / 2, screen.minX + 8), screen.maxX - size.width - 8), y: frame.minY - size.height - 6))
         panel.shut = { [weak self] in self?.close() }
         panel.makeKeyAndOrderFront(nil)
