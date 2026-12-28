@@ -20,6 +20,8 @@ enum Icon: String, CaseIterable {
     case refresh, settings, panelTop = "panel-top", cpu, memoryStick = "memory-stick", hardDrive = "hard-drive", wifi, batteryLow = "battery-low", batteryMedium = "battery-medium", batteryFull = "battery-full", batteryCharging = "battery-charging", activity, search, check, chevronRight = "chevron-right", arrowDown = "arrow-down", arrowUp = "arrow-up", warningSolid = "warning-solid", circleCheckSolid = "circle-check-solid", circleXSolid = "circle-x-solid", circleMinusSolid = "circle-minus-solid", lockSolid = "lock-solid", handSolid = "hand-solid", sparklesSolid = "sparkles-solid", externalLink = "external-link", folderOpen = "folder-open", trash, expand, layoutDashboard = "layout-dashboard", minus, thermometer, circuitBoard = "circuit-board", layers, arrowDownUp = "arrow-down-up", bluetooth, timer, brushCard = "brush-card", pieChart = "pie-chart", package, cake, info, terminal, gaugeCard = "gauge-card", database, cable, laptop
     /// Settings, 16 pt. Drawn for Dustpaw too.
     case list, star, eyeOff = "eye-off", phone, call, tv, gamepad, broadcast, cloud, cup
+    /// The menu bar, 16 pt. Drawn for Dustpaw too.
+    case mouse, keyboard, headphones, copySmall = "copy-small", wipe, moon
 
     /// Each one is drawn for a single size: shown at another one, it would blur.
     var size: Double { [.gauge, .appWindow, .hardDriveMenu, .clock, .copy, .brush, .brushSolid, .sliders, .history, .messages, .folderGit, .terminalMenu, .folder, .video, .document, .photo, .music, .globe, .dots, .toolbox, .plug, .person, .box, .calendar, .map, .code].contains(self) ? 20 : 16 }
@@ -100,6 +102,12 @@ enum Icon: String, CaseIterable {
         .broadcast: ##"<path d="M8 8 H8.01 M5.5 10.5 A3.54 3.54 0 0 1 5.5 5.5 M10.5 5.5 A3.54 3.54 0 0 1 10.5 10.5 M3.4 12.6 A6.5 6.5 0 0 1 3.4 3.4 M12.6 3.4 A6.5 6.5 0 0 1 12.6 12.6"/>"##,
         .cloud: ##"<path d="M4.75 12.25 A3 3 0 0 1 4.6 6.26 A3.75 3.75 0 0 1 11.7 6.9 A2.7 2.7 0 0 1 11.5 12.25 Z"/>"##,
         .cup: ##"<path d="M2.75 6.25 H11.25 V9.75 A3.5 3.5 0 0 1 7.75 13.25 H6.25 A3.5 3.5 0 0 1 2.75 9.75 Z"/><path d="M11.25 7.25 H12 A1.9 1.9 0 0 1 12 11.05 H11.05"/><path d="M5.5 2 V3.75 M8.5 2 V3.75"/>"##,
+        .mouse: ##"<rect x="4.25" y="1.75" width="7.5" height="12.5" rx="3.75"/><path d="M8 4.5 V6.25"/>"##,
+        .keyboard: ##"<rect x="1.25" y="3.75" width="13.5" height="8.5" rx="2"/><path d="M4 6.5 H4.01 M6.7 6.5 H6.71 M9.3 6.5 H9.31 M12 6.5 H12.01 M5 9.5 H11"/>"##,
+        .headphones: ##"<path d="M2.5 10.5 V8 A5.5 5.5 0 0 1 13.5 8 V10.5"/><rect x="1.75" y="9" width="3" height="4.5" rx="1.25"/><rect x="11.25" y="9" width="3" height="4.5" rx="1.25"/>"##,
+        .copySmall: ##"<rect x="5.75" y="5.75" width="8" height="8" rx="2"/><path d="M10.25 3.35 A1.6 1.6 0 0 0 8.65 2.25 H4.25 A2 2 0 0 0 2.25 4.25 V8.65 A1.6 1.6 0 0 0 3.35 10.25"/>"##,
+        .wipe: ##"<path d="M5.6 13.75 H4.6 A1.85 1.85 0 0 1 2.75 11.9 V4.1 A1.85 1.85 0 0 1 4.6 2.25 H11.4 A1.85 1.85 0 0 1 13.25 4.1 V5.5"/><path d="M8.2 13.75 L13.6 8.35 M11.4 13.75 L13.6 11.55 M6.2 10.6 L10.4 6.4"/>"##,
+        .moon: ##"<path d="M13.25 9.6 A5.75 5.75 0 1 1 6.4 2.75 A4.6 4.6 0 0 0 13.25 9.6 Z"/>"##,
         .check: ##"<path d="M2.8 8.41 L4.95 10.56 C5.60 11.21 6.65 11.21 7.30 10.56 L13.2 4.67"/>"##,
         .chevronRight: ##"<path d="M6.12 4.25 L8.69 6.82 C9.34 7.47 9.34 8.52 8.69 9.17 L6.12 11.74"/>"##,
         .arrowDown: ##"<path d="M8.25 3.10 L8.25 12.21 M3.76 8.40 L7.09 11.73 C7.73 12.37 8.76 12.37 9.40 11.73 L12.73 8.40"/>"##,

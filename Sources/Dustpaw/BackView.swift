@@ -83,6 +83,7 @@ struct SwipesBack: ViewModifier {
     /// How far the fingers are, from 0 to 1.
     let move: (Double) -> Void
     let end: (_ isBack: Bool) -> Void
+    @Environment(Model.self) private var model
     @State private var monitor: Any?
 
     func body(content: Content) -> some View {
@@ -93,7 +94,8 @@ struct SwipesBack: ViewModifier {
                 guard NSEvent.isSwipeTrackingFromScrollEventsEnabled, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil,
                       let step = swipe.take(event.phase, x: isForward ? -event.scrollingDeltaX : event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
                 switch step {
-                case .start: if !start() { swipe.give(); return event }
+                // Nothing moves under the widgets of the menu bar.
+                case .start: if model.isArranging || !start() { swipe.give(); return event }
                 case .move(let far): move(far)
                 case .end(let isBack): end(isBack)
                 case .rest: break

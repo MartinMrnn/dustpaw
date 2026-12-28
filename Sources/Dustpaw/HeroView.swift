@@ -111,7 +111,7 @@ struct NextStep: View {
             Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.hasTop ? nil : .cancelAction)
         } else if let action = model.page.action {
             if model.isRunning, let run = model.current {
-                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.isMenuOpen ? nil : .cancelAction).disabled(model.isStopping || model.isMoving)
+                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.isCovered ? nil : .cancelAction).disabled(model.isStopping || model.isMoving)
             } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
                 Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle())
                     // Escape closes the open card first.

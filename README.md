@@ -74,9 +74,11 @@
 
 ## Menu bar
 
-**What matters, without opening the app.** The free storage, the memory and the apps that use it, the temperature, the battery, and the speed of your connection: download, upload, latency, and what it is good for, from video calls to local AI. What needs you turns amber, then red. One click also keeps your Mac awake, for 1, 2 or 5 hours, or until you turn it off. It is there if you say yes, and takes 10 to 30 MB of memory.
+**What matters, without opening the app.** The free storage, the memory, the temperature, the battery, and the speed of your connection: download, upload, latency, and what it is good for, from video calls to local AI. What needs you turns amber, then red. A click opens what is behind a widget: the apps that use the memory or the processor, the health of the battery, the disks to eject. One click also keeps your Mac awake, for 1, 2 or 5 hours, or until you turn it off. It is there if you say yes, and takes 10 to 30 MB of memory.
 
-![The menu bar panel: a speed test under way, its result on a fast cable with a Mac kept awake for 2 hours, and a Mac that runs short on a slower phone](docs/menu-bar.png)
+**Your widgets, in your order.** In the settings, "Menu bar widgets" shows the panel next to what it can hold. Drag in the network, the battery of your mouse and headphones, a black screen and a quiet keyboard to wipe them, or a button that turns the screen off. Drag out what you do not need.
+
+![The menu bar panel: a speed test under way, the network opened with its last 90 seconds, and a panel arranged by hand, with a mouse and a disk that need attention and a Mac kept awake for 2 hours](docs/menu-bar.png)
 
 ## The cat
 

@@ -319,7 +319,7 @@ private struct MenuBarArt: View {
                 Text("14:32").font(Theme.label).monospacedDigit()
             }
             .padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).background(Theme.background.opacity(0.72))
-            BarView(vitals: Self.vitals, speed: speed, apps: [], isMemory: .constant(false))
+            BarView(figures: .init(vitals: Self.vitals, speed: speed), open: .constant(nil))
                 .background { RoundedRectangle(cornerRadius: 18).fill(Theme.background).shadow(color: Theme.shadow.opacity(0.18), radius: 20, y: 12) }
                 .scaleEffect(small, anchor: .topTrailing).frame(width: BarView.width * small, alignment: .topTrailing).padding(.trailing, 34).padding(.top, 33)
         }

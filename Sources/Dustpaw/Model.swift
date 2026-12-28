@@ -111,13 +111,17 @@ final class Model {
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
-    var isEditing = false { didSet { if isEditing { isMenuOpen = false; Task { await sense()() } } } }
+    var isEditing = false { didSet { if isEditing { isMenuOpen = false; isArranging = false; Task { await sense()() } } } }
     /// A widget is held. Set to false, it goes back where it was.
     var isDragging = false
     /// The settings, over the page.
     var isMenuOpen = false
+    /// The widgets of the menu bar, in place of the page.
+    var isArranging = false { didSet { if isArranging { isMenuOpen = false; isEditing = false } } }
     /// Escape closes what is on top first.
-    var hasTop: Bool { card != nil || isMenuOpen }
+    var hasTop: Bool { card != nil || isCovered }
+    /// Under one of the two, a run goes on: Escape does not stop it.
+    var isCovered: Bool { isMenuOpen || isArranging }
 
     /// The run going on, or the one that failed.
     private(set) var run: Run?
@@ -243,6 +247,7 @@ final class Model {
     /// `then` is for what starts on that page: seen from the old one, it would change it on its way out.
     func go(_ page: Page, old report: Report? = nil, then: @escaping () -> Void = {}) {
         isMenuOpen = false
+        isArranging = false
         // A page still on its way in goes first, or it would come after this one.
         let isTurning = heading != self.page
         // An older report is still the history.

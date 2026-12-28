@@ -173,17 +173,17 @@ struct WidgetCard: View {
             rate(.arrowUp, Theme.neutral, second.name, second.values.last ?? 0)
         }
         header(icon) { HStack(spacing: 14) { both } }
-        if isWide { Text("Peak \(speed(peak))").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().padding(.bottom, 2) }
+        if isWide { Text("Peak \(perSecond(peak))").font(Theme.axis).foregroundStyle(Theme.secondary).monospacedDigit().padding(.bottom, 2) }
         else { VStack(alignment: .leading, spacing: 2) { both }.padding(.bottom, 6) }
         // Never under 0.1 MB/s: silence must look silent.
-        Trend(series: [.init(color: Theme.accent, values: first.values, name: "↓ "), .init(color: Theme.neutral, values: second.values, name: "↑ ")], ceiling: max(0.1, peak * 1.1), isWide: isWide, format: speed)
+        Trend(series: [.init(color: Theme.accent, values: first.values, name: "↓ "), .init(color: Theme.neutral, values: second.values, name: "↑ ")], ceiling: max(0.1, peak * 1.1), isWide: isWide, format: perSecond)
             .accessibilityHidden(true)
     }
 
     private func rate(_ icon: Icon, _ color: Color, _ name: String, _ value: Double) -> some View {
         HStack(spacing: 5) {
             IconView(icon).foregroundStyle(color)
-            Text(speed(value)).font(Theme.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            Text(perSecond(value)).font(Theme.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
         .help(name)
         .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue("\(decimal(value)) megabytes per second")
@@ -377,7 +377,8 @@ private struct InfoButton: View {
 func decimal(_ value: Double, _ digits: Int = 1) -> String {
     value.formatted(.number.precision(.fractionLength(digits)).locale(Locale(identifier: "en_US")))
 }
-private func speed(_ value: Double) -> String { "\(decimal(value, value < 10 ? 2 : value < 100 ? 1 : 0)) MB/s" }
+/// In MB/s.
+func perSecond(_ value: Double) -> String { "\(decimal(value, value < 10 ? 2 : value < 100 ? 1 : 0)) MB/s" }
 /// Without a decimal once it no longer matters.
 func megabits(_ value: Double) -> String { value > 0 && value < 9.95 ? decimal(value) : "\(Int(value.rounded()))" }
 func celsius(_ value: Double) -> String { "\(Int(value.rounded())) °C" }
