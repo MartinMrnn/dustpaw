@@ -201,8 +201,8 @@ private struct Strip<Content: View>: View {
                 Text(name).font(.system(size: 12.5, weight: .semibold))
                 Text(text).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
             }
-            .lineLimit(1).accessibilityElement(children: .combine)
-            Spacer(minLength: 4)
+            .lineLimit(1).minimumScaleFactor(0.9).accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
             content
         }
         .padding(.horizontal, 11).frame(maxWidth: .infinity).frame(height: 52)
