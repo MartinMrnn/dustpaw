@@ -70,7 +70,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private func open(_ bar: Bar, _ first: (vitals: Vitals, counts: Vitals.Counts)) {
         test.reload()
         hideNote()
-let figures = BarFigures(vitals: first.vitals, speed: test.face), shown = bar.only(figures.vitals.canShow), height = (item?.button?.window?.screen ?? .main)?.visibleFrame.height ?? 800
+        let figures = BarFigures(vitals: first.vitals, speed: test.face), shown = bar.only(figures.vitals.canShow), height = (item?.button?.window?.screen ?? .main)?.visibleFrame.height ?? 800
         let view = LiveBar(bar: shown, room: shown.room(on: height), test: test, awake: awake, figures: figures, counts: first.counts, use: { [weak self] in self?.use($0) }, launch: { [weak self] in self?.openDustpaw() }, quit: { NSApp.terminate(nil) })
         guard let panel = window(view) else { return }
         panel.shut = { [weak self] in self?.close() }
