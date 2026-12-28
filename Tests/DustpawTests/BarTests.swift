@@ -123,9 +123,18 @@ private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: fram
 
 @Test func holdingEscapeEndsTheWipe() {
     let start = Date(timeIntervalSince1970: 0)
-    func left(_ now: Double, held: Double? = nil) -> Int { Wipe.left(start, held: held.map { start + $0 }, now: start + now) }
+    func left(_ now: Double, held: Double? = nil) -> Int { Wipe.left(start, held: held.map { start + $0 }, hasKeys: true, now: start + now) }
     #expect(left(0) == 30 && left(0.9) == 30 && left(12.5) == 18 && left(30) == 0 && left(90) == 0)
     #expect(left(6, held: 5) == 24 && left(7, held: 5) == 0, "a cloth on the key is not enough")
+}
+
+/// Black screens over an app that still gets the keys: whatever the cloth types would go there, unseen.
+@Test func theWipeEndsWhenTheKeysGoToAnotherApp() {
+    let start = Date(timeIntervalSince1970: 0)
+    func left(_ now: Double, hasKeys: Bool) -> Int { Wipe.left(start, held: nil, hasKeys: hasKeys, now: start + now) }
+    #expect(left(0, hasKeys: false) == 30 && left(0.4, hasKeys: false) == 30, "macOS takes a moment to give them")
+    #expect(left(0.5, hasKeys: false) == 0, "it refused")
+    #expect(left(12, hasKeys: true) == 18 && left(12, hasKeys: false) == 0, "or took them back")
 }
 
 @Test func thePanelOfTheEditorIsAlwaysWhole() {

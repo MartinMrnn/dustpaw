@@ -4,7 +4,8 @@ import SwiftUI
 /// macOS keeps the ones for the sound, the light and the power: taking them would ask for a permission.
 @MainActor
 final class Wipe {
-    nonisolated static let seconds = 30, hold = 2.0
+    /// `wait`: how long macOS may take to give the keys.
+    nonisolated static let seconds = 30, hold = 2.0, wait = 0.5
     private static var now: Wipe?
     private var windows: [NSWindow] = []
     private let state = WipeState()
@@ -35,14 +36,16 @@ final class Wipe {
         work = Task { [weak self] in
             let start = Date()
             while let self, !Task.isCancelled {
-                state.left = Self.left(start, held: state.held)
+                state.left = Self.left(start, held: state.held, hasKeys: NSApp.isActive && windows.contains(where: \.isKeyWindow))
                 if state.left == 0 { return stop() }
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
     }
     /// In seconds. 0 when time is up, or once Escape was held long enough: wiping it is not holding it.
-    nonisolated static func left(_ start: Date, held: Date?, now: Date = .now) -> Int {
+    /// Also when the keys go to another app, that nobody sees: macOS can refuse them, or take them back.
+    nonisolated static func left(_ start: Date, held: Date?, hasKeys: Bool, now: Date = .now) -> Int {
+        if !hasKeys, now.timeIntervalSince(start) >= wait { return 0 }
         if let held, now.timeIntervalSince(held) >= hold { return 0 }
         return max(0, seconds - Int(now.timeIntervalSince(start)))
     }
@@ -53,8 +56,8 @@ final class Wipe {
         windows.forEach { $0.orderOut(nil) }
         windows = []
         Self.now = nil
-        // The app of before takes the keyboard back.
-        guard let before, before != .current else { return }
+        // The app of before takes the keyboard back, unless another one already did.
+        guard NSApp.isActive, let before, before != .current else { return }
         NSApp.yieldActivation(to: before)
         before.activate()
     }
