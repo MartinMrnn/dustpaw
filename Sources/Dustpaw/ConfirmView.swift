@@ -23,7 +23,7 @@ struct ConfirmView: View {
             }
         }
         .padding(18).frame(width: 344)
-        .foregroundStyle(Theme.text).background(.white)
+        .foregroundStyle(Theme.text).background(Theme.background)
     }
 
     @ViewBuilder private func group(_ title: String, _ icon: Icon, _ color: Color, _ rows: [Report.Row], isPartial: Bool) -> some View {
@@ -80,6 +80,6 @@ struct AskView: View {
             .padding(.top, 2)
         }
         .padding(18).frame(width: 308)
-        .foregroundStyle(Theme.text).background(.white)
+        .foregroundStyle(Theme.text).background(Theme.background)
     }
 }

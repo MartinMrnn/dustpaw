@@ -84,7 +84,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         (panel.isOpaque, panel.backgroundColor, panel.hasShadow) = (false, .clear, true)
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.appearance = NSAppearance(named: .aqua)
+        // The choice made in Dustpaw.
+        panel.appearance = Look.saved(in: UserDefaults(suiteName: "local.dustpaw") ?? .standard).appearance
         panel.setFrameOrigin(CGPoint(x: min(max(frame.midX - size.width / 2, screen.minX + 8), screen.maxX - size.width - 8), y: frame.minY - size.height - 6))
         return panel
     }
@@ -208,7 +209,7 @@ struct BarView: View {
         }
         .padding(14).frame(width: Self.width)
         .foregroundStyle(Theme.text)
-        .background(.white, in: .rect(cornerRadius: 18))
+        .background(Theme.background, in: .rect(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.text.opacity(0.12), lineWidth: 0.5) }
     }
 
@@ -260,7 +261,7 @@ struct BarView: View {
                     AppMark(app: app, size: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(app.name).font(Theme.label).lineLimit(1).truncationMode(.middle)
-                        PartsBar(parts: [(app.bytes, Theme.accent)], total: apps[0].bytes, height: 5)
+                        PartsBar(parts: [(app.bytes, Theme.solid)], total: apps[0].bytes, height: 5)
                     }
                     Text(bytes(app.bytes, .memory)).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 62, alignment: .trailing)
                 }
@@ -291,7 +292,7 @@ struct BarView: View {
         .disabled(isTooLow).opacity(isTooLow ? 0.5 : 1).help(isTooLow ? "The battery is too low. Plug in your Mac first." : "")
     }
 
-    private func tile(_ icon: Icon, _ name: String, _ value: String, _ line: String, _ share: Double, _ level: Mood.Level? = nil, _ calm: Color = Theme.accent, isOpen: Bool? = nil) -> some View {
+    private func tile(_ icon: Icon, _ name: String, _ value: String, _ line: String, _ share: Double, _ level: Mood.Level? = nil, _ calm: Color = Theme.solid, isOpen: Bool? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 IconView(icon).foregroundStyle(level?.fill ?? Theme.secondary)
@@ -301,7 +302,7 @@ struct BarView: View {
             .foregroundStyle(Theme.secondary).frame(height: 20)
             Text(value).font(.system(size: 18, weight: .semibold)).monospacedDigit()
             Text(line).font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
-            PartsBar(parts: [(share, level?.fill ?? calm)], total: 1, height: 8, track: Color(hex: 0xDDE3EA)).padding(.top, 7).accessibilityHidden(true)
+            PartsBar(parts: [(share, level?.fill ?? calm)], total: 1, height: 8, track: Color(light: 0xDDE3EA, dark: 0x3A3D42)).padding(.top, 7).accessibilityHidden(true)
         }
         .lineLimit(1).minimumScaleFactor(0.85)
         .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
@@ -350,7 +351,7 @@ private struct SpanStyle: ButtonStyle {
     @State private var isHovered = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Theme.label).foregroundStyle(isOn ? .white : Theme.text).frame(width: 34, height: 26)
-            .background(isOn ? Theme.accent : Theme.text.opacity(isHovered ? 0.06 : 0), in: .rect(cornerRadius: 7)).contentShape(.rect).onHover { isHovered = $0 }
+            .background(isOn ? Theme.solid : Theme.text.opacity(isHovered ? 0.06 : 0), in: .rect(cornerRadius: 7)).contentShape(.rect).onHover { isHovered = $0 }
     }
 }
 private struct FootStyle: ButtonStyle {
@@ -358,6 +359,6 @@ private struct FootStyle: ButtonStyle {
     @State private var isHovered = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Theme.label).foregroundStyle(ink).padding(.horizontal, 8).frame(height: 30)
-            .background(isHovered ? Theme.backdrop : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect).onHover { isHovered = $0 }
+            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect).onHover { isHovered = $0 }
     }
 }

@@ -27,6 +27,10 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
 - **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
+## Light and dark
+
+Dustpaw follows your Mac. **Appearance**, in the Dustpaw menu, keeps it light or dark instead, and the menu bar does the same. See `Look.swift`.
+
 ## The menu bar
 
 It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open, or once a minute for the battery while it keeps your Mac awake.

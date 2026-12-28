@@ -59,7 +59,7 @@ struct SlidersView: View {
         }
         .background(alignment: .top) { Line().stroke(Theme.edge, style: StrokeStyle(lineWidth: 1, dash: [3, 4])).frame(height: 1).offset(y: track / 2 - 0.5) }
         // It goes from one setting to the next.
-        .background(alignment: .leading) { if let now { RoundedRectangle(cornerRadius: 10).fill(.white).padding(.vertical, -8).frame(width: step).offset(x: Double(now) * step).transition(.opacity) } }
+        .background(alignment: .leading) { if let now { RoundedRectangle(cornerRadius: 10).fill(Theme.chosen).padding(.vertical, -8).frame(width: step).offset(x: Double(now) * step).transition(.opacity) } }
         .padding(.top, 16).frame(width: deck.width, height: deck.height, alignment: .top)
         .background(Theme.backdrop, in: .rect(cornerRadius: 16))
         .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0), value: sliders)
@@ -70,7 +70,7 @@ struct SlidersView: View {
     /// Flat, with no edge or shadow: nothing to drag here.
     private func knob(_ mark: Setting.Mark) -> some View {
         let color = switch mark {
-        case .waiting: Color(hex: 0xAEB8C2)
+        case .waiting: Color(light: 0xAEB8C2, dark: 0x666D76)
         case .now: model.failure == nil ? Theme.bright : Mood.Level.critical.fill
         case .fix: Theme.bright
         case .fine: Theme.neutral

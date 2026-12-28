@@ -60,7 +60,8 @@ struct HeroView: View {
 /// Puts the cat on the ground.
 struct GroundShadow: View {
     let cat: Double
-    var body: some View { Ellipse().fill(EllipticalGradient(colors: [Theme.text.opacity(0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058) }
+    @Environment(\.colorScheme) private var look
+    var body: some View { Ellipse().fill(EllipticalGradient(colors: [Theme.shadow.opacity(look == .dark ? 0.5 : 0.2), .clear])).frame(width: cat * 0.73, height: cat * 0.105).offset(y: cat * -0.058) }
 }
 
 /// What the cat says. On its own, like the buttons: a new size of the window does not count the ticked files again.

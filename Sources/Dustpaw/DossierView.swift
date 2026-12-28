@@ -58,7 +58,7 @@ private struct Story: View {
                 VStack(alignment: .leading, spacing: 7) {
                     ZStack(alignment: .leading) {
                         if !isLast { Rectangle().fill(Theme.accent).frame(height: 2) }
-                        Circle().fill(isLast ? .white : Theme.accent).overlay { Circle().strokeBorder(Theme.accent, lineWidth: 2) }.frame(width: 11, height: 11)
+                        Circle().fill(isLast ? Theme.background : Theme.accent).overlay { Circle().strokeBorder(Theme.accent, lineWidth: 2) }.frame(width: 11, height: 11)
                     }
                     .frame(height: 11)
                     VStack(alignment: .leading, spacing: 1) {
@@ -84,7 +84,7 @@ private struct FreeSpace: View {
                 let part = { (bytes: Int) in geo.size.width * Double(min(max(0, bytes), disk.total)) / Double(disk.total) }, gone = max(4, part(more))
                 HStack(spacing: 2) {
                     UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5).fill(Theme.idle).frame(width: max(0, part(disk.total - disk.free) - gone))
-                    Rectangle().fill(Theme.accent).frame(width: gone)
+                    Rectangle().fill(Theme.solid).frame(width: gone)
                     UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5).fill(Theme.backdrop)
                 }
             }

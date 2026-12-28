@@ -137,7 +137,7 @@ extension Tool {
         let logo = NSImage(size: CGSize(width: 40, height: 40), flipped: false) { frame in
             for (blur, drop, strength) in [(4.0, -1.5, 0.14), (1.0, 0.0, 0.45)] {
                 let shadow = NSShadow()
-                shadow.shadowBlurRadius = blur; shadow.shadowOffset = CGSize(width: 0, height: drop); shadow.shadowColor = NSColor(Theme.text.opacity(strength))
+                shadow.shadowBlurRadius = blur; shadow.shadowOffset = CGSize(width: 0, height: drop); shadow.shadowColor = NSColor(Theme.shadow.opacity(strength))
                 shadow.set()
                 tilted.draw(in: frame)
             }

@@ -14,7 +14,7 @@ struct WelcomeView: View {
         GeometryReader { geo in
             let set = WelcomeSet(size: geo.size, doors: welcome.gates.count, isAlone: welcome.pages.count == 1), page = welcome.page
             ZStack(alignment: .topLeading) {
-                Color.white
+                Theme.background
                 cat(set, page)
                 ZStack(alignment: .topLeading) {
                     KindsArt(spread: $spread, isHere: page == .files, set: set)
@@ -235,8 +235,8 @@ private struct KindsArt: View {
         let isPlaces = spread == .places
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                zone(CGRect(x: 0, y: 0, width: 520, height: 190), Color(hex: 0xE6EFFC), "What the Finder shows", Theme.text)
-                zone(CGRect(x: 0, y: 198, width: 520, height: 102), Color(hex: 0x1F2730), "What stays hidden", .white)
+                zone(CGRect(x: 0, y: 0, width: 520, height: 190), Theme.shown, "What the Finder shows", Theme.text)
+                zone(CGRect(x: 0, y: 198, width: 520, height: 102), Theme.hidden, "What stays hidden", .white)
                 door("AI and dev →", x: 210); door("Clean →", x: 364)
             }
             .opacity(isPlaces ? 1 : 0).animation(isPlaces ? .easeOut(duration: 0.3).delay(0.1) : .easeIn(duration: 0.15), value: isPlaces)
@@ -250,15 +250,15 @@ private struct KindsArt: View {
         let head = 38.0, isSeen = spread != .inside && spread != .gone
         let shape = RoundedRectangle(cornerRadius: isPlace ? 9 : 12)
         return ZStack(alignment: .topLeading) {
-            isDark ? Color(hex: 0x303A46) : .white
-            Rectangle().fill(Theme.accent).frame(height: isPlace ? max(0, frame.height - head) * kind.unused : 0).frame(maxHeight: .infinity, alignment: .bottom)
+            isDark ? Theme.hiddenCard : Theme.raised
+            Rectangle().fill(Theme.solid).frame(height: isPlace ? max(0, frame.height - head) * kind.unused : 0).frame(maxHeight: .infinity, alignment: .bottom)
             IconView(kind.icon).foregroundStyle(isDark ? .white : Theme.accent)
                 .offset(x: isPlace ? 10 : (frame.width - 20) / 2, y: isPlace ? 10 : (frame.height - 20) / 2)
             Text(kind.place).font(.system(size: 12, weight: .semibold)).foregroundStyle(isDark ? .white : Theme.text).lineLimit(1).minimumScaleFactor(0.75)
             .frame(width: max(0, frame.width - 40), alignment: .leading).offset(x: 36, y: 12).opacity(isPlace ? 1 : 0)
         }
         .frame(width: frame.width, height: frame.height, alignment: .topLeading).clipShape(shape)
-        .background { shape.fill(.white).shadow(color: Theme.text.opacity(isPlace ? 0 : 0.14), radius: 5, y: 2) }
+        .background { shape.fill(Theme.raised).shadow(color: Theme.shadow.opacity(isPlace ? 0 : 0.14), radius: 5, y: 2) }
         .modifier(Floats(isOn: spread == .around && !reduceMotion, seconds: 2.1 + Double(n) * 0.17))
         .scaleEffect(spread == .inside ? 0.5 : 1).opacity(isSeen ? 1 : 0)
         .position(x: frame.midX, y: frame.midY)
@@ -312,15 +312,15 @@ private struct MenuBarArt: View {
         // Whole in every window: it is 552 points high, under the bar.
         let small = (300 * k - 39) / 552
         ZStack(alignment: .topTrailing) {
-            Color(hex: 0xDCE3EB)
+            Color(light: 0xDCE3EB, dark: 0x3A3E44)
             HStack(spacing: 12) {
                 Image(nsImage: CatHead.image(width: 19)).padding(.horizontal, 7).frame(height: 22).background(Theme.text.opacity(0.1), in: .rect(cornerRadius: 5))
                 IconView(.wifi)
                 Text("14:32").font(Theme.label).monospacedDigit()
             }
-            .padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).background(.white.opacity(0.72))
+            .padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .trailing).frame(height: 28).background(Theme.background.opacity(0.72))
             BarView(vitals: Self.vitals, speed: speed, apps: [], isMemory: .constant(false))
-                .background { RoundedRectangle(cornerRadius: 18).fill(.white).shadow(color: Theme.text.opacity(0.18), radius: 20, y: 12) }
+                .background { RoundedRectangle(cornerRadius: 18).fill(Theme.background).shadow(color: Theme.shadow.opacity(0.18), radius: 20, y: 12) }
                 .scaleEffect(small, anchor: .topTrailing).frame(width: BarView.width * small, alignment: .topTrailing).padding(.trailing, 34).padding(.top, 33)
         }
         .frame(width: 520 * k, height: 300 * k, alignment: .topTrailing).clipShape(.rect(cornerRadius: 14))
@@ -364,7 +364,7 @@ private struct CopiesArt: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.22).delay(Double(n) * 0.05), value: isOut)
             }
             card("shop-app", "You work on it", isBlue: false) { IconView(.folderGit).foregroundStyle(Theme.accent) }.frame(width: w, height: h)
-                .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.14), radius: 6, y: 2) }
+                .background { RoundedRectangle(cornerRadius: 10).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.14), radius: 6, y: 2) }
         }
         .task(id: isHere) {
             // Once out of sight, not on the way out.
@@ -386,7 +386,7 @@ private struct CopiesArt: View {
             Text(line).font(.system(size: 11.5)).foregroundStyle(isBlue ? .white : Theme.secondary).contentTransition(.opacity)
         }
         .lineLimit(1).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(isBlue ? Theme.accent : .white, in: shape).overlay { shape.strokeBorder(isBlue ? .clear : Theme.line) }
+        .background(isBlue ? Theme.solid : Theme.raised, in: shape).overlay { shape.strokeBorder(isBlue ? .clear : Theme.line) }
     }
 }
 
@@ -407,7 +407,7 @@ private struct UpdatesArt: View {
                 Text(isOver ? "All up to date" : "\(count - done) \(count - done == 1 ? "has" : "have") a newer version").font(.system(size: 14, weight: .semibold)).monospacedDigit().contentTransition(.numericText())
                 Spacer()
                 Text(isOver ? "Done" : "Update \(count)").font(Theme.label).foregroundStyle(.white).frame(width: 92, height: 30)
-                    .background(Theme.accent.opacity(step > 3 ? 0.45 : 1), in: .rect(cornerRadius: 8)).scaleEffect(step == 3 && !reduceMotion ? 0.93 : 1)
+                    .background(Theme.solid.opacity(step > 3 ? 0.45 : 1), in: .rect(cornerRadius: 8)).scaleEffect(step == 3 && !reduceMotion ? 0.93 : 1)
             }
             .frame(height: 34 * k).opacity(step > 1 ? 1 : 0)
             ForEach(Self.tools.indices, id: \.self) { n in
@@ -442,7 +442,7 @@ private struct UpdatesArt: View {
             }
             .font(.system(size: 13, weight: .medium)).monospacedDigit()
         }
-        .padding(.horizontal, 14).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white, in: shape).overlay { shape.strokeBorder(Theme.line) }
+        .padding(.horizontal, 14).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.raised, in: shape).overlay { shape.strokeBorder(Theme.line) }
     }
 }
 
@@ -472,7 +472,7 @@ private struct MonthArt: View {
                 VStack(alignment: .leading, spacing: 0) { Text("Tuesday 22").font(.system(size: 12.5, weight: .semibold)); Text("8 copies of shop-app").font(.system(size: 11.5)).foregroundStyle(Theme.secondary) }
             }
             .fixedSize().padding(.horizontal, 12).padding(.vertical, 8)
-            .background { RoundedRectangle(cornerRadius: 10).fill(.white).shadow(color: Theme.text.opacity(0.18), radius: 9, y: 3) }
+            .background { RoundedRectangle(cornerRadius: 10).fill(Theme.raised).shadow(color: Theme.shadow.opacity(0.18), radius: 9, y: 3) }
             .scaleEffect(step > 2 || reduceMotion ? 1 : 0.95, anchor: .bottomLeading).opacity(step > 2 ? 1 : 0)
             .offset(x: w + gap - 4, y: 3 * (h + gap) - 50)
             .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25), value: step)
@@ -493,7 +493,7 @@ private struct MonthArt: View {
         let isChosen = day == Self.chosen && step > 2, shape = RoundedRectangle(cornerRadius: 8), full = Self.days[day] ?? 0
         return ZStack(alignment: .topLeading) {
             Theme.backdrop
-            Rectangle().fill(Theme.accent).frame(height: step > 1 ? (h - 22) * full : 0).frame(maxHeight: .infinity, alignment: .bottom)
+            Rectangle().fill(Theme.solid).frame(height: step > 1 ? (h - 22) * full : 0).frame(maxHeight: .infinity, alignment: .bottom)
                 .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.1).delay(Double(day) * 0.012), value: step > 1)
             Text("\(day)").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.text).padding(.leading, 7).padding(.top, 4)
         }
@@ -528,7 +528,7 @@ struct DoorsView: View {
                     answer(door).fixedSize()
                 }
                 .padding(.horizontal, 16).frame(width: 480, height: row.height)
-                .background(isAsking ? Theme.selection : .white, in: shape).overlay { shape.strokeBorder(isAsking ? Theme.accent : Theme.line) }
+                .background(isAsking ? Theme.selection : Theme.raised, in: shape).overlay { shape.strokeBorder(isAsking ? Theme.accent : Theme.line) }
                 .accessibilityElement(children: .combine)
             }
         }

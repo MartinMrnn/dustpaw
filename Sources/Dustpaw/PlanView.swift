@@ -23,7 +23,7 @@ struct PlanView: View {
             HStack(spacing: 8) { buttons }
         }
         .padding(18).frame(width: 380).fixedSize()
-        .foregroundStyle(Theme.text).background(.white)
+        .foregroundStyle(Theme.text).background(Theme.background)
         .interactiveDismissDisabled(installers.isRunning)
     }
 
@@ -164,7 +164,7 @@ struct AskUpdatesView: View {
             .padding(.top, 2)
         }
         .padding(18).frame(width: 320).fixedSize()
-        .foregroundStyle(Theme.text).background(.white)
+        .foregroundStyle(Theme.text).background(Theme.background)
     }
 }
 

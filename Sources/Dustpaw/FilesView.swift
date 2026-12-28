@@ -249,7 +249,7 @@ private struct CopyRow: View {
                 Text(folder).font(Theme.caption).foregroundStyle(Theme.secondary).truncationMode(.middle)
             }
             .lineLimit(1).padding(.leading, 8).padding(.trailing, 36).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-            .background { if isSelected { RoundedRectangle(cornerRadius: 7).fill(.white).shadow(color: Theme.text.opacity(0.1), radius: 1, y: 1) } }
+            .background { if isSelected { RoundedRectangle(cornerRadius: 7).fill(Theme.chosen).shadow(color: Theme.shadow.opacity(0.1), radius: 1, y: 1) } }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

@@ -65,7 +65,7 @@ private struct HistoryRow: View {
             }
             .font(Theme.caption).lineLimit(1)
             .padding(.horizontal, 10).frame(height: 40)
-            .background(report != nil && isHovered ? Theme.backdrop : .clear, in: .rect(cornerRadius: 8))
+            .background(report != nil && isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 8))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

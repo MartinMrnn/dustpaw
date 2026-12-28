@@ -48,12 +48,12 @@ struct FilePicture: View {
         } else {
             Image(nsImage: picture).background(.white).clipShape(.rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.text.opacity(0.16), lineWidth: 0.5) }
-                .shadow(color: Theme.text.opacity(0.12), radius: 2, y: 1)
+                .shadow(color: Theme.shadow.opacity(0.12), radius: 2, y: 1)
         }
     }
 }
 struct ExpandHint: View {
-    var body: some View { IconView(.expand).frame(width: 24, height: 24).background(.white.opacity(0.92), in: .rect(cornerRadius: 7)).shadow(color: Theme.text.opacity(0.18), radius: 1.5, y: 1).padding(6) }
+    var body: some View { IconView(.expand).frame(width: 24, height: 24).background(Theme.raised.opacity(0.92), in: .rect(cornerRadius: 7)).shadow(color: Theme.shadow.opacity(0.18), radius: 1.5, y: 1).padding(6) }
 }
 
 extension URL {

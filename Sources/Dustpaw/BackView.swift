@@ -14,7 +14,7 @@ struct BackButton: View {
                 Button { model.goBack(root) } label: {
                     HStack(spacing: 8) {
                         IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: Self.size, height: Self.size)
-                            .background(isHovered ? Theme.backdrop : .white, in: .rect(cornerRadius: 7))
+                            .background(isHovered ? Theme.hover : Theme.raised, in: .rect(cornerRadius: 7))
                             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.edge) }
                         if isNamed { Text(place.page.rawValue).font(.system(size: 12.5)).foregroundStyle(Theme.accent) }
                     }

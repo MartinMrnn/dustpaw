@@ -92,7 +92,7 @@ struct DayView: View {
                     Swatch(state: line.state)
                 }
                 .font(Theme.caption).foregroundStyle(Theme.secondary).lineLimit(1)
-                .padding(.horizontal, 8).frame(maxHeight: .infinity).background(isHovered ? .white : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                .padding(.horizontal, 8).frame(maxHeight: .infinity).background(isHovered ? Theme.chosen : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
             }
             .buttonStyle(.plain).padding(.horizontal, 4).onHover { isHovered = $0 }
         }
