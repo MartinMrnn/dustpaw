@@ -309,7 +309,8 @@ private struct MenuBarArt: View {
     private static let vitals = Vitals(free: 213e9, disk: 494e9, used: 9.8 * 1_073_741_824, memory: 16 * 1_073_741_824, busy: 12, heat: 47, power: .init(percent: 78, isPlugged: false, isCharging: false, minutes: 402))
 
     var body: some View {
-        let small = 0.53 * k
+        // Whole in every window: it is 552 points high, under the bar.
+        let small = (300 * k - 39) / 552
         ZStack(alignment: .topTrailing) {
             Color(light: 0xDCE3EB, dark: 0x3A3E44)
             HStack(spacing: 12) {

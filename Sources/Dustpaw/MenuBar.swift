@@ -12,22 +12,42 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     /// The results are the ones of Overview.
     private let test = SpeedTest(defaults: UserDefaults(suiteName: "local.dustpaw") ?? .standard)
+    private let awake = Awake()
     private var item: NSStatusItem?
     private var panel: NSPanel?
+    /// Why the Mac can sleep again. It stays until it is seen.
+    private var note: NSPanel?
     private var clicks: Any?
     private var isOpening = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = CatHead.image(width: 19)
-        item.button?.toolTip = "Dustpaw"
-        item.button?.setAccessibilityLabel("Dustpaw")
         item.button?.target = self
         item.button?.action = #selector(toggle)
         // Down, as every menu.
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         self.item = item
         test.watch()
+        awake.changed = { [weak self] in self?.show(stoppedBy: $0) }
+        show(stoppedBy: nil)
+    }
+
+    /// The cat has its eyes open while it keeps the Mac awake.
+    private func show(stoppedBy battery: Vitals.Power?) {
+        let isAwake = awake.span != nil, words = isAwake ? "Dustpaw keeps your Mac awake" : "Dustpaw"
+        item?.button?.image = CatHead.image(width: 19, isAwake: isAwake)
+        item?.button?.toolTip = words
+        item?.button?.setAccessibilityLabel(words)
+        hideNote()
+        guard let battery else { return }
+        close()
+        note = window(BatteryNote(percent: battery.percent) { [weak self] in self?.hideNote() })
+        // Without the keyboard: someone may be typing.
+        note?.orderFrontRegardless()
+    }
+    private func hideNote() {
+        note?.orderOut(nil)
+        note = nil
     }
 
     @objc private func toggle() {
@@ -43,9 +63,21 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     }
 
     private func open(_ first: (vitals: Vitals, ticks: Vitals.Ticks?)) {
-        guard let button = item?.button, let frame = button.window?.frame, let screen = (button.window?.screen ?? .main)?.visibleFrame else { return }
         test.reload()
-        let view = NSHostingView(rootView: LiveBar(test: test, vitals: first.vitals, ticks: first.ticks, open: { [weak self] in self?.openDustpaw() }, quit: { NSApp.terminate(nil) }))
+        hideNote()
+        guard let panel = window(LiveBar(test: test, awake: awake, vitals: first.vitals, ticks: first.ticks, open: { [weak self] in self?.openDustpaw() }, quit: { NSApp.terminate(nil) })) else { return }
+        panel.shut = { [weak self] in self?.close() }
+        panel.makeKeyAndOrderFront(nil)
+        item?.button?.highlight(true)
+        // A click anywhere else closes it, as a menu.
+        clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
+        self.panel = panel
+    }
+
+    /// Under the cat, and never off the screen.
+    private func window(_ view: some View) -> BarPanel? {
+        guard let button = item?.button, let frame = button.window?.frame, let screen = (button.window?.screen ?? .main)?.visibleFrame else { return nil }
+        let view = NSHostingView(rootView: view)
         let size = view.fittingSize, panel = BarPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.contentView = view
         panel.isReleasedWhenClosed = false
@@ -55,12 +87,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         // The choice made in Dustpaw.
         panel.appearance = Look.saved(in: UserDefaults(suiteName: "local.dustpaw") ?? .standard).appearance
         panel.setFrameOrigin(CGPoint(x: min(max(frame.midX - size.width / 2, screen.minX + 8), screen.maxX - size.width - 8), y: frame.minY - size.height - 6))
-        panel.shut = { [weak self] in self?.close() }
-        panel.makeKeyAndOrderFront(nil)
-        button.highlight(true)
-        // A click anywhere else closes it, as a menu.
-        clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
-        self.panel = panel
+        return panel
     }
 
     /// A test goes on: its result is there the next time.
@@ -94,11 +121,12 @@ private final class BarPanel: NSPanel {
 enum CatHead {
     private static let head = "M162 176 C160 160 160 146 164 131 C168 113 183 111 196 121 C208 130 218 141 226 153 C248 146 274 146 297 153 C306 139 319 124 333 114 C347 105 359 113 360 131 C361 146 361 158 360 170 C371 190 375 218 370 243 C364 272 342 284 262 284 C186 284 162 272 156 240 C152 216 155 194 162 176 Z"
     private static let eyes = "M188 219 Q205 189 224 217 M247 217 Q267 184 288 216"
+    private static let open = "<ellipse cx=\"206\" cy=\"207\" rx=\"21\" ry=\"24\"/><ellipse cx=\"268\" cy=\"207\" rx=\"21\" ry=\"24\"/>"
 
-    static func image(width: Double) -> NSImage {
+    static func image(width: Double, isAwake: Bool = false) -> NSImage {
         let size = CGSize(width: width, height: (width * 0.8).rounded())
         func layer(_ path: String) -> NSImage? { NSImage(data: Data("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"148 106 230 184\" width=\"\(size.width)\" height=\"\(size.height)\">\(path)</svg>".utf8)) }
-        let shape = layer("<path d=\"\(head)\"/>"), holes = layer("<path d=\"\(eyes)\" fill=\"none\" stroke=\"#000\" stroke-width=\"17\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
+        let shape = layer("<path d=\"\(head)\"/>"), holes = layer(isAwake ? open : "<path d=\"\(eyes)\" fill=\"none\" stroke=\"#000\" stroke-width=\"17\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
         let image = NSImage(size: size, flipped: false) {
             shape?.draw(in: $0)
             holes?.draw(in: $0, from: .zero, operation: .destinationOut, fraction: 1)
@@ -111,7 +139,7 @@ enum CatHead {
 
 /// The panel, with the figures of this Mac. It reads them only while it is open.
 private struct LiveBar: View {
-    let test: SpeedTest
+    let test: SpeedTest, awake: Awake
     @State var vitals: Vitals
     @State var ticks: Vitals.Ticks?
     let open: () -> Void, quit: () -> Void
@@ -119,7 +147,7 @@ private struct LiveBar: View {
     @State private var isMemory = false
 
     var body: some View {
-        BarView(vitals: vitals, speed: test.face, apps: apps, isMemory: $isMemory, test: { test.isRunning ? test.stop() : test.start() }, open: open, quit: quit)
+        BarView(vitals: vitals, speed: test.face, awake: awake.face(), apps: apps, isMemory: $isMemory, keep: { awake.choose($0) }, test: { test.isRunning ? test.stop() : test.start() }, open: open, quit: quit)
             .task {
                 // The processor needs two readings to say something.
                 var pause = 0.3
@@ -140,9 +168,11 @@ private struct LiveBar: View {
 
 /// The dial, then what matters. The first welcome shows it too, with made-up figures.
 struct BarView: View {
-    let vitals: Vitals, speed: SpeedTest.Face, apps: [Sensors.App]
+    let vitals: Vitals, speed: SpeedTest.Face
+    var awake = Awake.Face()
+    let apps: [Sensors.App]
     @Binding var isMemory: Bool
-    var test: () -> Void = {}, open: () -> Void = {}, quit: () -> Void = {}
+    var keep: (Awake.Span) -> Void = { _ in }, test: () -> Void = {}, open: () -> Void = {}, quit: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let width = 320.0
 
@@ -168,6 +198,7 @@ struct BarView: View {
                     if let heat = vitals.heat { tile(.thermometer, "Processor", celsius(heat), busy.map { $0 + " busy" } ?? " ", heat / 110, Mark.heat(heat)) } else { tile(.cpu, "Processor", busy ?? " ", "busy", (vitals.busy ?? 0) / 100) }
                     if let power = vitals.power { tile(power.isPlugged ? .batteryCharging : .batteryMedium, "Battery", "\(Int(power.percent.rounded()))%", power.line, power.percent / 100, Mark.battery(power.percent, isPlugged: power.isPlugged)) }
                 }
+                keepAwake
             }
             HStack {
                 Button("Open Dustpaw", action: open).buttonStyle(FootStyle(ink: Theme.text))
@@ -239,6 +270,28 @@ struct BarView: View {
         }
     }
 
+    /// One click for a time, and the same one to turn it off. Always there: nothing moves.
+    private var keepAwake: some View {
+        let isOn = awake.span != nil, isTooLow = !isOn && vitals.power?.isAlmostEmpty == true
+        return HStack(spacing: 2) {
+            HStack(spacing: 7) {
+                IconView(.cup).foregroundStyle(isOn ? Theme.accent : Theme.secondary)
+                Text(awake.line).font(Theme.label).monospacedDigit().foregroundStyle(isOn ? Theme.text : Theme.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            ForEach(Awake.Span.allCases, id: \.self) { span in
+                Button(span.name) { keep(span) }.buttonStyle(SpanStyle(isOn: awake.span == span))
+                    .help(awake.span == span ? "Turn it off" : "Keep your Mac awake \(span.words). The screen still turns off, and closing the lid still puts it to sleep.")
+                    .accessibilityLabel("Keep awake \(span.words)").accessibilityAddTraits(awake.span == span ? .isSelected : [])
+            }
+        }
+        .lineLimit(1).padding(.leading, 12).padding(.trailing, 7).frame(height: 40)
+        .background(isOn ? Theme.selection : Theme.backdrop, in: .rect(cornerRadius: 12))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: awake.span)
+        .disabled(isTooLow).opacity(isTooLow ? 0.5 : 1).help(isTooLow ? "The battery is too low. Plug in your Mac first." : "")
+    }
+
     private func tile(_ icon: Icon, _ name: String, _ value: String, _ line: String, _ share: Double, _ level: Mood.Level? = nil, _ calm: Color = Theme.solid, isOpen: Bool? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
@@ -258,6 +311,26 @@ struct BarView: View {
     }
 }
 
+/// Under the cat, when the battery let the Mac sleep again. Not a notification: macOS would ask for a permission.
+struct BatteryNote: View {
+    let percent: Double, close: () -> Void
+    var body: some View {
+        Button(action: close) {
+            HStack(alignment: .top, spacing: 10) {
+                IconView(.batteryLow).foregroundStyle(Mood.Level.critical.fill)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Your Mac can sleep again").font(Theme.label.weight(.semibold))
+                    Text("The battery is down to \(Int(percent.rounded()))%.").font(Theme.caption).foregroundStyle(Theme.secondary).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).contentShape(.rect)
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.text).help("Click to close")
+        .background(Theme.background, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.text.opacity(0.12), lineWidth: 0.5) }
+    }
+}
+
 /// One of the two pages on top. The window keeps its size.
 private struct Side: ViewModifier {
     let isHere: Bool, x: Double
@@ -271,6 +344,14 @@ private struct TileStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.overlay { RoundedRectangle(cornerRadius: 12).fill(Theme.text.opacity(isHovered ? 0.04 : 0)).allowsHitTesting(false) }
             .contentShape(.rect(cornerRadius: 12)).scaleEffect(configuration.isPressed ? 0.98 : 1).onHover { isHovered = $0 }
+    }
+}
+private struct SpanStyle: ButtonStyle {
+    let isOn: Bool
+    @State private var isHovered = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(Theme.label).foregroundStyle(isOn ? .white : Theme.text).frame(width: 34, height: 26)
+            .background(isOn ? Theme.solid : Theme.text.opacity(isHovered ? 0.06 : 0), in: .rect(cornerRadius: 7)).contentShape(.rect).onHover { isHovered = $0 }
     }
 }
 private struct FootStyle: ButtonStyle {
