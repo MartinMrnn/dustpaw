@@ -29,12 +29,19 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 
 ## The menu bar
 
-It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open.
+It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open, or once a minute for the battery while it keeps your Mac awake.
 
 - **Show in menu bar**, in the Dustpaw menu, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
 - **Quit** closes it until the next login.
 - A figure turns amber, then red, as in Overview. Storage: 80% full, then 90% with less than 30 GB free. Battery: 20%, then 10%. Processor: 85 °C, then 100 °C. Memory: when macOS says it runs short.
 - Turn it off before you uninstall Dustpaw, or that file stays. It does nothing on its own.
+
+**Keep awake** stops the sleep that comes when nobody uses the Mac, as macOS's own `caffeinate` does. Click 1h, 2h, 5h or ∞, and the same one again to turn it off. The cat in the menu bar has its eyes open while it is on.
+
+- The screen still turns off as usual. Downloads and long tasks go on.
+- A laptop still sleeps when you close its lid, and any Mac does when you choose Sleep in the Apple menu.
+- On battery, it stops at 10%, and a message under the cat says so until you click it. Below that, plug in your Mac to use it.
+- It changes none of your energy settings and asks for no permission. It ends when you quit the menu bar, log out or restart.
 
 The speed test runs macOS's own `networkQuality`, against Apple's servers, when you ask: download for 8 seconds, then upload for 8 seconds. When the connection comes from a phone, it stops at 100 MB in all. Download is green from 50 Mbps and amber from 10, upload from 20 and 5. The latency is the one to Apple's server, before the line is busy.
 
