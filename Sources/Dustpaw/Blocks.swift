@@ -25,6 +25,8 @@ struct Block: Identifiable, Equatable, Sendable {
     var updates = 0
     /// Not read yet: it keeps its place on the page, and nothing is said of it.
     var isComing = false
+    /// Another page lists what is in it: the way there. Nothing of it opens here.
+    var door: Model.Place?
     /// Its parts go in squares.
     var grid: Grid?
     private(set) var sizes: [State: Int] = [:]
@@ -93,7 +95,7 @@ struct Block: Identifiable, Equatable, Sendable {
         Block(id: "\(Self.others)\(kept)", name: "\(parts.count - kept) others", icon: .dots, noun: noun, parts: Array(parts.dropFirst(kept)))
     }
     private func part(_ id: String) -> Block? {
-        if let part = parts.first(where: { $0.id == id }) { return part.isComing ? nil : part }
+        if let part = parts.first(where: { $0.id == id }) { return part.isComing || part.door != nil ? nil : part }
         guard id.hasPrefix(Self.others), let kept = Int(id.dropFirst(Self.others.count)), kept < parts.count else { return nil }
         return rest(after: kept)
     }
@@ -107,8 +109,13 @@ struct Block: Identifiable, Equatable, Sendable {
     /// A page with a single block says nothing: straight to what it holds.
     func opened(_ trail: [String]) -> [String] {
         var trail = trail, last = way(trail).last!
-        while last.parts.count == 1, !last.isStory { last = last.parts[0]; trail.append(last.id) }
+        while last.parts.count == 1, !last.isStory, last.parts[0].door == nil { last = last.parts[0]; trail.append(last.id) }
         return trail
+    }
+    /// From another page: as far as there is something, then as a click would open it.
+    func reached(_ trail: [String]) -> [String] {
+        let found = way(trail).dropFirst().map(\.id)
+        return found.isEmpty ? [] : opened(found)
     }
     /// The pages to go back to, from the top, that is always one. The ones that were skipped on the way in are skipped on the way out.
     func steps(_ trail: [String]) -> [[String]] {

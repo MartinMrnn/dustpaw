@@ -119,6 +119,64 @@ private extension RoomMap { var sizes: [String: Int] { Dictionary(uniqueKeysWith
     for room in doors { if let door = room.door, door.page == .dev { #expect(dev.way(door.trail).count == door.trail.count + 1, "\(room)") } }
 }
 
+/// One thing, one page: listed here, or behind a door that leads to it. No list opens empty.
+@Test func eachThingIsOnOnePageOnly() {
+    let kinds: [(Leftover.Kind, Block.State)] = [(.copy, .unused), (.project, .unused), (.project, .unknown), (.project, .inUse), (.build, .unused), (.temporary, .unused)]
+    let places = ["work", "Library/Application Support/Agent", "Library/Caches/agent", ".agent", "/private/tmp/agent"]
+    let leftovers = places.flatMap { place in kinds.enumerated().map { leftover($1.0, "\(place)/\($0)", 2, $1.1) } }
+    let tool = DevBlocks.Thing(id: "/Users/ada/go/bin/serve", bytes: 3 * MB, state: .inUse, owner: .unknown, family: .tools, group: .init(.tools, "Go", "Go", "tool", .terminalMenu, ""))
+    let things = DevBlocks.things(leftovers, [], [], [], sizes: [:], owners: [:]) + [tool], dev = DevBlocks.tree(things, .family)
+    let files = [file("Movies/trip.mov", 100, .videos), file("go/bin/serve", 3), file("go/notes.pdf", 4), file("work/1/film.mov", 1, .videos)]
+    let apps = [AppItem(path: "/Applications/Notes.app", version: "1", size: 30 * MB, changed: now, opened: now, needsPassword: false)]
+    let pieces = [piece("Library/Application Support/Notes", .appData, 20), piece("Library/Caches/com.example.notes", .cache, 8), piece(".models", .tool, 14), piece("/private/tmp/other", .temporary, 5), piece("other-app", .project, 6)] + leftovers.map { Piece(path: $0.path, kind: .project, bytes: $0.bytes, changed: now) }
+    let map = RoomMap(files, apps, things, pieces, leftovers: leftovers, held: [tool.id: tool.bytes], home: home, now: now)
+
+    func lists(_ block: Block) -> [Block] { block.door != nil ? [] : block.parts.isEmpty ? [block] : block.parts.flatMap(lists) }
+    func all(_ block: Block) -> [String] { block.parts.isEmpty ? block.things : block.parts.flatMap(all) }
+    let here = lists(map.inside)
+    for list in here {
+        let known = list.id == RoomMap.folders ? pieces.map(\.path) : list.id == FileBlocks.apps ? apps.map(\.path) : files.map(\.path)
+        #expect(!list.things.isEmpty && Set(known).isSuperset(of: list.things), "\(list.name) opens on an empty list")
+    }
+    let twice = Dictionary(grouping: here.flatMap(\.things) + all(dev)) { $0 }.filter { $1.count > 1 }.keys.sorted()
+    #expect(twice.isEmpty, "on two pages")
+
+    // In App data, each door leads to the block that lists the same things.
+    let room = map.inside.way([Room.appData.rawValue]).last!, doors = room.parts.filter { $0.door != nil }
+    #expect(doors.count == kinds.count && room.parts.count == kinds.count + 1, "and only the folders open here")
+    let said: Bool = doors.allSatisfy { spoken($0, DevBlocks.words).hasSuffix("opens AI and dev") }
+    #expect(said)
+    for block in doors {
+        let door = block.door!, there = dev.way(door.trail)
+        #expect(door.page == .dev && there.count == door.trail.count + 1, "\(block.name)")
+        #expect(Set(all(there.last!)).isSuperset(of: all(block)), "\(block.name)")
+        #expect(map.inside.way([room.id, block.id]).count == 2, "nothing of it opens here")
+    }
+    #expect(map.sizes["App data"] == 32, "with what is behind its doors")
+    #expect(map.sizes["Home folder"] == 4 && map.sizes["AI and tools"] == 29, "a tool is weighed once")
+}
+
+@MainActor @Test func aBlockOfAppDataLeadsOutAndBack() {
+    let copy = "/Users/ada/Library/Application Support/Agent/worktrees/menu", things = [leftover(.copy, "Library/Application Support/Agent/worktrees/menu", 4, .unused), leftover(.project, "trips", 10, .inUse)]
+    let map = draw(pieces: [piece("Library/Application Support/Notes", .appData, 20)], leftovers: things, names: [copy: "trips"]), dev = DevBlocks.tree(DevBlocks.things(things, [], [], [], sizes: [:], owners: [:]), .family)
+    // Two blocks: the page of the place, never straight through a door.
+    #expect(map.inside.opened(["App data"]) == ["App data"])
+    let alone = draw(leftovers: things)
+    #expect(alone.inside.opened(["App data"]) == ["App data"])
+    // The search finds it, on the page that lists it.
+    #expect(map.find("trips").map(\.id) == [copy])
+    #expect(map.inside.trail(to: copy) == nil)
+    let trail = dev.trail(to: copy)
+    let door = map.inside.way(["App data"]).last!.parts.first { $0.door != nil }!.door!
+    #expect(dev.reached(door.trail) == trail, "copies of one project only: straight to them")
+    #expect(dev.reached(["Projects", "gone"]) == ["Projects"] && dev.reached([]).isEmpty)
+    let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
+    model.go(.files); model.open(["App data"]); model.visit(door.page, dev.reached(door.trail))
+    #expect(model.page == .dev && model.trail == trail)
+    model.goBack(dev)
+    #expect(model.page == .files && model.trail == ["App data"])
+}
+
 /// From the disk to the page, and to the file that remembers.
 @MainActor @Test func theMapComesFromWhatIsRead() async throws {
     let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "map-\(UUID())"), file = home.appending(path: "kept/map.json")
