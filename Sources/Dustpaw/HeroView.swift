@@ -102,7 +102,7 @@ private struct Words: View {
 }
 
 /// What to do next on this page.
-private struct NextStep: View {
+struct NextStep: View {
     @Binding var isConfirming: Bool
     @Environment(Model.self) private var model
 
@@ -131,11 +131,11 @@ private struct NextStep: View {
             if model.hasFigures {
                 Button { model.toggleEditing() } label: { IconView(.layoutDashboard) }.buttonStyle(ActionButtonStyle()).help("Edit widgets (⌘E)").accessibilityLabel("Edit widgets")
             }
-            if model.isRunning, let run = model.run {
-                Button("See progress") { model.go(run.action.page) }.buttonStyle(ActionButtonStyle())
-            } else if model.failure == nil, let report = model.unread {
-                Button("See the report") { model.go(report.action.page) }.buttonStyle(ActionButtonStyle(kind: .primary))
-            } else {
+            switch model.lead {
+            case .progress(let action): Button("See progress") { model.go(action.page) }.buttonStyle(ActionButtonStyle())
+            case .report(let action): Button("See the report") { model.go(action.page) }.buttonStyle(ActionButtonStyle(kind: .primary))
+            case .restart: Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary))
+            case .checkup:
                 Button("Run a full checkup") { model.checkup() }.buttonStyle(ActionButtonStyle(kind: .primary))
                     .onHover { model.isPointing = $0 }.help("Clean, then Optimize (⌘R)")
             }
