@@ -27,8 +27,9 @@ private struct FakeMole {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         try Data().write(to: on)
     }
-    @MainActor func model(patience: Duration) throws -> Model {
-        try Model(file: folder.appending(path: "reports.json"), defaults: #require(UserDefaults(suiteName: "test-\(UUID())")), mole: file.path, patience: patience, sensors: { _ in .init() })
+    /// `slowness`: how long this Mac takes to add its own sensors to each figure.
+    @MainActor func model(patience: Duration, slowness: Double = 0) throws -> Model {
+        try Model(file: folder.appending(path: "reports.json"), defaults: #require(UserDefaults(suiteName: "test-\(UUID())")), mole: file.path, patience: patience, sensors: { _ in Thread.sleep(forTimeInterval: slowness); return .init() })
     }
 }
 @MainActor private func wait(_ isDone: () -> Bool) async throws {
@@ -36,9 +37,9 @@ private struct FakeMole {
     #expect(isDone())
 }
 
-/// Nobody sees the figures: Mole stops reading them. They come back on their own, over the last ones.
-@MainActor @Test func moleRestsWhenNobodyLooks() async throws {
-    let mole = try FakeMole(), model = try mole.model(patience: .milliseconds(100))
+/// Nobody sees the figures: Mole stops reading them. They come back on their own, over the last ones. On a slow Mac, some were still on their way.
+@MainActor @Test(arguments: [0, 0.1]) func moleRestsWhenNobodyLooks(slowness: Double) async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .milliseconds(100), slowness: slowness)
     defer { try? FileManager.default.removeItem(at: mole.folder) }
     model.listen()
     try await wait { model.cpu.count > 3 }
