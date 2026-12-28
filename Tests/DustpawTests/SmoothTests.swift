@@ -14,14 +14,23 @@ private func made(_ blocks: [(kind: Report.Kind, cards: Int)], files: Int = 3, a
 }
 @MainActor private func model() throws -> Model { try Model(file: FileManager.default.temporaryDirectory.appending(path: "\(UUID()).json"), defaults: #require(UserDefaults(suiteName: "test-\(UUID())")), mole: nil, sensors: { _ in .init() }) }
 
+/// That nobody has read.
+@MainActor private func unread() -> FilesModel { FilesModel(home: URL(fileURLWithPath: "/nowhere"), defaults: UserDefaults(suiteName: "test-\(UUID())")!) }
+
 /// `ReportView` counts the height of its cards instead of building every size: the count has to be what is drawn.
 @MainActor @Test(arguments: [138, 126, 112, 98, 78] as [CGFloat]) func theReportKnowsItsHeight(_ height: CGFloat) throws {
-    let model = try model()
+    let model = try model(), files = unread(), doors = files.doors
     for report in [made([(.safe, 4), (.notice, 3), (.yours, 5)]), made([(.improvement, 4), (.yours, 1), (.fine, 9), (.onDemand, 3), (.aside, 5)], apps: nil, action: .optimize), made([(.removed, 1), (.left, 2), (.undone, 6)])] {
         for width in [724, 850, 1200] as [CGFloat] { for isPending in [true, false] {
-            let cards = ReportCards(report: report, isPending: isPending, isOld: false, height: height)
-            let drawn = NSHostingView(rootView: cards.environment(model).frame(width: width)).fittingSize.height
-            #expect(abs(cards.tall(in: width) - drawn) < 1.5, "\(report.blocks.map(\.kind)) \(width) \(isPending)")
+            let alone = ReportCards(report: report, isPending: isPending, isOld: false, height: height)
+            let cards = ReportCards(report: report, isPending: isPending, isOld: false, height: height, doors: doors)
+            for cards in [alone, cards] {
+                let drawn = NSHostingView(rootView: cards.environment(model).environment(files).frame(width: width)).fittingSize.height
+                #expect(abs(cards.tall(in: width) - drawn) < 1.5, "\(report.blocks.map(\.kind)) \(width) \(isPending)")
+            }
+            // Only a scan of Clean that can still be used leads to Files.
+            let more = cards.tall(in: width) - alone.tall(in: width), leads = isPending && report.action == .clean
+            #expect(leads ? more > 84 : more == 0)
         } }
     }
 }
@@ -63,7 +72,7 @@ private func reading(_ usage: Double) throws -> Snapshot {
 @MainActor @Test func aSmallWindowDrawsTheReportOnce() throws {
     let report = made([(.safe, 4), (.notice, 4), (.yours, 4)]), model = try model()
     let alone = sizes(NSHostingView(rootView: ReportCards(report: report, isPending: true, isOld: false, height: 98).environment(model)), CGSize(width: 800, height: 480))
-    let host = NSHostingView(rootView: ReportView(report: report, isPending: true).environment(model))
+    let host = NSHostingView(rootView: ReportView(report: report, isPending: true).environment(model).environment(unread()))
     let count = sizes(host, CGSize(width: 800, height: 480))
     #expect(alone > 12 && count < alone * 2, "\(count) against \(alone)")
 }
