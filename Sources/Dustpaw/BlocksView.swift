@@ -50,6 +50,8 @@ struct Coming: View {
 struct BlocksView<List: View>: View {
     let root: Block
     let words: (Block) -> BlockWords
+    /// Out by a block that another page lists.
+    var follow: (Model.Place) -> Void = { _ in }
     /// For a block without parts or a day, and the colour someone clicked.
     @ViewBuilder let list: (Block, Block.State?) -> List
 
@@ -122,6 +124,7 @@ struct BlocksView<List: View>: View {
 
     private func open(_ trail: [String], _ column: Shelf.Column, _ slice: Block.Slice?) {
         guard !column.block.isComing else { return }
+        if let door = column.block.door { return follow(.init(page: door.page, trail: door.trail + [slice?.part].compactMap { $0 })) }
         model.open(root.opened(trail + [column.id, slice?.part].compactMap { $0 }), state: slice?.state)
     }
 
@@ -189,8 +192,10 @@ private struct ColumnView: View, Equatable {
 
     var body: some View {
         let width = column.frame.width
+        let line: String = block.isComing ? "Reading…" : block.door == nil ? block.line : ""
+        let more: String = if let door = block.door { "\(door.page.rawValue) →" } else { block.updates > 0 ? " \(count(block.updates, "update"))." : "" }
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 13).fill(Theme.backdrop)
+            if block.door == nil { RoundedRectangle(cornerRadius: 13).fill(Theme.backdrop) } else { DoorEdge(radius: 13) }
             HStack(spacing: 6) {
                 if let owner = block.owner, width >= 124 { OwnerMark(owner: owner, size: 32) }
                 else if let icon = block.icon, width >= 124 { IconView(icon).foregroundStyle(Theme.accent).frame(width: 32, height: 32).background(Theme.selection, in: .rect(cornerRadius: 9)) }
@@ -205,7 +210,7 @@ private struct ColumnView: View, Equatable {
                     Text(block.name).lineLimit(block.name.contains(" ") ? 2 : 1).minimumScaleFactor(0.8)
                 }
                 .font(.system(size: 15, weight: .semibold)).layoutPriority(1)
-                (Text(block.isComing ? "Reading…" : block.line) + Text(block.updates > 0 ? " \(count(block.updates, "update"))." : "").fontWeight(.medium).foregroundColor(Theme.accent)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                (Text(line) + Text(more).fontWeight(.medium).foregroundColor(Theme.accent)).font(.system(size: 12.5)).foregroundStyle(Theme.secondary).lineLimit(2).minimumScaleFactor(0.8)
                 OwnerMarks(marks: block.marks, size: 18).padding(.top, 3).padding(.leading, -1).layoutPriority(1)
             }
             // What its name takes, the line under it gives.
@@ -241,11 +246,18 @@ private struct ColumnView: View, Equatable {
         Text(brief(label.bytes)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.text) + Text(text.isEmpty ? "" : " " + text).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
     }
 
-    /// "Projects, 34.2 GB, 29.5 GB no longer used".
+    /// "Projects, 34.2 GB, 29.5 GB no longer used". A door says where it leads.
     nonisolated static func spoken(_ block: Block, _ words: BlockWords) -> String {
         if block.isComing { return "\(block.name), being read" }
-        return ([block.name, brief(block.bytes)] + [Block.State.unused, .unknown].compactMap { state in block.sizes[state].map { "\(brief($0)) \(words.label(state))" } }).joined(separator: ", ")
+        let said = ([block.name, brief(block.bytes)] + [Block.State.unused, .unknown].compactMap { state in block.sizes[state].map { "\(brief($0)) \(words.label(state))" } }).joined(separator: ", ")
+        return block.door.map { "\(said), opens \($0.page.rawValue)" } ?? said
     }
+}
+/// Around what leads to another page.
+struct DoorEdge: View {
+    let radius: CGFloat
+    var ink = Color(light: 0xA9B8CB, dark: 0x596069)
+    var body: some View { RoundedRectangle(cornerRadius: radius).strokeBorder(ink, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
 }
 /// A month or a day: its size, and a bar for each colour.
 private struct SquareView: View, Equatable {

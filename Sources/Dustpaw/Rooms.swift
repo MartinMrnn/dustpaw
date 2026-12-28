@@ -9,13 +9,13 @@ enum Room: String, CaseIterable, Sendable {
     var isHidden: Bool { [.appData, .temporary, .tools, .caches, .homebrew, .macOS].contains(self) }
 
     /// Another page lists what is in it.
-    var door: (page: Page, trail: [String])? {
+    var door: Model.Place? {
         switch self {
-        case .code: (.dev, [DevBlocks.Family.projects.rawValue])
-        case .temporary: (.dev, [DevBlocks.Family.projects.rawValue, DevBlocks.Opens.temporary.rawValue])
-        case .homebrew: (.dev, [DevBlocks.Family.tools.rawValue, "\(DevBlocks.Opens.tools.rawValue) \(Program.Installer.homebrew.rawValue)"])
-        case .tools: (.dev, [])
-        case .caches: (.clean, [])
+        case .code: .init(page: .dev, trail: [DevBlocks.Family.projects.rawValue])
+        case .temporary: .init(page: .dev, trail: [DevBlocks.Family.projects.rawValue, DevBlocks.Opens.temporary.rawValue])
+        case .homebrew: .init(page: .dev, trail: [DevBlocks.Family.tools.rawValue, "\(DevBlocks.Opens.tools.rawValue) \(Program.Installer.homebrew.rawValue)"])
+        case .tools: .init(page: .dev, trail: [])
+        case .caches: .init(page: .clean, trail: [])
         default: nil
         }
     }
@@ -61,7 +61,7 @@ struct RoomMap: Equatable, Sendable {
 
     /// One part for each room, with all it weighs.
     let root: Block
-    /// What opens here. Behind a door, only the folders that no other page lists.
+    /// What opens here. Behind the door of a room, only the folders that no other page lists.
     let inside: Block
     /// The apps that fill a hidden room the most, by their path.
     private(set) var faces: [Room: [String]] = [:]
@@ -82,8 +82,8 @@ struct RoomMap: Equatable, Sendable {
         var rooms: [Room: Share] = [:], names: [Name] = []
         func last(_ path: String) -> String { (path as NSString).lastPathComponent }
 
-        // What the Finder hides is weighed whole, folder by folder.
-        var counted = Inside(Set(pieces.filter { $0.kind != .file }.map(\.path) + leftovers.map(\.path)), under: home)
+        // What the Finder hides is weighed whole, folder by folder. A tool may be where the Finder shows it.
+        var counted = Inside(Set(pieces.filter { $0.kind != .file }.map(\.path) + leftovers.map(\.path)).union(held.keys), under: home)
         for file in files where !counted.holds(file.path) {
             let room = Room(file.path, home: home)
             guard !room.isHidden else { continue }
@@ -114,7 +114,8 @@ struct RoomMap: Equatable, Sendable {
 
         root = Block(id: "places", name: "Files", noun: "item", parts: Room.allCases.map { room in
             let own = rooms[room] ?? Share(), dev = DevBlocks.tree(own.things, .family).parts
-            var parts = FileBlocks.tree(own.files, apps: room == .applications ? apps : [], home: home, now: now).parts + (room == .tools ? dev : dev.flatMap(\.parts))
+            let doors: [Block] = dev.flatMap { family in family.parts.map { part in var one = part; one.door = .init(page: .dev, trail: [family.id, part.id]); return one } }
+            var parts = FileBlocks.tree(own.files, apps: room == .applications ? apps : [], home: home, now: now).parts + (room == .tools ? dev : doors)
             if !own.kept.isEmpty { parts.append(Block(id: Self.folders, name: parts.isEmpty ? room.rawValue : room == .tools ? "Hidden folders" : "Other folders", icon: .folder, noun: "folder", things: own.kept)) }
             var block = Block(id: room.rawValue, name: room.rawValue, noun: "item", parts: parts.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) })
             block.isPersonal = !block.parts.isEmpty && block.parts.allSatisfy(\.isPersonal)
@@ -146,7 +147,7 @@ extension Block {
     /// The way to the list that holds this thing.
     func trail(to thing: String) -> [String]? {
         if things.contains(thing) { return [] }
-        for part in parts { if let rest = part.trail(to: thing) { return [part.id] + rest } }
+        for part in parts where part.door == nil { if let rest = part.trail(to: thing) { return [part.id] + rest } }
         return nil
     }
 }

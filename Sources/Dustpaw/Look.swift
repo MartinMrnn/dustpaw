@@ -3,7 +3,7 @@ import WebKit
 
 /// The look of both apps: the one of the Mac, or always the same.
 enum Look: String, CaseIterable {
-    case system = "System", light = "Light", dark = "Dark"
+    case light = "Light", dark = "Dark", system = "System"
     static let key = "look"
 
     /// Nil follows the Mac.

@@ -28,15 +28,32 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
 - **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
-## Light and dark
+## Settings
 
-Dustpaw follows your Mac. **Appearance**, in the Dustpaw menu, keeps it light or dark instead, and the menu bar does the same. See `Look.swift`.
+The gear at the bottom left, or ⌘, opens them. See `SettingsMenu.swift`.
+
+- **Light**, **Dark** or **System**: System follows your Mac. The menu bar does the same. See `Look.swift`.
+- **Show in menu bar** turns the second app below on or off.
+- At the bottom, the version of Dustpaw, and the next one when there is one.
+
+## New versions of Dustpaw
+
+- Once a day, when you open Dustpaw or come back to it, it asks GitHub for the latest version of this repository. You can also ask in the settings. The request holds the name “Dustpaw” and nothing else: not your version, nor the one of macOS, nor your languages. As for any site, GitHub sees your internet address.
+- It reads one thing in the answer: a version, three numbers. A new one puts a blue dot on the gear. Offline, or without an answer, the last one stays.
+- **Update** does what you would do. With Homebrew: `brew update`, then `brew upgrade dustpaw`. With the script: it runs [install.sh](../install.sh) again, which also updates Mole when Homebrew did not install it. For a Dustpaw that is anywhere else, such as one you built, it only shows the page of the new version.
+- It waits for the end of a scan, a cleanup, an update or a speed test. While it installs, you can’t start one.
+- Then Dustpaw reads the version of the app on the disk. If it is the new one, it opens it and quits. If not, it says why, and the old one goes on.
+- After an update, macOS can ask again for access to your folders. See `OwnUpdate.swift`.
+
+## When nobody looks
+
+Once its window has been covered, minimised or hidden for 2 minutes, Dustpaw stops asking Mole for the live figures. They start again as soon as you see the window, and the graphs with them. A scan, a cleanup, an update or a speed test goes on. See `Model.swift`.
 
 ## The menu bar
 
 It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open, or once a minute for the battery while it keeps your Mac awake.
 
-- **Show in menu bar**, in the Dustpaw menu, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
+- **Show in menu bar**, in the settings, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
 - **Quit** closes it until the next login.
 - A figure turns amber, then red, as in Overview. Storage: 80% full, then 90% with less than 30 GB free. Battery: 20%, then 10%. Processor: 85 °C, then 100 °C. Memory: when macOS says it runs short.
 - Turn it off before you uninstall Dustpaw, or that file stays. It does nothing on its own.

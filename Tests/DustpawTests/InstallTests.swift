@@ -59,4 +59,10 @@ import Testing
     try Data("not a zip".utf8).write(to: zip)
     await #expect(throws: Mole.Failure.self) { try await install() }
     #expect(version() == "2.0")
+
+    // The new one cannot take its place: the old one is put back.
+    try await serve("3.0")
+    try write("mv", #"case "$1" in */Dustpaw.app) [ "$1" = "$HOME/Applications/Dustpaw.app" ] || exit 1;; esac; exec /bin/mv "$@""#)
+    await #expect(throws: Mole.Failure.self) { try await install() }
+    #expect(version() == "2.0")
 }

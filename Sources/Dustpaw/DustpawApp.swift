@@ -17,21 +17,26 @@ struct DustpawApp: App {
     @State private var installers: Installers
     @State private var updates: UpdatesModel
     @State private var welcome: Welcome
-    @State private var speed = SpeedTest()
+    @State private var speed: SpeedTest
+    @State private var own: OwnUpdate
     @State private var keeper = Keeper()
     @AppStorage(Look.key) private var look = Look.system
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let files = FilesModel(home: home, places: Place.all(home: home), apps: [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")], file: .applicationSupportDirectory.appending(path: "Dustpaw/reading.json")), ai = AIModel()
-        _model = State(initialValue: Model(leftovers: { await ai.leftovers(in: files.pieces(), isWhole: files.isAllowed) }))
+        let model = Model(leftovers: { await ai.leftovers(in: files.pieces(), isWhole: files.isAllowed) }), speed = SpeedTest()
+        _model = State(initialValue: model)
+        _speed = State(initialValue: speed)
         _files = State(initialValue: files)
         _welcome = State(initialValue: Welcome(files: files))
         _ai = State(initialValue: ai)
         let trash = Trash(files: files, ai: ai)
         _trash = State(initialValue: trash)
-        _installers = State(initialValue: Installers(ai: ai, trash: trash))
-        _updates = State(initialValue: UpdatesModel(ai: ai, files: files, trash: trash, file: .applicationSupportDirectory.appending(path: "Dustpaw/updates.json")))
+        let installers = Installers(ai: ai, trash: trash), updates = UpdatesModel(ai: ai, files: files, trash: trash, file: .applicationSupportDirectory.appending(path: "Dustpaw/updates.json"))
+        _installers = State(initialValue: installers)
+        _updates = State(initialValue: updates)
+        _own = State(initialValue: OwnUpdate(isBusy: { model.isRunning || installers.isRunning || updates.isChecking || speed.isRunning }))
     }
 
     var body: some Scene {
@@ -48,23 +53,28 @@ struct DustpawApp: App {
                 .environment(welcome)
                 .environment(speed)
                 .environment(keeper)
+                .environment(own)
                 .frame(minWidth: 940, minHeight: 680)
-                .onAppear { (delegate.model, delegate.installers) = (model, installers); model.start(); speed.watch() }
+                .onAppear { (delegate.model, delegate.installers, delegate.own) = (model, installers, own); model.start(); speed.watch() }
                 // A test can have run in the menu bar.
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in speed.reload() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    speed.reload()
+                    if !welcome.isOn { Task { await own.lookOnceADay() } }
+                }
                 .task { await keeper.refresh() }
+                // Not during the welcome.
+                .task(id: welcome.isOn) { if !welcome.isOn { await own.lookOnceADay() } }
                 .onChange(of: look) { NSApp.appearance = look.appearance }
                 .alert(keeper.failure ?? "", isPresented: Binding { keeper.failure != nil } set: { if !$0 { keeper.failure = nil } }) {}
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
         .commands {
-            CommandGroup(after: .appInfo) {
-                Toggle("Show in menu bar", isOn: Binding { keeper.isOn } set: { isOn in Task { await keeper.turn(on: isOn) } })
-                Picker("Appearance", selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.rawValue) } }
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.isMenuOpen.toggle() }.keyboardShortcut(",").disabled(!model.hasMole || welcome.isOn || model.isEditing || own.isInstalling)
             }
             CommandGroup(before: .toolbar) {
-                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn)
+                Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn || own.isInstalling)
             }
             CommandMenu("Mole") {
                 // Mole reads the folders too.
@@ -75,11 +85,8 @@ struct DustpawApp: App {
                         .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
                     Button("Check system") { model.preview(.optimize) }
                         .keyboardShortcut("2").disabled(model.isRunning || !model.hasMole)
-                    Divider()
-                    Button(model.isPaused ? "Resume monitoring" : "Pause monitoring") { model.togglePause() }
-                        .keyboardShortcut("p").disabled(!model.hasMole)
                 }
-                .disabled(welcome.isOn)
+                .disabled(welcome.isOn || own.isInstalling)
             }
         }
     }
@@ -89,6 +96,7 @@ struct DustpawApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: Model?
     var installers: Installers?
+    var own: OwnUpdate?
     private var change: LookChange?
     /// Before the window: it opens in the chosen look.
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -97,9 +105,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// An installer stopped halfway would leave half a tool.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let installers, installers.isRunning else { return .terminateNow }
-        installers.stop()
-        Task { while installers.isRunning { try? await Task.sleep(for: .milliseconds(100)) }; sender.reply(toApplicationShouldTerminate: true) }
+        guard let installers, let own, installers.isRunning || own.state == .installing else { return .terminateNow }
+        installers.stop(); own.leave()
+        Task { while installers.isRunning || own.state == .installing { try? await Task.sleep(for: .milliseconds(100)) }; sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -112,6 +120,7 @@ struct RootView: View {
     @Environment(Installers.self) private var installers
     @Environment(UpdatesModel.self) private var updates
     @Environment(Welcome.self) private var welcome
+    @Environment(OwnUpdate.self) private var own
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var veil = Veil()
     /// Waiting for the page to be out of sight.
@@ -164,6 +173,9 @@ struct RootView: View {
                         ZStack { if model.page == .overview, model.hasFigures { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
                             .modifier(veil)
                     }
+                    // Its shortcuts too: a new version is taking its place.
+                    .disabled(own.isInstalling)
+                    .overlay { SettingsMenu() }
                 }
                 .background(Theme.backdrop)
             } else {

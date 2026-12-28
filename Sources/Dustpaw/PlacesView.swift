@@ -39,7 +39,7 @@ final class MapModel {
     func draw(_ files: FilesModel, _ ai: AIModel) {
         drawing?.cancel()
         drawing = Task {
-            let scan = files.scan, items = scan?.items ?? files.early
+            let scan = files.scan, items = files.items
             guard !Task.isCancelled, scan != nil || !items.isEmpty else { return }
             let home = files.home, apps = files.apps ?? [], pieces = (scan?.pieces ?? []) + (files.hidden?.pieces ?? []), own = ai.onMap
             // Until all is read, a room weighs less than it does, and nothing is said to be old.
@@ -85,6 +85,15 @@ extension AIModel {
     }
 }
 
+extension Model {
+    /// A door leads to a kind of thing, whoever put it there.
+    func visit(_ door: Place, _ ai: AIModel) {
+        guard door.page == .dev else { return visit(door.page) }
+        ai.lens = .family
+        visit(.dev, ai.blocks?.reached(door.trail) ?? [])
+    }
+}
+
 /// The Mac seen from above: what the Finder shows, what it hides, and doors to the other pages.
 struct PlacesView: View {
     @Environment(MapModel.self) private var rooms
@@ -96,7 +105,7 @@ struct PlacesView: View {
         ZStack {
             if let map = rooms.map, map.root.parts.isEmpty, rooms.isRead { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
             else if let map = rooms.map, !model.trail.isEmpty {
-                BlocksView(root: map.inside, words: Days.words) { block, state in
+                BlocksView(root: map.inside, words: Days.words, follow: { model.visit($0, ai) }) { block, state in
                     if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state) }
                 }
                 .transition(.opacity)
@@ -200,12 +209,7 @@ private struct Plan: View {
     }
     private func go(_ room: Room) {
         rooms.chosen = room
-        if let door = room.door {
-            // A door leads to a kind of thing, whoever put it there.
-            if door.page == .dev { ai.lens = .family }
-            // As far as there is something.
-            model.visit(door.page, door.page == .dev ? ai.blocks.map { Array($0.way(door.trail).dropFirst().map(\.id)) } ?? [] : [])
-        } else if map.block(room) != nil { model.open(map.inside.opened([room.rawValue])) }
+        if let door = room.door { model.visit(door, ai) } else if map.block(room) != nil { model.open(map.inside.opened([room.rawValue])) }
     }
 
     private func block(_ frame: CGRect, _ title: String, isDark: Bool) -> some View {
@@ -321,7 +325,7 @@ private struct RoomCard: View, Equatable {
         .lineLimit(1).minimumScaleFactor(0.75).padding(.leading, size.width < 90 ? 8 : 10).padding(.trailing, 4).padding(.top, 8).padding(.bottom, 10)
         .frame(width: size.width, height: size.height, alignment: .leading)
         .background(isDark ? .clear : Theme.raised.opacity(0.5), in: shape)
-        .overlay { shape.strokeBorder(isDark ? Color(hex: 0x66717D) : Color(light: 0xA9B8CB, dark: 0x596069), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+        .overlay { if isDark { DoorEdge(radius: 9, ink: Color(hex: 0x66717D)) } else { DoorEdge(radius: 9) } }
         .contentShape(shape)
     }
 

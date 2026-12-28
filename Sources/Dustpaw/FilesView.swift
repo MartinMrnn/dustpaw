@@ -144,7 +144,7 @@ struct FilesList: View {
                 if app.newer(ai.newest) != nil { AppUpdate(path: app.path) }
                 if app.needsPassword { HowToDelete(where: "the Finder: macOS asks for your password") }
                 FileButtons(url: URL(fileURLWithPath: app.path), missing: { files.forget([app.path]) }, remove: app.needsPassword ? nil : { remove(entry) })
-            } else if let item = files.scan?.items.first(where: { $0.path == entry.id }) {
+            } else if let item = files.items.first(where: { $0.path == entry.id }) {
                 Facts([("Kind", kind(item.path)), ("Size", bytes(Double(item.size)))] + dates(item) + [("Where", files.folder(of: item.path))]
                     + (item.origin.flatMap { origin in if case .site(let name) = origin { [("From", name)] } else { nil } } ?? []))
                 if item.isHidden { HiddenNote() }
@@ -158,7 +158,7 @@ struct FilesList: View {
         if isApps, NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == entry.id }) {
             trash.refuse("“\(entry.name)” is open. Quit it first.")
         } else {
-            trash.move(entry.name, [url], risks: files.scan?.items.first { $0.path == entry.id }?.isHidden == true ? [hiddenRisk] : [])
+            trash.move(entry.name, [url], risks: files.items.first { $0.path == entry.id }?.isHidden == true ? [hiddenRisk] : [])
         }
     }
 
@@ -177,7 +177,7 @@ struct FilesList: View {
                              value: app.opened.map { shortDay($0) } ?? "–", order: app.opened?.timeIntervalSince1970 ?? -.infinity, size: Double(app.size), filters: Set([names[app.state(limit)], app.newer(ai.newest).map { _ in updateFilter }].compactMap { $0 }), app: app.path, canLeave: !app.needsPassword)
             })
         }
-        return Listing(value: "Last used", filters: filters.count > 1 ? filters : [], empty: .init(icon: .folderOpen, title: "Nothing left here"), entries: (files.scan?.items ?? []).filter { wanted.contains($0.path) }.map { item in
+        return Listing(value: "Last used", filters: filters.count > 1 ? filters : [], empty: .init(icon: .folderOpen, title: "Nothing left here"), entries: files.items.filter { wanted.contains($0.path) }.map { item in
             Entry(id: item.path, name: name(item.path), detail: files.folder(of: item.path), value: shortDay(item.used), order: item.used.timeIntervalSince1970, size: Double(item.size),
                   filters: names[item.state(limit)].map { [$0] } ?? [], file: item.path, canLeave: true)
         })

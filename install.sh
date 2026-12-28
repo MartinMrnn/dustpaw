@@ -30,8 +30,10 @@ main() {
   fi
 
   mkdir -p "$HOME/Applications"
-  rm -rf "$HOME/Applications/Dustpaw.app"
-  mv "$tmp/Dustpaw.app" "$HOME/Applications/"
+  # The old one steps aside, and comes back if the new one cannot take its place.
+  app="$HOME/Applications/Dustpaw.app"
+  if [ -e "$app" ]; then mv "$app" "$tmp/old.app"; fi
+  mv "$tmp/Dustpaw.app" "$app" || { rm -rf "$app"; if [ -e "$tmp/old.app" ]; then mv "$tmp/old.app" "$app"; fi; fail "Dustpaw could not be put in $HOME/Applications, and nothing was changed."; }
   echo "Dustpaw is in the Applications folder of your home folder. If it was open, quit it and open it again."
 }
 

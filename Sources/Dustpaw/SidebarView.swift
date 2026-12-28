@@ -19,13 +19,10 @@ struct SidebarView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.snapshot?.hardware.model ?? "Your Mac").font(Theme.label).lineLimit(1)
-                    Text(model.isPaused ? "Paused" : model.streamError == nil ? "Live" : "Stopped").font(Theme.caption).foregroundStyle(Theme.secondary)
+                    Text(model.streamError == nil ? "Live" : "Stopped").font(Theme.caption).foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 4)
-                Button { model.togglePause() } label: { IconView(model.isPaused ? .play : .pause).frame(width: 32, height: 32).contentShape(.rect) }
-                    .buttonStyle(.plain).foregroundStyle(Theme.secondary)
-                    .help(model.isPaused ? "Resume monitoring (⌘P)" : "Pause monitoring (⌘P)")
-                    .accessibilityLabel(model.isPaused ? "Resume monitoring" : "Pause monitoring")
+                SettingsButton()
             }
             .padding(.leading, 10)
         }
