@@ -123,7 +123,7 @@ struct PagePicture: View {
                     PageText(page: page, most: 16).padding(26)
                         .frame(width: Self.room.width / Self.zoom, height: Self.room.height / Self.zoom, alignment: .topLeading).clipped()
                         .scaleEffect(Self.zoom).frame(width: Self.room.width, height: Self.room.height)
-                        .background(.white).clipShape(.rect(cornerRadius: 6))
+                        .background(Theme.raised).clipShape(.rect(cornerRadius: 6))
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.text.opacity(0.16), lineWidth: 0.5) }
                         .shadow(color: Theme.shadow.opacity(0.12), radius: 2, y: 1)
                         .overlay(alignment: .bottomTrailing) { if isHovered { ExpandHint() } }
