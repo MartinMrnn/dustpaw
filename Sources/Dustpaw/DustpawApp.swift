@@ -167,12 +167,14 @@ struct RootView: View {
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(Theme.background).shadow(color: Theme.shadow.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)
+                        .accessibilityHidden(model.isArranging)
                     }
                     // Over the menu and the page: a widget goes from one to the other.
                     .overlay {
                         ZStack { if model.page == .overview, model.hasFigures { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
                             .modifier(veil)
                     }
+                    .overlay { Arranging().padding(.leading, 208).padding([.top, .trailing, .bottom], 8) }
                     // Its shortcuts too: a new version is taking its place.
                     .disabled(own.isInstalling)
                     .overlay { SettingsMenu() }
@@ -223,6 +225,17 @@ struct RootView: View {
                 ReportView(report: report, isPending: report.id == model.pending(report.action)?.id).id(report.id).transition(.opacity)
             }
         }
+    }
+}
+
+/// The widgets of the menu bar, in place of the page.
+struct Arranging: View {
+    @Environment(Model.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        @Bindable var model = model
+        ZStack { if model.isArranging { BarEditor(isOpen: $model.isArranging).transition(.opacity) } }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isArranging)
     }
 }
 

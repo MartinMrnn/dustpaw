@@ -97,6 +97,21 @@ private struct FakeMole {
     #expect(!model.isMenuOpen, "its button is gone too")
 }
 
+@MainActor @Test func theWidgetsOfTheMenuBarTakeThePlaceOfThePage() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .seconds(1))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.isMenuOpen = true
+    model.isArranging = true
+    #expect(!model.isMenuOpen && model.hasTop)
+    model.isEditing = true
+    #expect(!model.isArranging, "one board at a time")
+    model.isArranging = true
+    #expect(!model.isEditing)
+    // Also from the page that is already open.
+    model.go(model.page)
+    #expect(!model.isArranging && !model.hasTop)
+}
+
 /// The small pictures show both looks, whatever the one of the window.
 @MainActor @Test func aPictureHasItsOwnLook() {
     var light = EnvironmentValues(), dark = EnvironmentValues()
@@ -125,7 +140,7 @@ private struct FakeMole {
     model.cancel()
 }
 
-/// Escape also stops Mole, or leaves a report: never while the settings are on top.
+/// Escape also stops Mole, or leaves a report: never while the settings, or the widgets of the menu bar, are on top.
 @MainActor @Test func escapeClosesTheMenuFirst() async throws {
     let mole = try FakeMole(), model = try mole.model(patience: .seconds(1)), defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
     defer { try? FileManager.default.removeItem(at: mole.folder) }
@@ -145,6 +160,11 @@ private struct FakeMole {
     model.isMenuOpen = true
     let closed = try await escape()
     #expect(closed && !model.isMenuOpen && model.isRunning)
+    // The editor takes this key itself: here nobody does.
+    model.isArranging = true
+    let taken = try await escape()
+    #expect(!taken && model.isRunning)
+    model.isArranging = false
     let stopped = try await escape()
     #expect(stopped && !model.isRunning)
 }

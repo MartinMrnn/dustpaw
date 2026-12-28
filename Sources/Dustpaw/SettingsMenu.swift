@@ -26,9 +26,11 @@ struct SettingsMenu: View {
 
 struct SettingsCard: View {
     @Environment(Keeper.self) private var keeper
+    @Environment(Model.self) private var model
     @Environment(OwnUpdate.self) private var own
     @AppStorage(Look.key) private var look = Look.system
     @AccessibilityFocusState private var isRead: Bool
+    @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -43,6 +45,16 @@ struct SettingsCard: View {
                     .toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Theme.solid)
             }
             .frame(height: 32).padding(.horizontal, 4)
+            Button { model.isArranging = true } label: {
+                HStack(spacing: 9) {
+                    IconView(.layoutDashboard).foregroundStyle(Theme.secondary)
+                    Text("Menu bar widgets")
+                    Spacer(minLength: 0)
+                    IconView(.chevronRight).foregroundStyle(Theme.secondary)
+                }
+                .frame(height: 32).padding(.horizontal, 4).background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+            }
+            .buttonStyle(.plain).onHover { isHovered = $0 }.disabled(!keeper.isOn || own.isInstalling)
             if let version = own.version { OwnUpdateBand(version: version).padding(.top, 8).padding(.bottom, 5) }
         }
         .font(Theme.body)

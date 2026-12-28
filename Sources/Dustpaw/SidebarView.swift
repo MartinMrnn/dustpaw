@@ -46,7 +46,7 @@ private struct SidebarItem: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
-    private var isOpen: Bool { model.heading == page }
+    private var isOpen: Bool { model.heading == page && !model.isArranging }
     private var isWorking: Bool { model.isRunning && model.run?.action == page.action }
     private var step: StepRing.Step? {
         guard let action = page.action else { return nil }
