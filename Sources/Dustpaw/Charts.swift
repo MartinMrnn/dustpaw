@@ -8,10 +8,8 @@ struct Trend: View {
     /// A small card has no room for the words under the graph.
     var isWide = true
     let format: (Double) -> String
-    @Environment(Model.self) private var model
     @State private var hoverX: CGFloat?
 
-    private var now: String { model.isPaused ? "when paused" : "now" }
     private var count: Int { series[0].values.count }
     /// Widens as points come in, so the first ones already fill the card.
     private var capacity: Int { min(60, max(15, count)) }
@@ -49,7 +47,7 @@ struct Trend: View {
                                 Text(series[s].name + format(series[s].values[i])).foregroundStyle(Theme.text)
                             }
                         }
-                        Text(i == count - 1 ? now : "\((count - 1 - i) * 2) s ago").foregroundStyle(Theme.secondary)
+                        Text(i == count - 1 ? "now" : "\((count - 1 - i) * 2) s ago").foregroundStyle(Theme.secondary)
                     }
                     .font(Theme.caption).monospacedDigit().fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -61,7 +59,7 @@ struct Trend: View {
                 HStack {
                     Text(capacity == 60 ? "2 min ago" : "\(capacity * 2) s ago")
                     Spacer()
-                    Text(now)
+                    Text("now")
                 }
                 .font(Theme.axis).foregroundStyle(Theme.secondary)
             }

@@ -59,9 +59,8 @@ struct DustpawApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1080, height: 770)
         .commands {
-            CommandGroup(after: .appInfo) {
-                Toggle("Show in menu bar", isOn: Binding { keeper.isOn } set: { isOn in Task { await keeper.turn(on: isOn) } })
-                Picker("Appearance", selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.rawValue) } }
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.isMenuOpen.toggle() }.keyboardShortcut(",").disabled(!model.hasMole || welcome.isOn || model.isEditing)
             }
             CommandGroup(before: .toolbar) {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn)
@@ -75,9 +74,6 @@ struct DustpawApp: App {
                         .keyboardShortcut("1").disabled(model.isRunning || !model.hasMole)
                     Button("Check system") { model.preview(.optimize) }
                         .keyboardShortcut("2").disabled(model.isRunning || !model.hasMole)
-                    Divider()
-                    Button(model.isPaused ? "Resume monitoring" : "Pause monitoring") { model.togglePause() }
-                        .keyboardShortcut("p").disabled(!model.hasMole)
                 }
                 .disabled(welcome.isOn)
             }
@@ -164,6 +160,7 @@ struct RootView: View {
                         ZStack { if model.page == .overview, model.hasFigures { BoardView(window: geo.size, heroHeight: height).transition(.opacity) } }
                             .modifier(veil)
                     }
+                    .overlay { SettingsMenu() }
                 }
                 .background(Theme.backdrop)
             } else {

@@ -19,7 +19,7 @@ struct HeroView: View {
         let act = [.files, .calendar].contains(model.page) && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: act, framesPerSecond: model.page.isList ? 2 : act == .asleep ? 10 : activeState == .inactive ? 12 : 30)
+            CatView(act: act, framesPerSecond: model.page.isList ? 2 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
@@ -108,18 +108,18 @@ private struct NextStep: View {
 
     var body: some View {
         if model.isOld {
-            Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.card == nil ? .cancelAction : nil)
+            Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.hasTop ? nil : .cancelAction)
         } else if let action = model.page.action {
             if model.isRunning, let run = model.current {
-                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction).disabled(model.isStopping || model.isMoving)
+                Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.isMenuOpen ? nil : .cancelAction).disabled(model.isStopping || model.isMoving)
             } else if model.current == nil, let report = model.report, report.id == model.pending(action)?.id {
                 Button("Decide later") { model.go(.overview) }.buttonStyle(ActionButtonStyle())
                     // Escape closes the open card first.
-                    .keyboardShortcut(model.card == nil ? .cancelAction : nil)
+                    .keyboardShortcut(model.hasTop ? nil : .cancelAction)
                 Button(applyLabel(report)) { isConfirming = true }.buttonStyle(ActionButtonStyle(kind: .primary))
                     .disabled(model.isRunning || isEmpty(report))
             } else if model.current == nil, model.report != nil {
-                Button("Done") { model.close() }.buttonStyle(ActionButtonStyle(kind: .primary)).keyboardShortcut(model.card == nil ? .cancelAction : nil)
+                Button("Done") { model.close() }.buttonStyle(ActionButtonStyle(kind: .primary)).keyboardShortcut(model.hasTop ? nil : .cancelAction)
             } else {
                 let isFirst = model.current == nil
                 Button(action == .clean ? (isFirst ? "Scan caches" : "Scan again") : (isFirst ? "Check system" : "Check again")) { model.preview(action) }

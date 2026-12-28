@@ -28,15 +28,22 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
 - **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
-## Light and dark
+## Settings
 
-Dustpaw follows your Mac. **Appearance**, in the Dustpaw menu, keeps it light or dark instead, and the menu bar does the same. See `Look.swift`.
+The gear at the bottom left, or ⌘, opens them. See `SettingsMenu.swift`.
+
+- **Light**, **Dark** or **System**: System follows your Mac. The menu bar does the same. See `Look.swift`.
+- **Show in menu bar** turns the second app below on or off.
+
+## When nobody looks
+
+Once its window has been covered, minimised or hidden for 2 minutes, Dustpaw stops asking Mole for the live figures. They start again as soon as you see the window, and the graphs with them. A scan, a cleanup, an update or a speed test goes on. See `Model.swift`.
 
 ## The menu bar
 
 It is a second small app, inside Dustpaw.app. It reads macOS directly, without Mole, and only while its panel is open, or once a minute for the battery while it keeps your Mac awake.
 
-- **Show in menu bar**, in the Dustpaw menu, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
+- **Show in menu bar**, in the settings, turns it on or off. Turned on, macOS starts it at each login, from `~/Library/LaunchAgents/local.dustpaw.menu.plist`. Turned off, that file is deleted.
 - **Quit** closes it until the next login.
 - A figure turns amber, then red, as in Overview. Storage: 80% full, then 90% with less than 30 GB free. Battery: 20%, then 10%. Processor: 85 °C, then 100 °C. Memory: when macOS says it runs short.
 - Turn it off before you uninstall Dustpaw, or that file stays. It does nothing on its own.

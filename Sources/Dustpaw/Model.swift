@@ -100,7 +100,6 @@ final class Model {
     private(set) var apps: [Sensors.App] = []
     private(set) var history: [History.Session] = []
     private(set) var streamError: String?
-    private(set) var isPaused = false
     /// Mole's first line has no battery, no process and no Bluetooth yet.
     private(set) var isComplete = false
     /// The ones this Mac had nothing for, last time. It hardly ever changes: the board is not laid out again with every figure.
@@ -112,9 +111,13 @@ final class Model {
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
-    var isEditing = false { didSet { if isEditing { Task { await sense()() } } } }
+    var isEditing = false { didSet { if isEditing { isMenuOpen = false; Task { await sense()() } } } }
     /// A widget is held. Set to false, it goes back where it was.
     var isDragging = false
+    /// The settings, over the page.
+    var isMenuOpen = false
+    /// Escape closes what is on top first.
+    var hasTop: Bool { card != nil || isMenuOpen }
 
     /// The run going on, or the one that failed.
     private(set) var run: Run?
@@ -187,6 +190,8 @@ final class Model {
     private let sensors: @Sendable (Set<WidgetKind>) -> Sensors.Reading
     private let mole: String?
     private let yourCall: YourCall
+    /// How long nobody has to look before Mole stops reading the figures.
+    private let patience: Duration
     /// What the tools of a developer left behind, looked for while Mole scans.
     private let leftovers: () async -> [Leftover]
     /// Asked before something of the user's own is ticked, or why it cannot be.
@@ -206,11 +211,12 @@ final class Model {
     var hasMole: Bool { mole != nil }
     var isRunning: Bool { run != nil && failure == nil }
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, yourCall: YourCall = YourCall(), leftovers: @escaping () async -> [Leftover] = { [] }, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
+    init(file: URL = .applicationSupportDirectory.appending(path: "Dustpaw/reports.json"), defaults: UserDefaults = .standard, mole: String? = Mole.executable, yourCall: YourCall = YourCall(), patience: Duration = .seconds(120), leftovers: @escaping () async -> [Leftover] = { [] }, sensors: @escaping @Sendable (Set<WidgetKind>) -> Sensors.Reading = Sensors.read) {
         self.file = file
         self.defaults = defaults
         self.mole = mole
         self.yourCall = yourCall
+        self.patience = patience
         self.leftovers = leftovers
         self.sensors = sensors
         ownBoard = defaults.stringArray(forKey: "widgets").flatMap(Board.init(saved:))
@@ -236,6 +242,7 @@ final class Model {
 
     /// `then` is for what starts on that page: seen from the old one, it would change it on its way out.
     func go(_ page: Page, old report: Report? = nil, then: @escaping () -> Void = {}) {
+        isMenuOpen = false
         // A page still on its way in goes first, or it would come after this one.
         let isTurning = heading != self.page
         // An older report is still the history.
@@ -283,8 +290,16 @@ final class Model {
         guard hasMole, stream == nil else { return }
         // Left over if Dustpaw was killed during a clean.
         if !isRunning { Shield().lower() }
-        isPaused = false
+        listen()
+        Task { await loadHistory() }
+    }
+
+    /// Mole's figures, a line every 2 seconds.
+    func listen() {
+        guard hasMole, stream == nil else { return }
         streamError = nil
+        // The graphs have no hour: what they show from before would be older than they say.
+        isNewCurve = isComplete
         stream = Task {
             do {
                 var lines = 0
@@ -298,15 +313,15 @@ final class Model {
             }
             if !Task.isCancelled { stream = nil }
         }
-        Task { await loadHistory() }
     }
 
     /// One line of Mole, and what macOS adds to it.
     func take(_ s: Snapshot, isFirst: Bool = false) async {
-        // After a pause, what is on screen says more than a first line.
+        // After a rest, what is on screen says more than a first line.
         if isFirst, isComplete { return }
         let sensed = await sense()
         let show = { [self] in
+            if isNewCurve { (cpu, memory, down, up, read, write, heat, graphics, isNewCurve) = ([], [], [], [], [], [], [], [], false) }
             sensed()
             snapshot = s
             isComplete = !isFirst
@@ -329,16 +344,21 @@ final class Model {
         }
         if isOutOfSight { late = (late + [show]).suffix(60) } else { show() }
     }
-    /// Covered, minimised, or the screen is off: SwiftUI would draw every figure all the same. They wait, and none is missing from the graphs.
-    @ObservationIgnored var isOutOfSight = false { didSet { if !isOutOfSight { late.forEach { $0() }; late = [] } } }
-    @ObservationIgnored private var late: [() -> Void] = []
-
-    func togglePause() {
-        guard !isPaused else { return start() }
-        stream?.cancel()
-        stream = nil
-        isPaused = true
+    /// Covered, minimised, or the screen is off: SwiftUI would draw every figure all the same. They wait, and none is missing from the graphs. After a while, Mole rests too: a scan or a cleanup is not its business.
+    @ObservationIgnored var isOutOfSight = false {
+        didSet {
+            guard isOutOfSight != oldValue else { return }
+            rest?.cancel()
+            guard !isOutOfSight else { return rest = Task { try? await Task.sleep(for: patience); if !Task.isCancelled, stream != nil { stream?.cancel(); stream = nil; isResting = true } } }
+            late.forEach { $0() }
+            late = []
+            if isResting { isResting = false; listen() }
+        }
     }
+    @ObservationIgnored private var late: [() -> Void] = []
+    @ObservationIgnored private var rest: Task<Void, Never>?
+    @ObservationIgnored private var isResting = false
+    @ObservationIgnored private var isNewCurve = false
 
     @discardableResult
     private func loadHistory() async -> History? {
@@ -680,7 +700,6 @@ final class Model {
                 ? Mood(level: .good, act: .clean, title: "Free up some space.", detail: "Caches, logs and leftovers from deleted apps.")
                 : Mood(level: .good, act: .clean, title: "Fix small macOS problems.", detail: "Blank icons, broken settings, slow search.")
         }
-        if isPaused { return Mood(level: .asleep, act: .asleep, title: "Taking a nap.", detail: "Monitoring is paused.") }
         if let streamError { return Mood(level: .critical, act: .failed, title: "Monitoring stopped.", detail: streamError) }
         guard snapshot != nil else { return Mood(level: .busy, act: .busy, title: "Looking at your Mac.", detail: "") }
         guard let worst = issues.first else {

@@ -1,0 +1,127 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Dustpaw
+
+/// A Mole that says a new figure every 20 ms, and counts how many times it was started.
+private struct FakeMole {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    var file: URL { folder.appending(path: "mo") }
+    var starts: Int { ((try? String(contentsOf: folder.appending(path: "starts"), encoding: .utf8)) ?? "").count }
+    /// The last figure it said: it stands still once Mole is gone.
+    var last: String? { try? String(contentsOf: folder.appending(path: "last"), encoding: .utf8) }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let line = #"{"hardware":{"model":"Mac mini","cpu_model":"Apple M4"},"health_score":90,"cpu":{"usage":%d,"load1":1.2,"logical_cpu":10},"memory":{"used":1,"total":2,"used_percent":50,"swap_used":0,"pressure":"normal"},"disks":[{"used":1,"total":2,"used_percent":50,"external":false}]}"#
+        try """
+        #!/bin/bash
+        cd "\(folder.path)"
+        case "$1" in
+          status) printf x >> starts; n=$(( $(wc -c < starts) * 1000 ))
+            while :; do n=$((n + 1)); printf '\(line)\\n' $n; echo $n > last; sleep 0.02; done;;
+          clean) sleep 30;;
+        esac
+        """.write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    }
+    @MainActor func model(patience: Duration) throws -> Model {
+        try Model(file: folder.appending(path: "reports.json"), defaults: #require(UserDefaults(suiteName: "test-\(UUID())")), mole: file.path, patience: patience, sensors: { _ in .init() })
+    }
+}
+@MainActor private func wait(_ isDone: () -> Bool) async throws {
+    for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(isDone())
+}
+
+/// Nobody sees the figures: Mole stops reading them. They come back on their own, over the last ones.
+@MainActor @Test func moleRestsWhenNobodyLooks() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .milliseconds(100))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.listen()
+    try await wait { model.cpu.count > 3 }
+    model.isOutOfSight = true
+    var last = ""
+    try await wait { defer { last = mole.last ?? "" }; return mole.last == last && !last.isEmpty }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(mole.last == last && mole.starts == 1, "Mole is gone")
+
+    model.isOutOfSight = false
+    #expect(model.snapshot != nil && model.isComplete, "the last figures stay until the next ones")
+    try await wait { (model.cpu.last ?? 0) > 2000 }
+    #expect(mole.starts == 2)
+    #expect(model.cpu.allSatisfy { $0 > 2000 }, "a graph has no hour: what is older than it says is gone")
+    model.isOutOfSight = true
+}
+
+/// From one app to the next and back: nothing is missing from the graphs.
+@MainActor @Test func aShortAbsenceLeavesNoGap() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .milliseconds(400))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.listen()
+    try await wait { model.cpu.count > 3 }
+    model.isOutOfSight = true
+    try await Task.sleep(for: .milliseconds(100))
+    model.isOutOfSight = false
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(mole.starts == 1)
+    #expect(zip(model.cpu, model.cpu.dropFirst()).allSatisfy { $1 == $0 + 1 })
+    model.isOutOfSight = true
+    try await Task.sleep(for: .milliseconds(600))
+}
+
+/// Only the live figures rest.
+@MainActor @Test func aScanGoesOnOutOfSight() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .milliseconds(50))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.listen()
+    model.preview(.clean)
+    try await wait { model.cpu.count > 1 }
+    model.isOutOfSight = true
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(model.isRunning && model.failure == nil)
+    model.cancel()
+}
+
+@MainActor @Test func theMenuLeavesWithThePage() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .seconds(1))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.isMenuOpen = true
+    model.go(.files)
+    #expect(!model.isMenuOpen)
+    model.isMenuOpen = true
+    model.isEditing = true
+    #expect(!model.isMenuOpen, "its button is gone too")
+}
+
+/// The small pictures show both looks, whatever the one of the window.
+@MainActor @Test func aPictureHasItsOwnLook() {
+    var light = EnvironmentValues(), dark = EnvironmentValues()
+    (light.colorScheme, dark.colorScheme) = (.light, .dark)
+    #expect(Theme.background.resolve(in: light) == Color(hex: 0xFFFFFF).resolve(in: light))
+    #expect(Theme.background.resolve(in: dark) == Color(hex: 0x1E1F21).resolve(in: dark))
+}
+
+/// Escape also stops Mole, or leaves a report: never while the settings are on top.
+@MainActor @Test func escapeClosesTheMenuFirst() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .seconds(1)), defaults = try #require(UserDefaults(suiteName: "test-\(UUID())"))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    let files = FilesModel(home: mole.folder, defaults: defaults), ai = AIModel(home: mole.folder, root: mole.folder), trash = Trash(files: files, ai: ai) { $0 }
+    let keeper = Keeper(app: mole.folder, folder: mole.folder) { _ in true }
+    let view = ZStack { HeroView(height: 160, isNarrow: false, stage: nil); SettingsMenu() }
+        .environment(model).environment(files).environment(ai).environment(trash).environment(Installers(ai: ai, trash: trash, defaults: defaults)).environment(keeper).environment(DaysModel()).environment(MapModel()).defaultAppStorage(defaults)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: .titled, backing: .buffered, defer: false)
+    window.contentView = NSHostingView(rootView: view)
+    func escape() async throws -> Bool {
+        window.contentView?.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
+        return try window.performKeyEquivalent(with: #require(key))
+    }
+    model.preview(.clean)
+    model.isMenuOpen = true
+    let closed = try await escape()
+    #expect(closed && !model.isMenuOpen && model.isRunning)
+    let stopped = try await escape()
+    #expect(stopped && !model.isRunning)
+}
