@@ -80,12 +80,11 @@
 
 ## The cat
 
-**It shows the state of your Mac.** A disk almost full, a scan under way, a cleanup done, monitoring paused.
+**It shows the state of your Mac.** A disk almost full, a scan under way, a cleanup done.
 
-| | |
-| --- | --- |
-| ![Your disk is almost full](docs/cat-worried.png) | ![Scanning your caches](docs/cat-busy.png) |
-| ![9.06 GB freed](docs/cat-happy.png) | ![Taking a nap: monitoring is paused](docs/cat-asleep.png) |
+| | | |
+| --- | --- | --- |
+| ![Your disk is almost full](docs/cat-worried.png) | ![Scanning your caches](docs/cat-busy.png) | ![9.06 GB freed](docs/cat-happy.png) |
 
 ## Install
 

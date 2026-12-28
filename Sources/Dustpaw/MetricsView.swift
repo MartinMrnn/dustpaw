@@ -6,10 +6,9 @@ struct MetricsView: View {
 
     var body: some View {
         Group {
-            if model.hasFigures {
+            // Without an answer, the way back is next to the cat.
+            if model.hasFigures || model.streamError != nil {
                 Color.clear
-            } else if model.streamError != nil {
-                Button("Restart monitoring") { model.start() }.buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 200).padding(40)
             } else {
                 ProgressView().controlSize(.small).padding(48).accessibilityLabel("Loading")
             }

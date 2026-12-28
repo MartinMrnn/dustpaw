@@ -5,6 +5,7 @@ import Foundation
 final class Keeper {
     nonisolated static let name = "local.dustpaw.menu"
     private(set) var isOn: Bool
+    private var isTurning = false
     var failure: String?
     private let program: String, build: String, file: URL
     private let launchctl: @Sendable ([String]) async -> Bool
@@ -26,6 +27,10 @@ final class Keeper {
     }
 
     func turn(on: Bool) async {
+        guard !isTurning else { return }
+        // The switch moves at once.
+        (isTurning, isOn) = (true, on)
+        defer { isTurning = false }
         let user = "gui/\(getuid())"
         failure = nil
         _ = await launchctl(["bootout", "\(user)/\(Self.name)"])
@@ -35,7 +40,7 @@ final class Keeper {
                 try PropertyListSerialization.data(fromPropertyList: agent, format: .xml, options: 0).write(to: file, options: .atomic)
                 // The old one may take a moment to go.
                 for _ in 0..<10 {
-                    if await launchctl(["bootstrap", user, file.path]) { isOn = true; return }
+                    if await launchctl(["bootstrap", user, file.path]) { return }
                     try await Task.sleep(for: .milliseconds(200))
                 }
                 failure = "macOS did not start Dustpaw in the menu bar."
