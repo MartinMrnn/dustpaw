@@ -1,0 +1,92 @@
+import Foundation
+import Testing
+@testable import Dustpaw
+
+/// Every way to choose up to five widgets, in every order, and a few whole ones.
+private let many: [Bar] = {
+    var all: [[BarWidget]] = [[]], last = all
+    for _ in 0..<4 {
+        last = last.flatMap { bar in BarWidget.allCases.filter { !bar.contains($0) }.map { bar + [$0] } }
+        all += last
+    }
+    return (all + [BarWidget.allCases, BarWidget.allCases.reversed()]).map(Bar.init)
+}()
+private func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
+
+@Test func theFirstPanelIsTheOneOfBefore() {
+    let bar = Bar.standard, frames = bar.frames
+    #expect(bar.widgets == [.speed, .storage, .memory, .processor, .battery])
+    #expect(frames[.speed] == CGRect(x: 0, y: 0, width: 292, height: 234))
+    #expect(frames[.storage] == CGRect(x: 0, y: 246, width: 141, height: 92) && frames[.memory] == CGRect(x: 151, y: 246, width: 141, height: 92))
+    #expect(frames[.processor] == CGRect(x: 0, y: 348, width: 141, height: 92) && frames[.battery] == CGRect(x: 151, y: 348, width: 141, height: 92))
+    #expect(bar.awake == 450 && bar.height == 490, "the row that keeps the Mac awake is under all of them")
+}
+
+@Test func thePanelNeverHasAHole() {
+    for bar in many {
+        let frames = bar.frames, rows = Dictionary(grouping: bar.widgets) { frames[$0]!.minY }
+        var bottom = 0.0
+        for (top, row) in rows.sorted(by: { $0.key < $1.key }) {
+            let wide = row.reduce(0) { $0 + Double(frames[$1]!.width) } + 10 * Double(row.count - 1), heights = Set(row.map { frames[$0]!.height })
+            #expect(wide == Bar.width && heights.count == 1 && Double(top) - bottom <= 12, "\(bar.widgets)")
+            bottom = Double(frames[row[0]]!.maxY)
+        }
+        #expect(bar.awake - bottom <= 12 && bar.height == bar.awake + 40)
+    }
+}
+
+@Test func aWidgetLandsWhereItIsDropped() {
+    for bar in many { for widget in bar.widgets {
+        // From its own place nothing moves. From the library, it goes there without parting a pair.
+        let place = bar.frames[widget]!, new = bar.removing(widget).dropping(widget, at: middle(place))
+        #expect(bar.dropping(widget, at: middle(place)) == bar, "\(widget) in \(bar.widgets)")
+        #expect(new.frames[widget]!.minY == place.minY && new.height <= bar.height, "\(widget) in \(bar.widgets)")
+    } }
+    #expect(Bar.standard.dropping(.wipe, at: CGPoint(x: 146, y: 5000)).widgets.last == .wipe && Bar(widgets: []).dropping(.wipe, at: .zero).widgets == [.wipe])
+}
+
+@Test func theArrowsMoveAWidget() {
+    let bar = Bar.standard
+    #expect(bar.moving(.memory, by: -1)?.widgets == [.speed, .memory, .storage, .processor, .battery])
+    #expect(bar.moving(.speed, by: -1) == nil && bar.moving(.battery, by: 1) == nil && bar.moving(.wipe, by: 1) == nil)
+    // To the row above or under, in one go.
+    #expect(bar.moving(.battery, rows: -1)?.widgets == [.speed, .storage, .battery, .memory, .processor])
+    #expect(bar.moving(.storage, rows: -1)?.widgets == [.storage, .speed, .memory, .processor, .battery])
+    #expect(bar.moving(.speed, rows: 1)?.widgets == [.storage, .speed, .memory, .processor, .battery])
+    #expect(bar.moving(.speed, rows: -1) == nil && bar.moving(.battery, rows: 1) == nil)
+}
+
+@Test func whatThisMacCannotShowKeepsItsPlace() {
+    let whole = Bar(widgets: [.battery, .storage, .devices, .memory, .wipe]), hidden = { (widget: BarWidget) in widget == .battery || widget == .devices }
+    let shown = whole.only { !hidden($0) }
+    #expect(shown.widgets == [.storage, .memory, .wipe])
+    #expect(whole.arranged(shown, hidden: hidden) == whole)
+    #expect(whole.arranged(shown.moving(.wipe, by: -1)!, hidden: hidden).widgets == [.battery, .storage, .devices, .wipe, .memory])
+    #expect(whole.arranged(shown.removing(.storage), hidden: hidden).widgets == [.battery, .devices, .memory, .wipe], "its neighbour is gone")
+    // Taken out for good, and not only out of sight.
+    #expect(whole.arranged(Bar(widgets: []), hidden: hidden).widgets == [.battery, .devices])
+}
+
+@Test func aSavedPanelComesBack() throws {
+    let defaults = try #require(UserDefaults(suiteName: "bar-\(UUID())"))
+    #expect(Bar.load(from: defaults) == .standard)
+    for bar in [Bar(widgets: [.wipe, .memory, .speed]), Bar(widgets: []), .standard] {
+        bar.save(in: defaults)
+        #expect(Bar.load(from: defaults) == bar)
+    }
+    #expect(defaults.object(forKey: "bar") == nil, "the first one follows Dustpaw if it changes one day")
+    // From a later version, or by hand.
+    defaults.set(["memory", "weather", "memory", "wipe"], forKey: "bar")
+    #expect(Bar.load(from: defaults).widgets == [.memory, .wipe])
+    defaults.set(["weather"], forKey: "bar")
+    #expect(Bar.load(from: defaults) == .standard)
+    defaults.set(12, forKey: "bar")
+    #expect(Bar.load(from: defaults) == .standard)
+}
+
+@Test func thePanelStaysOnTheScreen() {
+    let all = Bar(widgets: BarWidget.allCases)
+    // Under the menu bar, with some air, and its last line in sight.
+    #expect(Bar.standard.room(on: 900) == Bar.standard.height && all.room(on: 600) == 600 - 14 - Bar.around)
+    #expect(all.room(on: 600) + Bar.around < 600 && Bar.standard.height + Bar.around == 552)
+}
