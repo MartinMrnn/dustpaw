@@ -173,6 +173,30 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
     #expect(files.large?.bytes == 1_000_000_000)
 }
 
+/// The two lines at the end of a scan of Clean.
+@MainActor @Test func cleanSaysWhatFilesKnows() {
+    let name = "doors-\(UUID())", defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    let files = FilesModel(home: home, defaults: defaults)
+    func texts() -> [String] { files.doors.map(\.text) }
+    func read(_ items: [FileItem]) { var scan = HomeScan(); scan.items = items; files.scan = scan }
+    #expect(files.doors.map(\.cut) == [.large, .twice] && files.doors.map(\.name) == ["Large files", "Duplicates"])
+    #expect(texts() == ["Files of 100 MB or more", "Files that are there more than once"])
+    #expect(files.doors.allSatisfy { $0.bytes == nil } && !files.isAllowed, "looking at them reads nothing")
+
+    read([file("a.mov", 300_000_000, used: .distantPast), file("b.mov", 200_000_000), file("c.mov", 99_999_999)])
+    files.copies = [[file("a.mov", 50), file("b/a.mov", 50)]]
+    #expect(texts() == ["300\u{00A0}MB not opened for 6 months", "1 file is there more than once"])
+    #expect(files.doors.map(\.bytes) == [500_000_000, 50])
+    read([file("b.mov", 200_000_000)])
+    files.copies = [[file("a.mov", 50), file("b/a.mov", 50)], [file("d.mov", 9), file("e.mov", 9)]]
+    #expect(texts() == ["1 file of 100 MB or more", "2 files are there more than once"])
+
+    // They stay, and say so: nothing on the page moves.
+    read([]); files.copies = []
+    #expect(texts() == ["No file takes 100 MB", "Nothing is there twice"] && files.doors.allSatisfy { $0.bytes == nil })
+}
+
 /// Large and Duplicates open with the types of the last time, and the real ones take these places.
 @MainActor @Test func theColumnsStayWhereTheyWereAwaited() {
     let name = "types-\(UUID())", defaults = UserDefaults(suiteName: name)!, size = CGSize(width: 900, height: 500)

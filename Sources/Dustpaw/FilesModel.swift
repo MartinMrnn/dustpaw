@@ -32,6 +32,19 @@ final class FilesModel {
     enum Cut: String, CaseIterable { case all = "All files", large = "Large", twice = "Duplicates" }
     var cut = Cut.all { didSet { if cut == .twice, oldValue != .twice { read(olderThan: 3600) } } }
     func root(_ rooms: MapModel) -> Block? { switch cut { case .all: rooms.map?.inside; case .large: large; case .twice: twice } }
+    /// The two lines that lead here from Clean.
+    struct Door: Equatable { let cut: Cut, name: String, text: String, bytes: Int? }
+    /// Only what is known already: macOS would ask for access out of nowhere. Always both, so that nothing moves.
+    var doors: [Door] {
+        func size(_ block: Block?) -> Int? { block.flatMap { $0.count > 0 ? $0.bytes : nil } }
+        var big = "Files of 100 MB or more", copied = "Files that are there more than once"
+        if let large {
+            let unused = large.sizes[.unused] ?? 0
+            big = large.count == 0 ? "No file takes 100 MB" : unused > 0 ? "\(brief(unused)) not opened for 6 months" : "\(count(large.count, "file")) of 100 MB or more"
+        }
+        if let twice { copied = twice.count == 0 ? "Nothing is there twice" : "\(count(twice.count, "file")) \(twice.count == 1 ? "is" : "are") there more than once" }
+        return [Door(cut: .large, name: "Large files", text: big, bytes: size(large)), Door(cut: .twice, name: Cut.twice.rawValue, text: copied, bytes: size(twice))]
+    }
     private(set) var isReading = false
     private(set) var isComparing = false
     /// Files seen by the reading going on.
