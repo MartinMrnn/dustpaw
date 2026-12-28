@@ -260,6 +260,7 @@ struct OpenCard: View {
     let origin: CGRect
     let room: CGSize
     @Environment(Model.self) private var model
+    @Environment(\.colorScheme) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isOpen = false
     @State private var places: [Report.Pick: [String]] = [:]
@@ -289,7 +290,7 @@ struct OpenCard: View {
     var body: some View {
         let frame = frame
         ZStack(alignment: .topLeading) {
-            Theme.text.opacity(isOpen ? 0.08 : 0).contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            Theme.shadow.opacity(isOpen ? (look == .dark ? 0.35 : 0.08) : 0).contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
             content
                 .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                 .background(alignment: .topLeading) { Level(whole: row.bytes / scale, picked: (canPick ? model.weight(of: row) : kind.goes ? row.bytes : 0) / scale).frame(height: origin.height).opacity(isOpen ? 0 : 1) }
