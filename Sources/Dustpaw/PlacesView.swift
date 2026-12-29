@@ -89,8 +89,19 @@ extension Model {
     /// A door leads to a kind of thing, whoever put it there.
     func visit(_ door: Place, _ ai: AIModel) {
         guard door.page == .dev else { return visit(door.page) }
+        let lens = ai.lens
         ai.lens = .family
-        visit(.dev, ai.blocks?.reached(door.trail) ?? [])
+        visit(.dev, ai.blocks?.reached(door.trail) ?? []) { ai.lens = lens }
+    }
+    /// A click on a block, or on one of its slices: out by its door, or further in.
+    func open(_ block: Block, _ slice: Block.Slice? = nil, in root: Block, _ ai: AIModel) {
+        guard block.opens else { return }
+        if let door = block.door { return visit(.init(page: door.page, trail: door.trail + [slice?.part].compactMap { $0 }), ai) }
+        open(root.opened(trail + [block.id, slice?.part].compactMap { $0 }), state: slice?.state)
+    }
+    /// From a day: one thing in its list, or all of them.
+    func open(_ line: Block.Line?, of part: Block) {
+        open(trail + [part.id] + (line.flatMap { part.trail(to: $0.id) } ?? part.opened([])), sought: line?.id)
     }
 }
 
@@ -105,7 +116,7 @@ struct PlacesView: View {
         ZStack {
             if let map = rooms.map, map.root.parts.isEmpty, rooms.isRead { Message(title: "Nothing to show", text: "Files under 1 MB are not listed.") { IconView(.map) } }
             else if let map = rooms.map, !model.trail.isEmpty {
-                BlocksView(root: map.inside, words: Days.words, follow: { model.visit($0, ai) }) { block, state in
+                BlocksView(root: map.inside, words: Days.words, hasTop: false) { block, state in
                     if block.id == RoomMap.folders { KeptList(block: block, map: map) } else { FilesList(block: block, state: state) }
                 }
                 .transition(.opacity)

@@ -83,7 +83,12 @@ struct FilesHead: View {
         }
     }
     private var update: some View {
-        UpdateButton(apps: files.apps ?? []) { files.cut = .all; model.open([Room.applications.rawValue, FileBlocks.apps], onlyUpdates: true) }
+        UpdateButton(apps: files.apps ?? []) {
+            let cut = files.cut, trail = [Room.applications.rawValue, FileBlocks.apps]
+            guard cut != .all else { return model.open(trail, onlyUpdates: true) }
+            files.cut = .all
+            model.visit(.files, trail, onlyUpdates: true) { files.cut = cut }
+        }
     }
     private static let empty = Block(id: "files", name: Page.files.rawValue, things: [])
     /// On the places themselves, only the blue stands for something.

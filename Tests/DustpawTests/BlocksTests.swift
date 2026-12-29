@@ -299,7 +299,7 @@ private func file(_ path: String, _ size: Int = 10, used: Date = .now, _ kind: F
 @MainActor @Test func aPageOfBlocksIsQuickToBuild() throws {
     let root = Block(id: "", name: "", parts: (0..<30).map { n in Block(id: "b\(n)", name: "b\(n)", parts: (0..<200).map { leaf("p\($0)", 100 + n, 50) }) })
     let model = Model(file: FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json"), mole: nil)
-    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.words }) { _, _ in EmptyView() }.environment(model).frame(width: 1400, height: 600))
+    let host = NSHostingView(rootView: BlocksView(root: root, words: { _ in FileBlocks.words }) { _, _ in EmptyView() }.environment(model).environment(AIModel(home: home, root: home)).frame(width: 1400, height: 600))
     host.setFrameSize(CGSize(width: 1400, height: 600)); host.layoutSubtreeIfNeeded()
     // A slow machine must not fail it: what counts is that 8 times more things take about 8 times longer, not 64. Only its own work is timed, not its wait for the processor.
     func now() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }

@@ -57,18 +57,13 @@ struct DayView: View {
                     if part.isComing { Coming(width: 52, height: 15) } else { Text(brief(part.bytes)).font(.system(size: 19, weight: .semibold)).tracking(-0.3).monospacedDigit().fixedSize() }
                 }
                 .padding(.horizontal, 12).frame(height: DayView.head).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                ForEach(part.lines.prefix(shown)) { line in LineView(line: line, isApp: part.id == FileBlocks.apps) { open(line) }.frame(height: DayView.line) }
+                ForEach(part.lines.prefix(shown)) { line in LineView(line: line, isApp: part.id == FileBlocks.apps) { model.open(line, of: part) }.frame(height: DayView.line) }
                 if part.count > shown {
-                    Button("Show all \(part.count.formatted(.number.locale(english)))") { open(nil) }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.accent).padding(.horizontal, 12).frame(height: DayView.foot)
+                    Button("Show all \(part.count.formatted(.number.locale(english)))") { model.open(nil, of: part) }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.accent).padding(.horizontal, 12).frame(height: DayView.foot)
                         .accessibilityLabel("Show all: \(part.name)")
                 }
             }
             .padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).background(Theme.backdrop, in: .rect(cornerRadius: 13))
-        }
-
-        private func open(_ line: Block.Line?) {
-            let way = line.flatMap { part.trail(to: $0.id) } ?? part.opened([])
-            model.open(model.trail + [part.id] + way, sought: line?.id)
         }
     }
 

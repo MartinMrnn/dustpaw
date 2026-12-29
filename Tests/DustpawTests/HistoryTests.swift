@@ -90,6 +90,8 @@ private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemove
     let last = try #require(model.last), n = hidden
     #expect(last.gain == "9.06\u{00A0}GB" && dayName(last.date) == "today" && dayName(last.date - 86400) == "yesterday")
     model.open(last); #expect(model.isOld && model.heading == .history && !model.isOnStage && hidden == n + 1 && model.mood.detail.hasPrefix("Report from"))
+    #expect(model.behind(nil)?.page == .clean, "where the click was"); model.goBack(nil); #expect(model.isOnStage && !model.isOld && model.heading == .clean && model.behind(nil) == nil)
+    model.go(.history); model.open(last); #expect(model.isOld && model.behind(nil)?.page == .history); hidden = n + 1
     model.go(.clean); #expect(model.report == nil && !model.isOld && hidden == n + 2)
 
     // After a restart too, and in Optimize.
@@ -110,6 +112,7 @@ private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemove
         #expect((model.report != nil) == stays && model.isOnStage != stays)
         // From the history, the same scan is ready to go on.
         model.go(.history); model.open(report); #expect(model.isOld != stays && model.heading == (stays ? .clean : .history))
+        model.goBack(nil); #expect(model.page == .history, "either way, back in the list")
     }
 }
 

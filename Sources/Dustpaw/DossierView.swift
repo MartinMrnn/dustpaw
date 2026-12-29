@@ -29,7 +29,7 @@ struct DossierView: View {
             if let disk = ai.disk() { FreeSpace(disk: disk, more: dossier.bytes) }
             HStack(spacing: 8) {
                 Button("Move \(brief(dossier.bytes)) to the Trash…") { trash.ask(dossier) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
-                Button("Keep \(dossier.ones.count == 1 ? "it" : "them")") { if let up = root.steps(model.trail).last { model.open(up) } }.buttonStyle(ActionButtonStyle()).fixedSize()
+                Button("Keep \(dossier.ones.count == 1 ? "it" : "them")") { model.goBack(root) }.buttonStyle(ActionButtonStyle()).fixedSize()
                 Spacer(minLength: 0)
                 Button(dossier.ones.count == 1 ? "See the details" : "See each one", action: list).buttonStyle(ActionButtonStyle()).fixedSize()
             }

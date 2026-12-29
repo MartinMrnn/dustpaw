@@ -28,6 +28,20 @@ Dustpaw decides what to show and what to protect. Mole does the scanning and the
 - What each place weighed, once a day for the last 60 days it was read, is kept in `map.json`: ten or so names and sizes, to say what grew.
 - **Files** reads nothing of its own: it puts together what the other pages read. Files under 1 MB are only counted in the hidden folders and the projects. macOS keeps the data of some apps to itself, and Apple’s own caches are left alone: neither is counted. See `Rooms.swift`.
 
+## Where each page leads
+
+The menu on the left opens every page, at its top. Below, what else leads there, and the way out. “Back” is the arrow in front of the path, ⌘[ or two fingers to the right.
+
+- **Overview**: its button leads to Clean or Optimize when a report waits there. Done, Escape or ⌘E end Edit widgets.
+- **Clean** and **Optimize**: also from ⌘1 and ⌘2, and Clean from the map of Files. Two lines of Clean lead to large files and duplicates in Files. Escape closes the open card first, then the report.
+- **History**: a line with a report opens it. The line “Last cleanup” or “Last tune-up”, on their pages, opens the last one. On an older report, its button, Escape and Back lead to the page where you clicked.
+- **Files**: the map leads to a place, then to blocks, then to a list. Some places lead to Clean, or to AI and dev. The search opens the list that holds what you chose.
+- **AI and dev**: from a block to a list, or to the question about it. “Keep it” goes back.
+- **Calendar**: from the year to a month, a day, then a list. ⌘← and ⌘→ open the one before and the one after.
+- **Settings** and the **menu bar panel** close with Escape or a click outside. **Menu bar widgets** closes with Done or Escape, and the page behind it does not answer meanwhile.
+
+Three rules hold everywhere. Inside a page, Back and ⌘↑ go up one level. From a page that another one led to, Back returns there, with the view it had. When what is open is deleted or gone, the page goes up to what is left. A test follows every path of every page of blocks, there and back. See `BackView.swift` and `PathsTests.swift`.
+
 ## Settings
 
 The gear at the bottom left, or ⌘, opens them. See `SettingsMenu.swift`.

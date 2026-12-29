@@ -72,7 +72,7 @@ private struct HistoryRow: View {
         .onHover { isHovered = $0 }
         .allowsHitTesting(report != nil)
         .help(report == nil ? "" : "See the report")
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine).accessibilityRemoveTraits(report == nil ? .isButton : [])
     }
 }
 
