@@ -100,7 +100,12 @@ struct WidgetCard: View {
             rows(devices.map { .init(name: $0.name, value: "\(Int($1))%", share: $1 / 100, help: "\($0.name), \($0.battery ?? "")") })
             if devices.isEmpty, model.isComplete { nothing("No battery level") }
         case .uptime:
-            header(.timer, s.uptime, "since restart")
+            // Under the figure: next to it, a small card cuts them both.
+            VStack(alignment: .leading, spacing: -6) {
+                header(.timer, s.uptime)
+                Text("since last restart").font(Theme.caption).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine).help(Snapshot.uptimeNote)
             Spacer(minLength: 4)
             if let count = s.procs { fact("Processes", "\(count)") }
         case .cleanup:
