@@ -116,6 +116,7 @@ private let cleaned = "➤ Browsers\n  ✓ Chrome cache · 9.06GB\n=====\nRemove
     }
 }
 
+/// One for all the tests: a slow machine may use it minutes later, so what is still young enough is so by an hour.
 private let monthAgo = Calendar.current.date(byAdding: .month, value: -1, to: .now)!
 private func dated(_ report: Report, _ date: Date) -> Report { var report = report; report.date = date; return report }
 
@@ -124,7 +125,7 @@ private func dated(_ report: Report, _ date: Date) -> Report { var report = repo
     let file = FileManager.default.temporaryDirectory.appending(path: "dustpaw-\(UUID()).json")
     defer { try? FileManager.default.removeItem(at: file) }
     func saved() throws -> [Report.ID] { try JSONDecoder().decode([Report].self, from: Data(contentsOf: file)).map(\.id) }
-    let over = dated(done(cleaned), monthAgo - 60), under = dated(done(cleaned), monthAgo + 60)
+    let over = dated(done(cleaned), monthAgo - 60), under = dated(done(cleaned), monthAgo + 3600)
     try JSONEncoder().encode([over, under]).write(to: file)
     let model = Model(file: file, mole: nil)
     model.go(.clean)
@@ -160,12 +161,12 @@ private func dated(_ report: Report, _ date: Date) -> Report { var report = repo
     let mac = try Mac(), log = mac.folder.appending(path: "sessions")
     func line(_ id: String, _ end: Date?) -> String { #"{"command":"clean","run_id":"\#(id)","ended_at":\#(end.map { "\"\(Mole.dates.string(from: $0))\"" } ?? "null"),"items":1,"size":"1GB"}"# }
     func start(_ date: Date) -> String { Mole.dates.string(from: date).filter(\.isNumber) + "-1" }
-    let lines = [line("under", monthAgo + 60), line(start(monthAgo + 60), nil), line("over", monthAgo - 60), line(start(monthAgo - 60), nil)].joined(separator: ",")
+    let lines = [line("under", monthAgo + 3600), line(start(monthAgo + 3600), nil), line("over", monthAgo - 60), line(start(monthAgo - 60), nil)].joined(separator: ",")
     try lines.write(to: log, atomically: true, encoding: .utf8)
     let model = mac.model()
     #expect(model.sessions.isEmpty)
     model.cancel(); try await wait { !model.history.isEmpty }
-    #expect(model.sessions.map(\.runId) == ["under", start(monthAgo + 60)])
+    #expect(model.sessions.map(\.runId) == ["under", start(monthAgo + 3600)])
     #expect(model.history.count == 4, "the board still knows the last cleanup")
     let after = try String(contentsOf: log, encoding: .utf8)
     #expect(after == lines)

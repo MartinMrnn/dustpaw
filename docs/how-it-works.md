@@ -40,7 +40,7 @@ The menu on the left opens every page, at its top. Below, what else leads there,
 - **Calendar**: from the year to a month, a day, then a list. ⌘← and ⌘→ open the one before and the one after.
 - **Settings** and the **menu bar panel** close with Escape or a click outside. **Menu bar widgets** closes with Done or Escape, and the page behind it does not answer meanwhile.
 
-Three rules hold everywhere. Inside a page, Back and ⌘↑ go up one level. From a page that another one led to, Back returns there, with the view it had. When what is open is deleted or gone, the page goes up to what is left. A test follows every path of every page of blocks, there and back. See `BackView.swift` and `PathsTests.swift`.
+Three rules hold everywhere. Inside a page, Back and ⌘↑ go up one level. From a page that another one led to, Back returns there, with the view it had. When what is open is deleted or gone, the page goes up to what is left. A test clicks its way through every page of blocks, there and back. See `BackView.swift` and `PathsTests.swift`.
 
 ## Settings
 

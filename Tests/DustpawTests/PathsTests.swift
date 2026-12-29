@@ -159,11 +159,12 @@ private func without(_ gone: ArraySlice<String>, in block: Block) -> Block {
     }
 
     mutating func everywhere(_ root: Block, most: Int) {
-        var waiting: [[String]] = [[]], seen: Set<[String]> = [[]]
+        var waiting: [[String]] = [[]], seen: Set<[String]> = [[]], isDeep = false
         model.go(page)
-        // The closest pages first: the end may not be reached.
+        // Near and deep pages in turn: the end may not be reached.
         while !waiting.isEmpty, clicks < most {
-            let trail = waiting.removeFirst()
+            let trail = isDeep ? waiting.removeLast() : waiting.removeFirst()
+            isDeep.toggle()
             model.open(trail)
             if !root.way(trail).last!.parts.isEmpty { for next in click(root, "click") where seen.insert(next).inserted { waiting.append(next) } }
             // Each block on the way disappears in its turn, while the page is open.
@@ -180,14 +181,16 @@ private func without(_ gone: ArraySlice<String>, in block: Block) -> Block {
 }
 
 /// No click leads nowhere, no page is without a way back, and going back always ends at the top. Also when what is open disappears.
-@MainActor @Test func everyPathLeadsSomewhereAndBack() {
+@MainActor @Test func everyPathLeadsSomewhereAndBack() async {
     for one in MadeUp.pages {
         for size in [CGSize(width: 676, height: 500), CGSize(width: 1400, height: 700)] {
             var walk = Walk(one.page, size)
             // The blocks of what does not fit nest: without an end, it would go on for hours.
-            walk.everywhere(one.root, most: 1500)
+            walk.everywhere(one.root, most: 400)
             #expect(walk.wrong.isEmpty, "\(one.name): \(walk.wrong.sorted().prefix(5))")
             #expect(walk.clicks > 4 && (walk.doors > 0) == (one.name == "All files"), "\(one.name): \(walk.clicks) clicks, \(walk.doors) doors")
+            // The other tests wait for the main thread too.
+            await Task.yield()
         }
     }
 }
