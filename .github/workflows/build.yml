@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       # A small tool nobody asked for, with one that comes along: a test removes it with the real Homebrew.
       - run: brew install fortune
-      - run: swift test
+      # One after another: all at once, they are too many for this machine, and any of them may run out of time.
+      - run: swift test --no-parallel
         env:
           DUSTPAW_REAL_TOOLS: fortune

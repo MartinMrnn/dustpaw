@@ -10,7 +10,8 @@ struct BackButton: View {
 
     var body: some View {
         ZStack {
-            if let place = model.behind(root) {
+            // On an older report, the button next to it says the same.
+            if let place = model.behind(root), !model.isOld {
                 Button { model.goBack(root) } label: {
                     HStack(spacing: 8) {
                         IconView(.arrowUp).rotationEffect(.degrees(-90)).frame(width: Self.size, height: Self.size)
@@ -29,7 +30,7 @@ struct BackButton: View {
     }
 }
 
-/// ⌘[ on every page. Always there: on the button itself, that changes as it is used, it went up twice.
+/// ⌘[ on every page, and two fingers out by the door that led here: inside a page of blocks, they have their own. Always there: on the button itself, that changes as it is used, it went up twice.
 struct BackKey: View {
     @Environment(Model.self) private var model
     @Environment(FilesModel.self) private var files
@@ -38,12 +39,13 @@ struct BackKey: View {
     @Environment(MapModel.self) private var rooms
 
     var body: some View {
-        Button("Back") {
-            let root: Block? = switch model.page { case .files: files.root(rooms); case .dev: ai.blocks; case .calendar: days.root; default: nil }
-            model.goBack(root)
-        }
-        .keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true)
+        Button("Back") { model.goBack(root) }
+            .keyboardShortcut("[", modifiers: .command).opacity(0).accessibilityHidden(true)
+            .modifier(SwipesBack { model.isLeaving(root) } move: { _ in } end: { if $0 { model.goBack(root) } })
+            // Here, whatever the page shows: a list, blocks, or only that nothing is left.
+            .onChange(of: root) { model.cut(to: root) }
     }
+    private var root: Block? { switch model.page { case .files: files.root(rooms); case .dev: ai.blocks; case .calendar: days.root; default: nil } }
 }
 
 /// Two fingers to the right, as in a browser. A scroll that started up or down stays one, wherever it goes next.
@@ -85,9 +87,13 @@ struct SwipesBack: ViewModifier {
     let end: (_ isBack: Bool) -> Void
     @Environment(Model.self) private var model
     @State private var monitor: Any?
+    /// The monitor is made once, and what is on the page changes: it asks the last one.
+    private final class Last { var start: () -> Bool = { false }, move: (Double) -> Void = { _ in }, end: (Bool) -> Void = { _ in } }
+    @State private var last = Last()
 
     func body(content: Content) -> some View {
-        content.onAppear {
+        (last.start, last.move, last.end) = (start, move, end)
+        return content.onAppear {
             var swipe = Swipe()
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
                 // "Swipe between pages", in the settings of macOS.
@@ -95,9 +101,9 @@ struct SwipesBack: ViewModifier {
                       let step = swipe.take(event.phase, x: isForward ? -event.scrollingDeltaX : event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
                 switch step {
                 // Nothing moves under the widgets of the menu bar.
-                case .start: if model.isArranging || !start() { swipe.give(); return event }
-                case .move(let far): move(far)
-                case .end(let isBack): end(isBack)
+                case .start: if model.isArranging || !last.start() { swipe.give(); return event }
+                case .move(let far): last.move(far)
+                case .end(let isBack): last.end(isBack)
                 case .rest: break
                 }
                 return nil

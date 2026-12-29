@@ -50,12 +50,13 @@ struct Coming: View {
 struct BlocksView<List: View>: View {
     let root: Block
     let words: (Block) -> BlockWords
-    /// Out by a block that another page lists.
-    var follow: (Model.Place) -> Void = { _ in }
+    /// False when something else is above the first blocks: there is no page of blocks to go back into.
+    var hasTop = true
     /// For a block without parts or a day, and the colour someone clicked.
     @ViewBuilder let list: (Block, Block.State?) -> List
 
     @Environment(Model.self) private var model
+    @Environment(AIModel.self) private var ai
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The page on screen. While one grows out of another, both: the one that grows is last.
     @State private var levels: [[String]] = []
@@ -82,9 +83,8 @@ struct BlocksView<List: View>: View {
         .onChange(of: model.trail) { move(from: $0, to: $1) }
         // The page goes back into its block under the fingers.
         .modifier(SwipesBack {
-            guard levels.count < 2, let place = model.behind(root) else { return false }
-            // Out by a door, the page has nothing to go back into.
-            if place.page == model.page { (levels, progress) = ([place.trail, model.trail], 1) }
+            guard levels.count < 2, !model.isLeaving(root), let place = model.behind(root) else { return false }
+            if hasTop || !place.trail.isEmpty { (levels, progress) = ([place.trail, model.trail], 1) }
             return true
         } move: { far in
             if levels.count == 2 { progress = 1 - far }
@@ -108,11 +108,12 @@ struct BlocksView<List: View>: View {
                         .padding(.horizontal, note.isHead ? 2 : 10).padding(.top, note.isHead ? 0 : 8).frame(width: note.frame.width, alignment: .leading).offset(x: note.frame.minX, y: note.frame.minY).accessibilityHidden(true)
                 }
                 ForEach(shelf.columns) { column in
-                    ZStack { if let short = column.short { SquareView(column: column, short: short, words: words(column.block)) { open(trail, column, nil) }.equatable() } else { ColumnView(column: column, words: words(column.block)) { open(trail, column, $0) }.equatable() } }
+                    ZStack { if let short = column.short { SquareView(column: column, short: short, words: words(column.block)) { model.open(column.block, in: root, ai) }.equatable() } else { ColumnView(column: column, words: words(column.block)) { model.open(column.block, $0, in: root, ai) }.equatable() } }
                         .frame(width: column.frame.width, height: column.frame.height).offset(x: column.frame.minX, y: column.frame.minY)
                 }
                 Pointing(shelf: shelf, room: room, words: words) { aim in
-                    if let column = shelf.column(aim) { open(trail, column, aim.slice.map { column.bars[$0].slice }) }
+                    // What the arrows were on may have gone since.
+                    if shelf.frame(of: aim) != nil, let column = shelf.column(aim) { model.open(column.block, aim.slice.map { column.bars[$0].slice }, in: root, ai) }
                 }
             }
             .frame(width: room.width, height: room.height, alignment: .topLeading)
@@ -122,12 +123,6 @@ struct BlocksView<List: View>: View {
         }
     }
 
-    private func open(_ trail: [String], _ column: Shelf.Column, _ slice: Block.Slice?) {
-        guard !column.block.isComing else { return }
-        if let door = column.block.door { return follow(.init(page: door.page, trail: door.trail + [slice?.part].compactMap { $0 })) }
-        model.open(root.opened(trail + [column.id, slice?.part].compactMap { $0 }), state: slice?.state)
-    }
-
     private func origin(of child: [String], in parent: [String], _ room: CGSize) -> CGRect? {
         let above = root.way(parent).last!
         guard child.starts(with: parent), !above.isStory else { return nil }
@@ -135,6 +130,8 @@ struct BlocksView<List: View>: View {
     }
 
     private func move(from old: [String], to new: [String]) {
+        // The old page is gone: what is above is on screen already.
+        guard root.left(of: old) == old else { turn += 1; (levels, progress) = ([new], 1); return }
         let isUp = old.starts(with: new), both = isUp ? [new, old] : [old, new]
         // Two fingers may already have brought it part of the way.
         if levels != both { (levels, progress) = (both, isUp ? 1 : 0) }
@@ -237,7 +234,7 @@ private struct ColumnView: View, Equatable {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spoken(block, words)).accessibilityHint(block.about)
-        .accessibilityAddTraits(block.isComing ? .updatesFrequently : .isButton)
+        .accessibilityAddTraits(block.isComing ? .updatesFrequently : block.opens ? .isButton : [])
         .accessibilityAction { open(nil) }
         .accessibilityActions { ForEach(column.bars.filter { $0.slice.part != nil }, id: \.slice.key) { bar in Button("Open \(bar.slice.name), \(words.names[bar.slice.state] ?? "")") { open(bar.slice) } } }
     }

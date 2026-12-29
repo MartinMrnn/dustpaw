@@ -27,6 +27,8 @@ struct Block: Identifiable, Equatable, Sendable {
     var isComing = false
     /// Another page lists what is in it: the way there. Nothing of it opens here.
     var door: Model.Place?
+    /// Whether a click leads somewhere: not while it is read, nor once it turned out to be empty.
+    var opens: Bool { !isComing && count > 0 }
     /// Its parts go in squares.
     var grid: Grid?
     private(set) var sizes: [State: Int] = [:]
@@ -95,7 +97,7 @@ struct Block: Identifiable, Equatable, Sendable {
         Block(id: "\(Self.others)\(kept)", name: "\(parts.count - kept) others", icon: .dots, noun: noun, parts: Array(parts.dropFirst(kept)))
     }
     private func part(_ id: String) -> Block? {
-        if let part = parts.first(where: { $0.id == id }) { return part.isComing || part.door != nil ? nil : part }
+        if let part = parts.first(where: { $0.id == id }) { return part.opens && part.door == nil ? part : nil }
         guard id.hasPrefix(Self.others), let kept = Int(id.dropFirst(Self.others.count)), kept < parts.count else { return nil }
         return rest(after: kept)
     }
@@ -106,17 +108,16 @@ struct Block: Identifiable, Equatable, Sendable {
         for id in trail { guard let next = way[way.count - 1].part(id) else { break }; way.append(next) }
         return way
     }
+    /// The path without what is gone.
+    func left(of trail: [String]) -> [String] { Array(trail.prefix(way(trail).count - 1)) }
     /// A page with a single block says nothing: straight to what it holds.
     func opened(_ trail: [String]) -> [String] {
-        var trail = trail, last = way(trail).last!
+        var trail = left(of: trail), last = way(trail).last!
         while last.parts.count == 1, !last.isStory, last.parts[0].door == nil { last = last.parts[0]; trail.append(last.id) }
         return trail
     }
     /// From another page: as far as there is something, then as a click would open it.
-    func reached(_ trail: [String]) -> [String] {
-        let found = way(trail).dropFirst().map(\.id)
-        return found.isEmpty ? [] : opened(found)
-    }
+    func reached(_ trail: [String]) -> [String] { left(of: trail).isEmpty ? [] : opened(trail) }
     /// The pages to go back to, from the top, that is always one. The ones that were skipped on the way in are skipped on the way out.
     func steps(_ trail: [String]) -> [[String]] {
         let way = way(trail)
@@ -258,7 +259,7 @@ struct Shelf: Equatable {
     private static let square = 42.0
 
     func aim(at point: CGPoint) -> Aim? {
-        guard let column = columns.first(where: { $0.frame.contains(point) && !$0.block.isComing }) else { return nil }
+        guard let column = columns.first(where: { $0.frame.contains(point) && $0.block.opens }) else { return nil }
         // Its colours are too small to be places of their own.
         if column.short != nil { return Aim(block: column.id) }
         // The gaps belong to the bars: a thin one is easier to catch.
@@ -282,7 +283,7 @@ struct Shelf: Equatable {
     enum Arrow { case left, right, up, down }
     /// From a column, down goes to its first slice. Left and right keep to the same kind of place.
     func next(from aim: Aim?, _ arrow: Arrow) -> Aim? {
-        let columns = columns.filter { !$0.block.isComing }
+        let columns = columns.filter(\.block.opens)
         guard let aim, let index = columns.firstIndex(where: { $0.id == aim.block }) else { return columns.first.map { Aim(block: $0.id) } }
         let column = columns[index]
         if column.short != nil {

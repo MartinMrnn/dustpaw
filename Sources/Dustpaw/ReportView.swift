@@ -218,7 +218,7 @@ private struct DoorLine: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button { files.cut = door.cut; model.visit(.files) } label: {
+        Button { let cut = files.cut; files.cut = door.cut; model.visit(.files) { files.cut = cut } } label: {
             Strip(icon: door.cut == .large ? .hardDrive : .copy, name: door.name, text: door.text, isLit: true) {
                 if let size = door.bytes { Text(brief(size)).font(.system(size: 15, weight: .semibold)).tracking(-0.3).monospacedDigit().fixedSize() }
                 IconView(.chevronRight).frame(width: 10).foregroundStyle(isHovered ? Theme.accent : Mood.Level.asleep.fill).offset(x: isHovered ? 2 : 0)

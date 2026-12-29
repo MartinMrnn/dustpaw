@@ -148,23 +148,28 @@ final class Model {
         (self.state, self.sought, updatesAsked, self.trail) = (state, sought, onlyUpdates ? updatesAsked + 1 : 0, trail)
     }
 
+    /// What was open may be deleted, or gone at the next reading. Left in the path, each click would add to it and lead nowhere.
+    func cut(to root: Block?) { if let left = root?.left(of: trail), left != trail { open(left) } }
+
     struct Place: Equatable { let page: Page, trail: [String] }
-    /// The last one that led to another page, and where it led.
-    private(set) var door: (from: Place, to: [String])?
+    /// The ones that led here from another page, where each led, and what puts back the view it changed there.
+    private var doors: [(from: Place, to: [String], undo: () -> Void)] = []
     /// Through a door, to what another page lists. The menu forgets it.
-    func visit(_ page: Page, _ trail: [String] = [], sought: String? = nil) {
-        let from = Place(page: self.page, trail: self.trail)
-        go(page) { [self] in open(trail, sought: sought); door = (from, trail) }
+    func visit(_ page: Page, _ trail: [String] = [], old report: Report? = nil, sought: String? = nil, onlyUpdates: Bool = false, undo: @escaping () -> Void = {}) {
+        // The second click of two: the page is on its way out, and its view has changed already.
+        guard heading == self.page else { return }
+        let all = doors + [(Place(page: self.page, trail: self.trail), trail, undo)]
+        go(page, old: report) { [self] in open(trail, sought: sought, onlyUpdates: onlyUpdates); doors = all }
     }
+    /// Whether the way back is out by the door, not up.
+    func isLeaving(_ root: Block?) -> Bool { doors.last.map { $0.to == trail || root?.steps(trail).isEmpty != false } ?? false }
     /// Where the way back leads: up, or out by the door. Nil at the top of a page.
-    func behind(_ root: Block?) -> Place? {
-        let above = root?.steps(trail).last
-        if let door, above == nil || trail == door.to { return door.from }
-        return above.map { Place(page: page, trail: $0) }
-    }
+    func behind(_ root: Block?) -> Place? { isLeaving(root) ? doors.last!.from : root?.steps(trail).last.map { Place(page: page, trail: $0) } }
     func goBack(_ root: Block?) {
         guard let place = behind(root) else { return }
-        if place.page == page { open(place.trail) } else { go(place.page) { [self] in open(place.trail) } }
+        guard isLeaving(root) else { return open(place.trail) }
+        let door = doors.last!, others = Array(doors.dropLast())
+        go(place.page) { [self] in door.undo(); open(place.trail); doors = others }
     }
     /// Hides the page, makes the change, shows it again. The window sets it: without one, there is nothing to hide.
     @ObservationIgnored var turn: (@escaping () -> Void) -> Void = { $0() }
@@ -270,7 +275,7 @@ final class Model {
             if page != .overview { isEditing = false }
             self.page = page
             open([])
-            door = nil
+            doors = []
             if let action = page.action, !isOld {
                 news.removeAll { $0.action == action }
                 if pending(action) != nil { shown.insert(action) }
@@ -287,8 +292,8 @@ final class Model {
             isCelebrating = false
         }
     }
-    /// A scan that can still be used opens on its own page.
-    func open(_ report: Report) { go(report.action.page, old: report.id == pending(report.action)?.id ? nil : report) }
+    /// A scan that can still be used opens on its own page. Either way, back leads where the click was.
+    func open(_ report: Report) { visit(report.action.page, old: report.id == pending(report.action)?.id ? nil : report) }
     /// Every change that moves the cat goes through here.
     private func change(unseen: Bool, _ change: @escaping () -> Void) { if unseen { turn(change) } else { change() } }
     private var hasCards: Bool { report.map { !$0.isEmpty } ?? false }
@@ -438,7 +443,9 @@ final class Model {
     func preview(_ action: Action) {
         guard !isRunning else { return }
         next = nil
-        go(action.page) { [self] in launch(scan(action)) }
+        // On the same page, the way back stays.
+        let kept = page == action.page ? doors : []
+        go(action.page) { [self] in doors = kept; launch(scan(action)) }
     }
     /// Both scans in a row. Neither changes anything.
     func checkup() {

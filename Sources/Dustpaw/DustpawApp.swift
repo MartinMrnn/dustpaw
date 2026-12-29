@@ -152,8 +152,6 @@ struct RootView: View {
                         }
                         .modifier(StageSet(stage: whole))
                         .environment(\.isNarrow, geo.size.width < 1010)
-                        // Out by the door that led here. The pages of blocks have their own.
-                        .modifier(SwipesBack { !model.page.hasBlocks && model.behind(nil) != nil } move: { _ in } end: { if $0 { model.goBack(nil) } })
                         // Over the cat too: the dimmed page has no edge.
                         .overlayPreferenceValue(CardFrames.self) { frames in
                             GeometryReader { geo in
@@ -167,7 +165,8 @@ struct RootView: View {
                         .clipShape(.rect(cornerRadius: 10))
                         .background { RoundedRectangle(cornerRadius: 10).fill(Theme.background).shadow(color: Theme.shadow.opacity(0.08), radius: 1.5, y: 1) }
                         .padding([.top, .trailing, .bottom], 8)
-                        .accessibilityHidden(model.isArranging)
+                        // Its shortcuts too: ⌘⌫ would delete a line nobody sees.
+                        .disabled(model.isArranging).accessibilityHidden(model.isArranging)
                     }
                     // Over the menu and the page: a widget goes from one to the other.
                     .overlay {

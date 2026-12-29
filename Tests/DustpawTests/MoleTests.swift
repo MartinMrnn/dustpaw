@@ -449,7 +449,7 @@ private func reportsFile() -> URL { FileManager.default.temporaryDirectory.appen
     #!/bin/bash
     if [ "$1" = history ]; then echo '{"sessions":[],"logs":{"operations":"\(log.path)"}}'; exit; fi
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [clean run=t] REMOVED /Users/me/Library/Caches/Arc (7.14GB)" > "\(log.path)"
-    echo "➤ Browsers"; echo "  ✓ Arc cache · 7.14GB"; sleep 30
+    echo "➤ Browsers"; echo "  ✓ Arc cache · 7.14GB"; sleep 300
     """.write(to: mo, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mo.path)
 

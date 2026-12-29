@@ -475,7 +475,7 @@ private let talk = "11111111-2222-3333-4444-555555555555", other = "99999999-222
     #expect(desk.order.isEmpty && desk.exists("dev/web/.claude/worktrees/fix-login"))
 }
 
-@MainActor @Test(arguments: [("sleep 30", true), ("exit 1", false), ("trap '' TERM; sleep 0.5; echo =====; echo 'Removed: 1.42GB'; echo =====", true)]) func nothingGoesToTheTrashWhenMoleStops(end: String, isStopped: Bool) async throws {
+@MainActor @Test(arguments: [("sleep 300", true), ("exit 1", false), ("trap '' TERM; sleep 0.5; echo =====; echo 'Removed: 1.42GB'; echo =====", true)]) func nothingGoesToTheTrashWhenMoleStops(end: String, isStopped: Bool) async throws {
     let desk = try Desk(), there = try desk.folder(docker)
     let model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)", end: end)
     try await desk.include(model, "Docker data"); model.apply()

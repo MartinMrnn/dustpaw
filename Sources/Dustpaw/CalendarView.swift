@@ -30,6 +30,7 @@ struct CalendarView: View {
     @Environment(DaysModel.self) private var days
     @Environment(FilesModel.self) private var files
     @Environment(AIModel.self) private var ai
+    @Environment(Model.self) private var model
 
     var body: some View {
         VStack(spacing: 10) {
@@ -48,6 +49,8 @@ struct CalendarView: View {
         }
         .modifier(ReadsAll())
         .onAppear { QuickLook.shared.close() }
+        // A year that is gone takes its days with it: the next one may have the same ones.
+        .onChange(of: days.root?.id) { old, _ in if let old, days.years?.contains(where: { $0.id == old }) == false { model.open([]) } }
         .onChange(of: files.changes, initial: true) { days.draw(files, ai) }
         .onChange(of: ai.blocks) { days.draw(files, ai) }
         .onChange(of: [files.scan?.date, ai.date]) { days.draw(files, ai) }
@@ -66,18 +69,16 @@ struct CalendarHead: View {
     @Environment(FilesModel.self) private var files
     @Environment(AIModel.self) private var ai
     @Environment(Model.self) private var model
-    /// What is on screen: a day may be gone since it was opened.
-    private var trail: [String] { Array(model.trail.prefix((days.root?.way(model.trail).count ?? 1) - 1)) }
 
     var body: some View {
         BlocksHead(page: .calendar, root: days.root, eyebrow: "What is still here, by arrival day", summary: summary, words: Days.words, read: lastReading(files, ai), again: { files.readAgain(); ai.reload() }) {
-            HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(trail.count > 2 ? 0 : 1).accessibilityHidden(trail.count > 2)
+            HStack(spacing: 6) { step(-1, "Earlier", .leftArrow); step(1, "Later", .rightArrow) }.opacity(model.trail.count > 2 ? 0 : 1).accessibilityHidden(model.trail.count > 2)
         }
     }
 
     private func step(_ by: Int, _ name: String, _ key: KeyEquivalent) -> some View {
         // Asked again at the click: SwiftUI may keep the first action of a shortcut.
-        func next() -> (year: String, trail: [String])? { days.root.flatMap { Days.step(by, from: trail, year: $0.id, in: days.years ?? []) } }
+        func next() -> (year: String, trail: [String])? { days.root.flatMap { Days.step(by, from: model.trail, year: $0.id, in: days.years ?? []) } }
         let isLast = next() == nil
         return Button { if let next = next() { days.year = next.year; model.open(next.trail) } } label: {
             IconView(.chevronRight).scaleEffect(x: Double(by)).frame(width: 30, height: 28).background(Theme.backdrop, in: .rect(cornerRadius: 8)).contentShape(.rect)
@@ -92,7 +93,7 @@ struct CalendarHead: View {
         // The colours are next to each thing.
         let isWhole = ai.date != nil, added = "\(size) added or updated\(isWhole ? "" : " so far")."
         if block.isStory { return [added, block.about] }
-        let first = trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : added
+        let first = model.trail.count > 2 ? "\(count(block.count, block.noun)), \(size)." : added
         guard let unused = block.sizes[.unused] else { return [first] }
         let much = unused == block.bytes ? "All of it" : brief(unused) == size ? "Nearly all of it" : brief(unused)
         return [first, "\(much) \(block.isPersonal ? "was not opened for 6 months" : "is no longer used")."]

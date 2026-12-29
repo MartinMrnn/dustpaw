@@ -107,8 +107,8 @@ struct NextStep: View {
     @Environment(Model.self) private var model
 
     var body: some View {
-        if model.isOld {
-            Button("Back to History") { model.go(.history) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.hasTop ? nil : .cancelAction)
+        if model.isOld, let place = model.behind(nil) {
+            Button("Back to \(place.page.rawValue)") { model.goBack(nil) }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.hasTop ? nil : .cancelAction)
         } else if let action = model.page.action {
             if model.isRunning, let run = model.current {
                 Button(run.isPreview ? "Cancel" : "Stop Mole") { model.cancel() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(model.isCovered ? nil : .cancelAction).disabled(model.isStopping || model.isMoving)
