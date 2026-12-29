@@ -19,7 +19,7 @@ private func snapshot(_ score: Int, cpu: Double = 4, memory: Double = 50, pressu
     #expect(busy.map(\.name) == ["Memory", "Processor", "Disk", "Temperature", "Disk activity", "Battery", "Uptime"])
     #expect(busy.compactMap(\.points).reduce(0, +) == 81)
     #expect(busy.filter { $0.level == .critical }.map(\.name) == ["Memory", "Processor", "Disk"])
-    #expect(busy[1].advice.contains("Encoder") && busy[6].value == "On for 9 days")
+    #expect(busy[1].advice.contains("Encoder") && busy[6].value == "9 days since last restart")
 }
 
 @Test func aScoreCountedAnotherWayGivesNoPoints() throws {

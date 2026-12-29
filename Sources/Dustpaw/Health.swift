@@ -10,6 +10,8 @@ struct Loss: Equatable, Sendable {
 }
 
 extension Snapshot {
+    static let uptimeNote = "Sleep and an empty battery don’t count as a restart."
+
     /// The sums of Mole, that only gives the total: `cmd/status/metrics_health.go`, in version 1.77.
     var losses: [Loss] {
         var found: [(loss: Loss, points: Double)] = []
@@ -37,7 +39,7 @@ extension Snapshot {
             add("Battery", value, "Apple can replace it.", asks || isOver ? 5 : isWorn || cycles > 1000 ? 2 : 0, isHigh: asks || isOver)
         }
         let days = (uptimeSeconds ?? 0) / 86400
-        add("Uptime", "On for \(Int(days)) days", "Restart your Mac.", days > 14 ? 3 : days > 7 ? 1 : 0)
+        add("Uptime", "\(Int(days)) days since last restart", "Restart your Mac. \(Self.uptimeNote)", days > 14 ? 3 : days > 7 ? 1 : 0)
         // Whatever the rest says, 44 is the most.
         if disks?.contains(where: { $0.smartStatus?.lowercased().contains("fail") == true }) == true { add("Disk health", "Signs of failure", "Back up your files right now.", max(1, 56 - found.reduce(0) { $0 + $1.points }), isHigh: true) }
 
