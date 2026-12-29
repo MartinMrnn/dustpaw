@@ -52,15 +52,15 @@ import Testing
 }
 
 @Test func aSlowAnswerIsNotWaitedFor() async {
-    // Not timed: on a busy Mac, 50 milliseconds can take seconds.
+    // Not timed: on a busy Mac, 50 milliseconds can take half a minute.
     await confirmation("it was stopped") { stopped in
         let late = await Vitals.within(.milliseconds(50)) { () -> Int? in
-            if (try? await Task.sleep(for: .seconds(20))) == nil { stopped() }
+            if (try? await Task.sleep(for: .seconds(300))) == nil { stopped() }
             return 1
         }
         #expect(late == nil)
     }
-    let soon = await Vitals.within(.seconds(20)) { 1 }
+    let soon = await Vitals.within(.seconds(300)) { 1 }
     #expect(soon == 1)
 }
 
