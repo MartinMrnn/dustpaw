@@ -155,8 +155,11 @@ struct FilesList: View {
 
     private func remove(_ entry: Entry) {
         let url = URL(fileURLWithPath: entry.id)
-        if isApps, NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == entry.id }) {
+        // Once it quits, nobody is left to move it.
+        if isApps, entry.id == Bundle.main.bundleURL.resolvingSymlinksInPath().path {
             trash.refuse("“\(entry.name)” is open. Quit it first.")
+        } else if isApps {
+            trash.move(app: entry.name, url)
         } else {
             trash.move(entry.name, [url], risks: files.items.first { $0.path == entry.id }?.isHidden == true ? [hiddenRisk] : [])
         }

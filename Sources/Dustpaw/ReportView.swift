@@ -16,7 +16,8 @@ struct ReportView: View {
             if let fit { fit } else { ScrollView { cards(112) } }
         }
         .sheet(item: Binding { model.question } set: { model.question = $0 }) { AskView(question: $0) }
-        .alert(model.refusal ?? "", isPresented: Binding { model.refusal != nil } set: { if !$0 { model.refusal = nil } }) {}
+        // Already gone when the question takes over: only the user calls it off.
+        .sheet(item: Binding { model.closing } set: { if $0 == nil, model.closing != nil { model.callOff() } }) { ClosingView(closing: $0) }
     }
 
     private func cards(_ height: CGFloat) -> ReportCards { ReportCards(report: report, isPending: isPending, isOld: model.isOld, height: height, doors: files.doors) }

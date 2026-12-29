@@ -12,15 +12,20 @@ final class Trash {
     private(set) var note: Note?
     /// What can be lost, to read before saying yes.
     var question: Question?
+    /// What has to close before it can leave.
+    private(set) var closing: Closing?
+    private var wait: Task<Void, Never>?
 
     private let files: FilesModel
     let ai: AIModel
     /// Returns where the item is now.
     private let put: (URL) throws -> URL
+    private let apps: OpenApps
 
-    init(files: FilesModel, ai: AIModel, put: @escaping (URL) throws -> URL = Trash.put) {
+    init(files: FilesModel, ai: AIModel, apps: OpenApps = OpenApps(), put: @escaping (URL) throws -> URL = Trash.put) {
         self.files = files
         self.ai = ai
+        self.apps = apps
         self.put = put
     }
 
@@ -43,6 +48,23 @@ final class Trash {
         }
         forgetMissing(items)
         return !moved.isEmpty
+    }
+
+    /// An app leaves closed. After a wait nothing moves without a last word, and it may be open again by then.
+    func move(app name: String, _ item: URL) {
+        callOff()
+        closing = Closing([.init(name: name, key: item.path)], apps)
+        guard let closing else { move(name, [item]); return }
+        wait = Task { [weak self] in
+            await closing.wait()
+            guard let self, !Task.isCancelled else { return }
+            self.closing = nil
+            question = Question(name: name, risks: []) { [weak self] in self?.move(app: name, item) }
+        }
+    }
+    func callOff() {
+        wait?.cancel()
+        (wait, closing, question) = (nil, nil, nil)
     }
 
     /// Why something stays where it is.
@@ -83,6 +105,7 @@ final class Trash {
 /// Over the list: what just left and the way back, or why it stays. It also asks the question.
 struct TrashNote: View {
     @Environment(Trash.self) private var trash
+    @Environment(Model.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -104,6 +127,11 @@ struct TrashNote: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: trash.note?.id)
+        // Already gone when the question takes over: only the user calls it off.
+        .sheet(item: Binding { trash.closing } set: { if $0 == nil, trash.closing != nil { trash.callOff() } }) { ClosingView(closing: $0) }
+        // The question belongs to its page.
+        .onChange(of: Model.Place(page: model.page, trail: model.trail)) { trash.callOff() }
+        .onDisappear { trash.callOff() }
         .confirmationDialog("Move “\(trash.question?.name ?? "")” to the Trash?", isPresented: Binding { trash.question != nil } set: { if !$0 { trash.question = nil } }, presenting: trash.question) { question in
             Button("Move to Trash", role: .destructive, action: question.go)
             Button("Cancel", role: .cancel) {}

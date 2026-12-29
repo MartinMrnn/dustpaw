@@ -5,13 +5,13 @@ import Testing
 /// A made-up home folder with its own Trash: the real one is never touched.
 @MainActor private final class Home {
     let url = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appending(path: "dustpaw-\(UUID())")
-    let files: FilesModel, ai: AIModel, trash: Trash
+    let files: FilesModel, ai: AIModel, trash: Trash, apps = MadeUpApps()
     init() throws {
         let bin = url.appending(path: ".Trash")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         files = FilesModel(home: url)
         ai = AIModel(home: url, root: url)
-        trash = Trash(files: files, ai: ai) { item in
+        trash = Trash(files: files, ai: ai, apps: apps.seen()) { item in
             // Like a folder macOS keeps to itself.
             if item.lastPathComponent.contains("locked") { throw CocoaError(.fileWriteNoPermission) }
             let there = bin.appending(path: UUID().uuidString)
@@ -53,6 +53,30 @@ import Testing
     let question = try #require(home.trash.question)
     question.go()
     #expect(!home.exists(".tool/model.bin") && home.trash.note?.undo != nil)
+}
+
+@MainActor @Test func anOpenAppLeavesOnceItIsClosed() async throws {
+    let home = try Home(), app = try home.add("Applications/Notes.app/Contents/Info.plist", "x").deletingLastPathComponent().deletingLastPathComponent()
+    func wait(_ isDone: () -> Bool) async throws { for _ in 0..<500 where !isDone() { try await Task.sleep(for: .milliseconds(20)) }; try #require(isDone()) }
+    func isAsked() -> Bool { home.trash.question != nil }
+    home.apps.open(app.path)
+    home.trash.move(app: "Notes", app)
+    let closing = try #require(home.trash.closing)
+    #expect(closing.title == "Notes is open" && home.trash.note == nil)
+    closing.quit(); #expect(home.apps.asked == [app.path])
+    home.apps.close(app.path)
+    try await wait(isAsked)
+    #expect(home.trash.closing == nil && home.trash.question?.name == "Notes" && app.isThere, "nothing moves without a last word")
+    // Open again before the answer.
+    let first = try #require(home.trash.question); home.apps.open(app.path); first.go()
+    #expect(home.trash.closing != nil && home.trash.question == nil && app.isThere)
+    home.trash.callOff()
+    #expect(home.trash.closing == nil)
+    try await wait { home.apps.watchers == 0 }
+    home.apps.close(app.path)
+    #expect(home.trash.question == nil && app.isThere, "called off")
+    home.trash.move(app: "Notes", app)
+    #expect(!app.isThere && home.trash.note?.undo != nil, "closed, it leaves at once, as before")
 }
 
 @MainActor @Test func theOnlyCopyOfAProjectAsksFirst() async throws {
