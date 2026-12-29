@@ -20,10 +20,12 @@ private final class Desk: Sendable {
     /// What happened, in order: Mole and the Trash both write here.
     var order: [String] { ((try? String(contentsOf: url.appending(path: "order"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
 
+    /// None is open until a test says so.
+    let apps = MadeUpApps()
     /// "locked" folders are refused, like those macOS keeps to itself.
-    func yourCall(open: Set<String> = []) -> YourCall {
+    func yourCall() -> YourCall {
         let url = url
-        return YourCall(home: home, tmp: url.appending(path: "tmp").path, used: { InUse([]) }, now: { .now + 8 * 86_400 }, isOpen: { id in open.contains(id) || FileManager.default.fileExists(atPath: url.appending(path: id).path) }) { item in
+        return YourCall(home: home, tmp: url.appending(path: "tmp").path, used: { InUse([]) }, now: { .now + 8 * 86_400 }, openApps: apps.seen()) { item in
             if item.path.contains("locked") { throw CocoaError(.fileWriteNoPermission) }
             let there = url.appending(path: "bin/\(UUID())"), log = url.appending(path: "order")
             try FileManager.default.moveItem(at: item, to: there)
@@ -191,11 +193,62 @@ private let docker = "Library/Containers/com.docker.docker/Data"
     #expect(report.call(cache) == "Free 1.42\u{00A0}GB…" && report.call([pick]) == "Move 8.61\u{00A0}GB to Trash…" && report.call([]) == "Nothing checked")
     model.toggle([pick])
     #expect(model.question == nil && model.selection == cache, "unticking asks nothing")
-    // Its app is open.
-    try Data().write(to: desk.url.appending(path: "com.docker.docker"))
+}
+
+@MainActor @Test func theQuestionComesOnceTheAppIsClosed() async throws {
+    let desk = try Desk(), there = try desk.folder(docker), model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)")
+    let pick = Report.Pick(card: "Docker data", file: "Docker data"), cache = model.selection
+    desk.apps.open("com.docker.docker")
     model.toggle([pick])
-    try await wait { model.refusal != nil }
-    #expect(model.refusal == "Quit Docker first." && model.question == nil && model.selection == cache)
+    try await wait { model.closing != nil }
+    let closing = try #require(model.closing)
+    #expect(closing.title == "Docker is open" && model.question == nil && model.asking == [pick])
+    closing.quit(); model.toggle([pick])
+    #expect(desk.apps.asked == ["com.docker.docker"] && model.closing === closing, "a second click changes nothing")
+    desk.apps.close("com.docker.docker")
+    try await wait { model.question != nil }
+    #expect(model.question?.name == "Docker data" && model.closing == nil && model.asking.isEmpty)
+    #expect(model.selection == cache && desk.exists(docker), "nothing without the user's answer")
+    model.include(try #require(model.question))
+    #expect(model.selection == cache.union([pick]))
+}
+
+@MainActor @Test(arguments: ["cancel", "page", "older report", "done", "scan"]) func noQuestionComesOutOfNowhere(how: String) async throws {
+    let desk = try Desk(), there = try desk.folder(docker), model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)")
+    let report = try #require(model.report), pick = Report.Pick(card: "Docker data", file: "Docker data")
+    desk.apps.open("com.docker.docker")
+    model.toggle([pick])
+    try await wait { model.closing != nil }
+    switch how {
+    case "cancel": model.callOff()
+    case "page": model.go(.overview)
+    case "older report": model.go(.clean, old: report)
+    case "done": model.close()
+    default: model.preview(.clean)
+    }
+    #expect(model.closing == nil && model.asking.isEmpty)
+    try await wait { desk.apps.watchers == 0 }
+    desk.apps.close("com.docker.docker")
+    try await wait { !model.isRunning }
+    model.go(.clean)
+    #expect(model.question == nil && model.closing == nil && !model.selection.contains(pick))
+    // Nothing is left of it: the next click asks at once.
+    model.toggle([pick])
+    try await wait { model.question != nil }
+    #expect(model.closing == nil)
+}
+
+@MainActor @Test func anotherCardEndsTheWait() async throws {
+    let desk = try Desk(), there = try desk.folder(docker), backup = try desk.folder("Library/Application Support/MobileSync/Backup")
+    let model = try await desk.model("  ⊙ Docker Desktop data · 8.61GB · \(there)\n  ⊙ iOS backups · 4GB · \(backup)")
+    let phone = try #require(model.report?.block(.yours)?.rows.first { $0.name == "iPhone backups" }?.picks)
+    desk.apps.open("com.docker.docker")
+    model.toggle([.init(card: "Docker data", file: "Docker data")])
+    try await wait { model.closing != nil }
+    model.toggle(phone)
+    try await wait { model.question != nil }
+    #expect(model.question?.card == "iPhone backups" && model.closing == nil && model.asking.isEmpty)
+    try await wait { desk.apps.watchers == 0 }
 }
 
 /// Clean leads to the large files: what was ticked waits.
@@ -414,7 +467,9 @@ private let talk = "11111111-2222-3333-4444-555555555555", other = "99999999-222
     #expect(await call.move([row], told: told).refused.first?.text == "It changed since you checked it. Scan again.")
     #expect(await call.move([row], told: [:]).moved.isEmpty, "never without the question")
     let docker = await call.cards(steps("  ⊙ Docker Desktop data · 8.61GB · \(there)\n"))
-    #expect(await desk.yourCall(open: ["com.docker.docker"]).move(docker, told: [:]).refused.first?.text == "Docker is open. Quit it, then scan again.")
+    desk.apps.open("com.docker.docker")
+    #expect(await call.move(docker, told: [:]).refused.first?.text == "Docker is open. Quit it, then scan again.")
+    desk.apps.close("com.docker.docker")
     try FileManager.default.removeItem(atPath: there)
     #expect(await call.move(docker, told: [:]).refused.first?.text == "It’s no longer there.")
     #expect(desk.order.isEmpty && desk.exists("dev/web/.claude/worktrees/fix-login"))

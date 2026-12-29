@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// What Mole finds but never deletes, and what the tools of a developer left behind. Dustpaw moves some of it to the Trash, once the user said yes to it.
 struct YourCall: Sendable {
@@ -19,17 +19,17 @@ struct YourCall: Sendable {
     private static let proven: [String: (kind: Leftover.Kind, text: String)] = [
         rooms: (.temporary, "Drafts of conversations that are over."), copies: (.copy, "All their work is in the main branch."), builds: (.build, "Packages and compiled code. The next build brings them back."),
     ]
+    private static let xcode = Closing.App(name: "Xcode", key: "com.apple.dt.Xcode")
     /// They write in these folders all the time.
-    private static let apps = [
-        "Docker data": [("Docker", "com.docker.docker")], "OrbStack data": [("OrbStack", "dev.kdrag0n.MacVirt")],
-        "Xcode archives": [("Xcode", "com.apple.dt.Xcode")], "Xcode builds": [("Xcode", "com.apple.dt.Xcode")],
-        "iPhone simulators": [("Simulator", "com.apple.iphonesimulator"), ("Xcode", "com.apple.dt.Xcode")],
+    static let apps: [String: [Closing.App]] = [
+        "Docker data": [.init(name: "Docker", key: "com.docker.docker")], "OrbStack data": [.init(name: "OrbStack", key: "dev.kdrag0n.MacVirt")],
+        "Xcode archives": [xcode], "Xcode builds": [xcode], "iPhone simulators": [.init(name: "Simulator", key: "com.apple.iphonesimulator"), xcode],
     ]
 
     var home = NSHomeDirectory(), tmp = "/private/tmp"
     var used: @Sendable () -> InUse? = { InUse.read() }
     var now: @Sendable () -> Date = { .now }
-    var isOpen: @Sendable (String) -> Bool = { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    var openApps = OpenApps()
     /// Returns where the item is now.
     var put: @Sendable (URL) throws -> URL = { try Trash.put($0) }
 
@@ -159,8 +159,8 @@ struct YourCall: Sendable {
 
     // MARK: the question
 
-    /// The app to quit first, if one is open.
-    func openApp(_ card: String) -> String? { Self.apps[card]?.first { isOpen($0.1) }?.0 }
+    /// The apps to close first, if one is open.
+    @MainActor func closing(_ card: String) -> Closing? { Closing(Self.apps[card] ?? [], openApps) }
 
     func question(_ row: Report.Row, _ picks: [Report.Pick]) async -> Question {
         let files = (row.files ?? []).filter { file in picks.contains { $0.file == file.name } }
@@ -216,7 +216,7 @@ struct YourCall: Sendable {
         }
     }
     private func refusal(_ card: String, _ file: Report.File, _ told: [Repos.Risk]?, _ judge: Leftovers?) async -> String? {
-        if let app = openApp(card) { return "\(app) is open. Quit it, then scan again." }
+        if let app = Self.apps[card]?.first(where: { openApps.isOpen($0.key) }) { return "\(app.name) is open. Quit it, then scan again." }
         guard let path = file.parts.first, FileManager.default.fileExists(atPath: path) else { return "It’s no longer there." }
         guard canGo(card, path) else { return "It changed since the scan. Scan again." }
         if card == Self.worktrees, await risks(file, nil) != told { return "It changed since you checked it. Scan again." }

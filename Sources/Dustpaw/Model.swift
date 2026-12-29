@@ -198,13 +198,15 @@ final class Model {
     private let patience: Duration
     /// What the tools of a developer left behind, looked for while Mole scans.
     private let leftovers: () async -> [Leftover]
-    /// Asked before something of the user's own is ticked, or why it cannot be.
+    /// Asked before something of the user's own is ticked.
     var question: YourCall.Question?
-    var refusal: String?
+    /// What has to close before that question.
+    private(set) var closing: Closing?
     /// What the user was told, for each thing ticked.
     private var told: [Report.Pick: [Repos.Risk]] = [:]
     /// Clicked, and the question is on its way. One at a time.
     private(set) var asking: [Report.Pick] = []
+    private var asks: Task<Void, Never>?
     /// Mole is done, the Trash is next: too late to stop.
     private(set) var isMoving = false
     private var stream: Task<Void, Never>?
@@ -262,6 +264,7 @@ final class Model {
             forget()
             reopened = report
             card = nil
+            callOff()
             isCelebrating = false
             isPointing = false
             if page != .overview { isEditing = false }
@@ -280,6 +283,7 @@ final class Model {
         change(unseen: hasCards) { [self] in
             if let action = page.action { shown.remove(action) }
             card = nil
+            callOff()
             isCelebrating = false
         }
     }
@@ -498,20 +502,29 @@ final class Model {
         guard isOn else { selection.subtract(picks); return }
         let own = Set((report?.block(.yours)?.rows ?? []).filter(\.canGo).flatMap(\.picks)), new = picks.filter { !selection.contains($0) }, asked = new.filter(own.contains)
         selection.formUnion(new.filter { !own.contains($0) })
-        // One question for all the files of a card, and one at a time.
-        guard !asked.isEmpty, asking.isEmpty else { return }
+        // One question for all the files of a card, and one at a time. Another card ends the wait for an app.
+        guard !asked.isEmpty, asking.isEmpty || closing != nil && asking != asked else { return }
+        callOff()
         asking = asked
-        Task { await ask() }
+        asks = Task { await ask(asked) }
+    }
+    /// The question belongs to what was on screen: it never comes later, out of nowhere.
+    func callOff() {
+        asks?.cancel()
+        (asks, asking, closing, question) = (nil, [], nil, nil)
     }
     /// Everything, unless everything is ticked already.
     func toggle(_ picks: [Report.Pick]) { tick(picks, !selection.isSuperset(of: picks)) }
-    private func ask() async {
-        let picks = asking
-        defer { asking = [] }
-        guard let report, let row = report.block(.yours)?.rows.first(where: { $0.name == picks[0].card }) else { return }
-        if let app = yourCall.openApp(row.name) { refusal = "Quit \(app) first."; return }
+    private func ask(_ picks: [Report.Pick]) async {
+        // Called off, it touches nothing: another one may be on its way.
+        if Task.isCancelled { return }
+        defer { if !Task.isCancelled { asking = [] } }
+        guard let row = report?.block(.yours)?.rows.first(where: { $0.name == picks[0].card }) else { return }
+        closing = yourCall.closing(row.name)
+        await closing?.wait()
+        if Task.isCancelled { return }
         let question = await yourCall.question(row, picks)
-        if self.report?.id == report.id { self.question = question }
+        if !Task.isCancelled { (closing, self.question) = (nil, question) }
     }
     func include(_ question: YourCall.Question) {
         selection.formUnion(question.files.map { Report.Pick(card: question.card, file: $0.name) })
@@ -573,6 +586,7 @@ final class Model {
     }
     private func begin(_ new: Run, from preview: Report?) {
         guard !isRunning else { return }
+        callOff()
         if let preview { applied = preview.id }
         failure = nil
         if !new.isCheckup || new.action == .clean { checked = [] }
