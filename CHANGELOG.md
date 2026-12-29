@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0 · 2026-12-30 · a way back from everywhere
+
+- **Overview: what the uptime counts**: the widget and the health score now say “since last restart”. Sleep and an empty battery do not count as a restart, and pointing at the figure says so (#185)
+- **Every path leads somewhere, and back**: some blocks opened an empty page, played the opening again and stayed there, or left no way back, for example Photos in **Files > Large**. When what you opened is gone, the page now goes up to what is left. Back returns to the page you came from, with the view it had, also from an older report (#183)
+- **An app to quit first**: when Docker is open, **Quit Docker** asks it to close, and the question about its files comes by itself as soon as it has. The same goes for OrbStack, Xcode, Simulator, and an open app you delete in Files. Dustpaw never forces an app to quit (#184)
+
 ## 1.15.0 · 2026-12-28 · your own menu bar
 
 - **Menu bar: choose its widgets**: in the settings, **Menu bar widgets** shows the panel next to what it can hold. Drag in what you want, drag out what you do not need, in the order you like. Four are new: **Network**, **Devices** for the battery of your mouse and headphones, **Wipe** for a black screen and a quiet keyboard while you clean them, and **Screen off**. A click on a widget opens what is behind it: the apps that use the memory or the processor, the health of the battery, the disks to eject. **Keep awake** always stays (#176)
