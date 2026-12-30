@@ -67,7 +67,10 @@ final class CatBox: NSView {
 }
 
 final class CatWebView: WKWebView {
+    /// The one in front.
     private(set) static weak var current: CatWebView?
+    /// The one of the page, under the one of the welcome: its turn comes back.
+    private weak var below: CatWebView?
     /// Both in the window, from its top left. The cat looks at a file on stage first, then at the pointer.
     var prey: CGPoint? { didSet { if prey != nil || oldValue != nil { look(at: prey ?? pointer) } } }
     var pointer: CGPoint? { didSet { if prey == nil { look(at: pointer) } } }
@@ -78,7 +81,6 @@ final class CatWebView: WKWebView {
         super.init(frame: .zero, configuration: configuration)
         // Lets the hero's colour through. Not in the public headers, so checked first: without it the cat sits on white.
         if responds(to: Selector(("_setDrawsBackground:"))) { setValue(false, forKey: "drawsBackground") }
-        Self.current = self
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -92,5 +94,9 @@ final class CatWebView: WKWebView {
     /// One of the small moves in Avatar/cat.js.
     func play(_ move: String) { evaluateJavaScript("window.\(move)?.()") }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { if Self.current === self { Self.current = below } } else if Self.current !== self { (below, Self.current) = (Self.current, self) }
+    }
     override var acceptsFirstResponder: Bool { false }
 }

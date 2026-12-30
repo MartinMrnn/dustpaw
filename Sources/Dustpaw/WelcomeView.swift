@@ -35,7 +35,7 @@ struct WelcomeView: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Button("Skip") { go(welcome.pages.count - 1) }.buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.secondary)
+                Button("Skip") { if welcome.isReplay { close() } else { go(welcome.pages.count - 1) } }.keyboardShortcut(welcome.isReplay ? .cancelAction : nil).buttonStyle(.plain).font(Theme.label).foregroundStyle(Theme.secondary)
                     .padding(20).contentShape(.rect).opacity(page == .folders ? 0 : 1).disabled(page == .folders).accessibilityHidden(page == .folders)
             }
         }
@@ -55,6 +55,9 @@ struct WelcomeView: View {
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.18)) { welcome.go(to) }
         if !reduceMotion { CatWebView.current?.play("hop") }
     }
+    /// After the last page, there is only Dustpaw.
+    private func goOn() { if welcome.index < welcome.pages.count - 1 { go(welcome.index + 1) } else { close() } }
+    private func close() { withAnimation(.easeOut(duration: 0.3)) { welcome.end() } }
     private func swiped(_ by: Int) {
         withAnimation(.spring(duration: 0.35, bounce: 0)) { pull = 0 }
         go(welcome.index + by)
@@ -114,7 +117,7 @@ struct WelcomeView: View {
         case .dev: return ("What did your tools leave behind?", "AI and dev finds the copies, the build files and the tools\nthat nobody uses any more.")
         case .updates: return ("Are your tools up to date?", "AI and dev checks them when you ask,\nand updates them in one go.")
         case .calendar: return ("When did it all come?", "Calendar puts each thing on the day it arrived.")
-        case .menuBar: return ("Your Mac, at a glance.", "Dustpaw can stay in the menu bar: storage, memory,\ntemperature, battery and a speed test.")
+        case .menuBar: return ("Your Mac, at a glance.", "Dustpaw \(isKept ? "is" : "can stay") in the menu bar: storage, memory,\ntemperature, battery and a speed test.")
         case .folders:
             if welcome.isAnswered { return ("All set.", welcome.doors.contains(.closed) ? "Dustpaw leaves the others alone. You can change it in\nSystem Settings, Privacy & Security." : "Your files are being read. The rest is up to you.") }
             if welcome.isUpdate { return ("Dustpaw is up to date.", "For macOS, a new version is a new app:\nit asks its \(number) questions again.") }
@@ -122,22 +125,29 @@ struct WelcomeView: View {
         }
     }
 
+    /// In the menu bar already: the replay has nothing to offer.
+    private var isKept: Bool { welcome.isReplay && keeper.isOn }
+
     /// The first one stays where it is from page to page. With a question, the two of them share the middle.
     private var buttons: some View {
-        let isLast = welcome.page == .folders, isMenu = welcome.page == .menuBar, isPair = isMenu || isLast && !welcome.isAnswered
-        return Button(isLast ? welcome.isAnswered ? "Open Dustpaw" : welcome.isAsking ? "macOS is asking…" : "Look into them" : isMenu ? "Keep it there" : "Continue") { next() }
+        let isLast = welcome.page == .folders, isMenu = welcome.page == .menuBar && !isKept, isPair = isMenu || isLast && !welcome.isAnswered
+        return Button(isLast ? welcome.isAnswered ? "Open Dustpaw" : welcome.isAsking ? "macOS is asking…" : "Look into them" : isMenu ? "Keep it there" : welcome.page == .menuBar ? "Done" : "Continue") { next() }
             .buttonStyle(ActionButtonStyle(kind: .primary)).frame(width: 168).keyboardShortcut(.defaultAction).disabled(welcome.isAsking)
             .overlay(alignment: .leading) {
-                Button("Not now") { if isMenu { go(welcome.index + 1) } else { withAnimation(.easeOut(duration: 0.3)) { welcome.notNow() } } }.buttonStyle(ActionButtonStyle()).frame(width: 96).keyboardShortcut(.cancelAction)
+                Button("Not now") { if isMenu { goOn() } else { withAnimation(.easeOut(duration: 0.3)) { welcome.notNow() } } }.buttonStyle(ActionButtonStyle()).frame(width: 96).keyboardShortcut(.cancelAction)
                     .offset(x: -104).opacity(isPair ? 1 : 0).disabled(!isPair || welcome.isAsking).accessibilityHidden(!isPair)
             }
             .offset(x: isPair ? 52 : 0)
             .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: isPair)
     }
     private func next() {
-        if welcome.page == .menuBar { Task { await keeper.turn(on: true) } }
-        guard welcome.page == .folders else { return go(welcome.index + 1) }
-        guard !welcome.isAnswered else { return withAnimation(.easeOut(duration: 0.3)) { welcome.end() } }
+        if welcome.page == .menuBar, !isKept {
+            Task { await keeper.turn(on: true) }
+            // The page says it, then "Done" closes it.
+            if welcome.isReplay { return }
+        }
+        guard welcome.page == .folders else { return goOn() }
+        guard !welcome.isAnswered else { return close() }
         Task {
             await welcome.ask()
             AccessibilityNotification.Announcement("\(said(.folders).title) \(said(.folders).line)").post()

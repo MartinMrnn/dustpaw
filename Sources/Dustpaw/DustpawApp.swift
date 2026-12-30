@@ -71,7 +71,18 @@ struct DustpawApp: App {
         .defaultSize(width: 1080, height: 770)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { model.isMenuOpen.toggle() }.keyboardShortcut(",").disabled(!model.hasMole || welcome.isOn || model.isEditing || own.isInstalling)
+                Group {
+                    Button("Settings…") { model.isMenuOpen.toggle() }.keyboardShortcut(",")
+                    Button("Show Welcome") {
+                        // It would play behind a question that waits for its answer.
+                        guard !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return }
+                        model.isMenuOpen = false
+                        withAnimation(.easeOut(duration: 0.3)) { welcome.replay() }
+                    }
+                    // It would hide what is running.
+                    .disabled(!own.isFree)
+                }
+                .disabled(!model.hasMole || welcome.isOn || model.isEditing || own.isInstalling)
             }
             CommandGroup(before: .toolbar) {
                 Button(model.isEditing ? "Done" : "Edit widgets") { model.toggleEditing() }.keyboardShortcut("e").disabled(!model.hasFigures || welcome.isOn || own.isInstalling)
@@ -128,7 +139,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.hasMole, welcome.isOn {
+            if model.hasMole, welcome.isOn, !welcome.isReplay {
                 WelcomeView()
             } else if model.hasMole {
                 GeometryReader { geo in
@@ -178,6 +189,9 @@ struct RootView: View {
                     .disabled(own.isInstalling)
                     .overlay { SettingsMenu() }
                 }
+                // Under the replay, the page stays as it was left. Its shortcuts and its swipes wait.
+                .disabled(welcome.isOn).accessibilityHidden(welcome.isOn)
+                .overlay { if welcome.isOn { WelcomeView().transition(.opacity) } }
                 .background(Theme.backdrop)
             } else {
                 MissingMoleView()
