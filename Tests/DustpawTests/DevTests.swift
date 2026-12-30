@@ -59,18 +59,18 @@ private func program(_ name: String, _ use: Program.Use, neededBy: [String] = []
     let all = try #require(Dossier(copies, now: now))
     #expect(all.question == "Claude Code made 14 copies of shop-app. Remove them?" && all.name == "14 copies of shop-app" && all.owner == .tool(.claude))
     #expect(all.story.map(\.when) == ["Monday", "Tuesday", "Wednesday", "Today"] && all.story[0].what == "5 copies, 8\u{00A0}GB" && all.story[3].what == "Nothing uses them")
-    #expect(all.proofs == ["Every change is on GitHub, in the main branch.", "No app and no conversation is working in them."])
-    #expect(all.stays == ".env and notes exist only here." && all.kept == 150_000_000 && all.bytes == 14 * 1_600_000_000 - all.kept)
+    #expect(all.proofs == Removal(.copy, project: "shop-app", site: "GitHub").why)
+    #expect(all.stays == ["Nothing changes in shop-app.", ".env and notes, which exist only here."] && all.kept == 150_000_000 && all.bytes == 14 * 1_600_000_000 - all.kept)
     // Some of them still serve: only the others are in question.
     let some = try #require(Dossier(copies.dropLast() + [one(.copy, "/x", "shop-app", 1, .inUse)], now: now))
     #expect(some.question == "Claude Code made 14 copies of shop-app. Remove the 13 nobody uses?" && some.ones.count == 13)
     #expect(Dossier([one(.copy, "/x", "shop-app", 1, .inUse), one(.copy, "/y", "shop-app", 1, .unknown)]) == nil, "in use, or nobody knows: no question")
     let old = try #require(Dossier([one(.project, "/p", "old", 5, .unused, owner: .you, added: monday - 400 * 86_400)], now: now))
-    #expect(old.question == "old is finished. Remove it from this Mac?" && old.story.count == 3 && old.stays == "Nothing in it exists only here." && old.proofs[0] == "Every branch is in the main branch.")
+    #expect(old.question == "old is finished. Remove it from this Mac?" && old.story.count == 3 && old.proofs[1] == "Nothing changed in it for 6 months." && old.stays.count == 1)
     // Years of build files still make four dates.
     let builds = try #require(Dossier((0..<6).map { one(.build, "/p\($0)/\($0 == 0 ? "target" : "node_modules")", "p\($0)", 5, .unused, owner: $0 == 0 ? .you : .tool(.claude), added: monday - Double($0) * 366 * 86_400) }, now: now))
     #expect(builds.story.map(\.when) == ["2023", "2024", "2025", "Today"] || builds.story.count == 4, "\(builds.story)")
-    #expect(builds.question == "Build files of 6 projects. Remove them?" && builds.goes == "node_modules and target." && builds.owner == nil)
+    #expect(builds.question == "Build files of 6 projects. Remove them?" && builds.goes.first == "node_modules and target." && builds.goes.count == 3 && builds.owner == nil)
 }
 
 @Test func moreThanOneOfAKind() {
@@ -126,7 +126,7 @@ private func program(_ name: String, _ use: Program.Use, neededBy: [String] = []
     // Nothing else says that time went by: only their dates do.
     for index in found.indices { found[index].changed = week }
     let ready = await mac.ai.again(found), dossier = try #require(Dossier(ready))
-    #expect(dossier.question == "Claude Code made 14 copies of shop-app. Remove them?" && dossier.stays == ".env exists only here.")
+    #expect(dossier.question == "Claude Code made 14 copies of shop-app. Remove them?" && dossier.stays.last == ".env, which exists only here.")
     mac.trash.ask(dossier)
     #expect(copies.allSatisfy(mac.exists) && mac.trash.question?.name == "14 copies of shop-app", "nothing moves before a yes")
     // Someone goes back to work in one of them while the question is on screen.

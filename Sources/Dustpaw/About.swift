@@ -28,12 +28,12 @@ extension Report.Row {
         "Recent items list": About(why: "Lists that macOS keeps of what you opened last.", after: "These lists and the saved windows start empty. The files themselves stay."),
         "Other files": About(why: "Mole knows these places, but Dustpaw can’t say more about them.", after: "Dustpaw can’t tell. Look at the files first."),
 
-        YourCall.rooms: About(why: "An AI tool put its drafts there during a conversation. It is over, nothing changed for a day, and no app works in there.", after: "If you take up the conversation again, its drafts are gone. The conversation stays, and so does what it wrote in your projects."),
-        YourCall.copies: About(why: "An AI tool worked in these copies of your projects, and the main branch already has all their changes. Git knows it from the files on this Mac: no account is needed.", after: "The projects stay, with all that work. So do the files that exist only in a copy, such as .env."),
-        YourCall.builds: About(why: "Your tools made them from your projects, and nothing changed in those projects for 7 days.", after: "The next build takes longer, and may download packages again. Your code stays."),
+        YourCall.rooms: About(Removal(.temporary), "Nothing changed in them for a day."),
+        YourCall.copies: About(Removal(.copy), after: ["The files that exist only in a copy, such as .env, stay too.", Removal.anyTalks]),
+        YourCall.builds: About(Removal(.build), "Nothing changed in these projects for 7 days."),
 
         YourCall.drafts: About(why: "The conversations are over, but these folders hold projects saved nowhere else. They may be tests, or something you want to keep: only you know.", after: "Once the Trash is empty, that work is gone for good."),
-        YourCall.worktrees: About(why: "An AI tool worked in these copies of your projects. Nothing proves that the main branch has all their changes.", after: "Changes that were never committed are lost. What is on a branch stays in the project."),
+        YourCall.worktrees: About(why: "An AI tool worked in these copies of your projects. Nothing proves that their main version has all the changes.", after: "Changes that were never committed are lost. The committed ones stay in the project.\n\(Removal.anyTalks)"),
         "Docker data": About(why: "Dustpaw can’t tell which images, containers and volumes you still use.", after: "All of them go, with the databases inside. Images can be downloaded again."),
         "OrbStack data": About(why: "Dustpaw can’t tell which images, containers and volumes you still use.", after: "All of them go, with the databases inside. Images can be downloaded again."),
         "iPhone backups": About(why: "Dustpaw can’t tell whether you have another backup.", after: "Without another one, such as iCloud, you can’t bring back what was on that phone."),
@@ -44,4 +44,8 @@ extension Report.Row {
         "LM Studio models": About(why: "Dustpaw can’t tell which ones you still use.", after: "LM Studio needs to download them again, which can be slow."),
         "pnpm packages": About(why: "Several projects share them, so Dustpaw can’t tell what is still needed.", after: "Your next install downloads them again."),
     ]
+}
+
+private extension Report.Row.About {
+    init(_ removal: Removal, _ why: String..., after: [String] = []) { self.init(why: (removal.why + why).joined(separator: "\n"), after: (removal.goes + removal.stays + after).joined(separator: "\n")) }
 }

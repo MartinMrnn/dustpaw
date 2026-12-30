@@ -47,10 +47,10 @@ enum DevBlocks {
         return leftovers.map { one in
             let (group, leaf): (Group, (String, String, String)?) = switch one.kind {
             case .copy: (Group(.copies, "", "Copies made by AI", "copy", .copy, "An AI tool often works in a copy of a project, and leaves it there once it is done."), (one.name, one.name, "Copies of \(one.name)."))
-            case .project where one.state == .unused: (Group(.finished, "", "Finished" + (site.map { ", on \($0)" } ?? ""), "project", .history, "All their work is in the main branch, and nothing changed in 6 months."), (one.path, one.name, "All its work is in the main branch, and nothing changed in 6 months."))
+            case .project where one.state == .unused: (Group(.finished, "", "Finished" + (site.map { ", on \($0)" } ?? ""), "project", .history, "All their work is in their main version, and nothing changed in 6 months."), (one.path, one.name, "All its work is in its main version, and nothing changed in 6 months."))
             case .project where one.state == .unknown: (Group(.projects, "unsure", "May exist only here", "project", .folder, "Nothing proves that their work is saved anywhere else."), nil)
             case .project: (Group(.projects, "", "You work on these", "project", .folderGit, "Changed in the last 6 months, open in an app, or not finished yet."), nil)
-            case .build: (Group(.builds, "", "Build files", "folder", .box, "Packages and compiled code. Your tools make them again when they need them."), nil)
+            case .build: (Group(.builds, "", "Build files", "folder", .box, "What your tools downloaded or made. They do it again when they need to."), nil)
             case .temporary: (Group(.temporary, "", "Temporary folders", "folder", .clock, "Where an AI tool puts its drafts during a conversation."), nil)
             }
             return Thing(id: one.id, bytes: one.bytes, state: one.state, owner: one.owner, family: .projects, group: group, leaf: leaf, marks: [one.owner], added: one.added, name: one.kind == .copy ? "\(one.name) › \((one.path as NSString).lastPathComponent)" : one.name)

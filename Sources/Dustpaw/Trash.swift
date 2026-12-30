@@ -7,7 +7,11 @@ import SwiftUI
 final class Trash {
     /// Read for a few seconds. Without a way back, it says why nothing moved, unless it `isDone`.
     struct Note: Identifiable { let id = UUID(); let text: String; var undo: (() -> Void)?; var isDone = false }
-    struct Question { let name: String; let risks: [String]; let go: () -> Void }
+    struct Question {
+        let name: String; let risks: [String]; let go: () -> Void
+        /// The way back is the same for all.
+        var text: String { (risks + [Removal.back]).joined(separator: "\n") }
+    }
 
     private(set) var note: Note?
     /// What can be lost, to read before saying yes.
@@ -135,7 +139,7 @@ struct TrashNote: View {
         .confirmationDialog("Move “\(trash.question?.name ?? "")” to the Trash?", isPresented: Binding { trash.question != nil } set: { if !$0 { trash.question = nil } }, presenting: trash.question) { question in
             Button("Move to Trash", role: .destructive, action: question.go)
             Button("Cancel", role: .cancel) {}
-        } message: { Text($0.risks.joined(separator: "\n")) }
+        } message: { Text($0.text) }
     }
 }
 

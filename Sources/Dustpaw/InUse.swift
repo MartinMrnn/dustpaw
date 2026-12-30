@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// The folders where a program of this person works, or has a file open.
+/// The folders where a program of this person works, has a file open, or comes from.
 struct InUse: Sendable {
     private let paths: Set<String>
     init(_ paths: Set<String>) { self.paths = Set(paths.map(plain)) }
@@ -22,6 +22,17 @@ struct InUse: Sendable {
                 return nil
             }
             paths.insert(text(&works.pvi_cdir.vip_path))
+            // Its own file and the libraries it has loaded. 22 only stops at files: 8 times faster than the public one, which is there in case a macOS drops it.
+            for flavor in [22, PROC_PIDREGIONPATHINFO] {
+                var region = proc_regionwithpathinfo(), at: UInt64 = 0
+                while proc_pidinfo(pid, flavor, at, &region, Int32(MemoryLayout<proc_regionwithpathinfo>.size)) > 0 {
+                    paths.insert(text(&region.prp_vip.vip_path))
+                    let next = region.prp_prinfo.pri_address &+ region.prp_prinfo.pri_size
+                    guard next > at else { break }
+                    at = next
+                }
+                if at > 0 { break }
+            }
             let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0), one = MemoryLayout<proc_fdinfo>.size
             guard size > 0 else { continue }
             var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(size) / one)

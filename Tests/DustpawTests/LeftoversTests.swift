@@ -45,8 +45,8 @@ private final class Home {
 }
 private let later = Date.now + 3 * 86_400
 private func leftover(_ repo: Repo, _ kind: Leftover.Kind = .copy) -> Leftover { Leftover(kind: kind, path: repo.folder.path, name: "shop", root: repo.folder.path, changed: .now) }
-private func judge(_ home: Home, _ one: Leftover, used: InUse? = InUse([]), titles: [String: String] = [:], running: Set<String>? = [], now: Date = later) async -> Leftover {
-    await Leftovers(home: home.url, used: used, titles: titles, running: running, now: now).judged(one)
+private func judge(_ home: Home, _ one: Leftover, used: InUse? = InUse([]), titles: [String: String] = [:], running: Set<String>? = [], talks: [Conversation] = [], now: Date = later) async -> Leftover {
+    await Leftovers(home: home.url, used: used, titles: titles, running: running, talks: Talks(talks), now: now).judged(one)
 }
 
 @Test func aCopyGoesOnceItsWorkIsInTheMainBranch() async throws {
@@ -68,6 +68,25 @@ private func judge(_ home: Home, _ one: Leftover, used: InUse? = InUse([]), titl
     #expect(await judge(home, leftover(copy), used: InUse([copy.folder.path + "/login.js"])).state == .inUse, "a program has one of its files open")
     #expect(await judge(home, leftover(copy), used: InUse([copy.folder.path + "-2"])).state == .unused, "another folder with almost the same name")
     #expect(await judge(home, leftover(copy), used: nil).state == .unknown, "macOS did not say")
+}
+
+/// Someone may go back to it: nothing suggests removing the folder it needs.
+@Test func aCopyWaitsAMonthAfterItsLastConversation() async throws {
+    let home = try Home(), copy = try home.shop(), path = copy.folder.path
+    func after(_ days: Double?, in folder: String) async -> Leftover {
+        await judge(home, leftover(copy), talks: [Conversation(tool: .codex, key: "1", title: "Login", folder: folder, started: nil, used: days.map { later - $0 * 86_400 }, bytes: 1, file: home.url)])
+    }
+    let recent = await after(29, in: path + "/src"), old = await after(31, in: path + "/src"), undated = await after(nil, in: path), beside = await after(1, in: path + "-2")
+    #expect(recent.state == .inUse && recent.talks == [.codex: 1])
+    #expect(old.state == .unused && old.talks == [.codex: 1])
+    #expect(undated.state == .inUse, "nobody knows when")
+    #expect(beside.state == .unused, "in another folder")
+    let year = Date.now + 365 * 86_400, shop = leftover(Repo(folder: home.url.appending(path: "code/alone")), .project)
+    try home.write("code/alone/a.txt", "x"); try home.git("init", "-q", "-b", "main", in: "code/alone"); try home.commit("code/alone", "a.txt", "y")
+    try home.git("remote", "add", "origin", home.url.appending(path: "alone.git").path, in: "code/alone"); try home.git("clone", "-q", "--bare", "code/alone", "alone.git", in: "."); try home.git("fetch", "-q", in: "code/alone")
+    let question = Conversation(tool: .claude, key: "2", title: "Why", folder: shop.path, started: nil, used: year - 86_400, bytes: 1, file: home.url)
+    let finished = await judge(home, shop, now: year), asked = await judge(home, shop, talks: [question], now: year)
+    #expect(finished.state == .unused && asked.state == .inUse, "a finished project too")
 }
 
 @Test func whatExistsOnlyHereStays() async throws {

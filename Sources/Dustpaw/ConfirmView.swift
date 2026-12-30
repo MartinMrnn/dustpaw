@@ -20,6 +20,13 @@ struct ConfirmView: View {
             Text(title).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
             group("Deleted for good", .circleXSolid, Mood.Level.critical.fill, deleted, isPartial: report.isPickable)
             group("Moved to the Trash", .trash, Theme.secondary, binned, isPartial: true)
+            if !binned.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(report.talks(model.selection), id: \.self) { Text($0).foregroundStyle(Mood.Level.warning.ink) }
+                    Text(Removal.back).foregroundStyle(Theme.secondary)
+                }
+                .font(Theme.caption).fixedSize(horizontal: false, vertical: true).padding(.top, -6)
+            }
             Text("Your installed apps stay.").font(Theme.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity)
             HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }.buttonStyle(ActionButtonStyle()).keyboardShortcut(.cancelAction)

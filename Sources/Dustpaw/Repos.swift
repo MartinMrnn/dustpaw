@@ -157,7 +157,7 @@ struct Repos: Sendable {
 
     /// `toPush` is about one branch: here, all of them and what is stashed.
     func risks(of repo: Repo) async -> [Risk] {
-        guard repo.hasGit else { return repo.maker == .claude && !repo.talks.isEmpty ? [.history, .inUse] : [.history] }
+        guard repo.hasGit else { return [.history] }
         guard case .known(let changes, _) = await pending(repo) else { return [.unknown] }
         var risks: [Risk] = changes > 0 ? [.changes] : []
         // The commits of a second working copy are in the first one.

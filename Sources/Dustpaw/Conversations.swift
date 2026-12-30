@@ -59,6 +59,21 @@ struct Conversation: Identifiable, Sendable {
     }
 }
 
+/// Where conversations took place, from the paths alone: looking at the disk could make macOS ask for access.
+/// shortcut: a folder that a tool knows through a link is missed; follow the links if someone works that way
+struct Talks: Sendable {
+    struct One: Sendable { let tool: Tool, folder: String, used: Date? }
+    private let all: [One]
+    init(_ conversations: [Conversation]) { all = conversations.compactMap { one in one.folder.map { One(tool: one.tool, folder: plain($0), used: one.used) } } }
+
+    /// In a folder or below it.
+    func inside(_ folder: String) -> [One] {
+        let folder = plain(folder)
+        return all.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }
+    }
+    static func count(_ ones: [One]) -> [Tool: Int] { ones.reduce(into: [:]) { $0[$1.tool, default: 0] += 1 } }
+}
+
 /// What takes reading a whole conversation.
 struct Exchange: Equatable, Sendable {
     var first: String?

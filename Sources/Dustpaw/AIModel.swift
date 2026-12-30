@@ -176,7 +176,7 @@ final class AIModel {
         let home = home, known = conversations
         return await Task.detached {
             let talks = known ?? Conversations(home: home).all().found
-            return Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, rooms: Conversations(home: home).rooms(), running: Conversations(home: home).running())
+            return Leftovers(home: home, used: InUse.read(), titles: Dictionary(talks.map { ($0.key, $0.title) }) { first, _ in first }, rooms: Conversations(home: home).rooms(), running: Conversations(home: home).running(), talks: Talks(talks))
         }.value
     }
     func again(_ ones: [Leftover]) async -> [Leftover] {
