@@ -54,26 +54,38 @@ struct TourCard: View {
     var isBare = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14), side = size.height * 0.5
         VStack(alignment: .leading, spacing: 1) {
-            TourArt(thing: thing, side: side, isOver: effect?.kind == .lost && effect?.brief != TourThing.temporary.effects.talk.brief)
-                .offset(x: isBare ? size.width / 2 - 12 - side * width / 2 : 0, y: isBare ? size.height / 2 - 12 - side / 2 : 0)
+            TourArt(thing: thing, side: side, isOver: effect?.kind == .lost && effect?.brief != TourThing.temporary.effects.talk.brief).offset(isBare ? middle : .zero)
             Spacer(minLength: 0)
-            Group {
-                Text(thing.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text)
-                HStack(spacing: 4) {
-                    if let effect { IconView(effect.kind.icon).foregroundStyle(effect.kind.fill).scaleEffect(0.8).frame(width: 14, height: 14) }
-                    Text(line).font(.system(size: 11.5, weight: effect == nil && !isPiled ? .regular : .medium)).foregroundStyle(effect?.kind.ink ?? (isPiled ? Theme.accent : Theme.secondary))
-                }
-                .frame(height: 15).id(line).transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity.animation(.easeIn(duration: 0.08))))
-            }
-            .opacity(isBare ? 0 : 1)
+            words.opacity(isBare ? 0 : 1)
         }
         .lineLimit(1).padding(12).frame(width: size.width, height: size.height, alignment: .leading)
         .overlay { shape.strokeBorder(isChosen ? Theme.accent : Theme.line, lineWidth: isChosen ? 1.5 : 1).opacity(isBare ? 0 : 1) }
         .background { shape.fill(Theme.raised).opacity(isBare ? 0 : 1).shadow(color: Theme.shadow.opacity(isChosen ? 0.16 : 0.07), radius: isChosen ? 14 : 5, y: isChosen ? 8 : 2) }
         // Under it: the arrows come from the top and the sides.
-        .background { ForEach([2.0, 1.0], id: \.self) { n in shape.fill(Theme.selection).overlay { shape.strokeBorder(Theme.accent.opacity(0.35)) }.padding(.horizontal, isPiled ? n * 9 : 0).offset(y: isPiled ? n * 6 : 0).opacity(isPiled ? 1 : 0) } }
+        .background { under(2); under(1) }
+    }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14) }
+    @ViewBuilder private var words: some View {
+        Text(thing.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text)
+        HStack(spacing: 4) {
+            if let effect { IconView(effect.kind.icon).foregroundStyle(effect.kind.fill).scaleEffect(0.8).frame(width: 14, height: 14) }
+            Text(line).font(.system(size: 11.5, weight: effect == nil && !isPiled ? .regular : .medium)).foregroundStyle(ink)
+        }
+        .frame(height: 15).id(line).transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity.animation(.easeIn(duration: 0.08))))
+    }
+    private var ink: Color { effect?.kind.ink ?? (isPiled ? Theme.accent : Theme.secondary) }
+    /// One of the others like it.
+    private func under(_ n: Double) -> some View {
+        let out: Double = isPiled ? n * 9 : 0, down: Double = isPiled ? n * 6 : 0
+        return shape.fill(Theme.selection).overlay { shape.strokeBorder(Theme.accent.opacity(0.35)) }.padding(.horizontal, out).offset(y: down).opacity(isPiled ? 1 : 0)
+    }
+
+    private var side: Double { Double(size.height) / 2 }
+    /// From its corner to the middle of the card.
+    private var middle: CGSize {
+        let x = (Double(size.width) - side * width) / 2 - 12, y = (Double(size.height) - side) / 2 - 12
+        return CGSize(width: x, height: y)
     }
     /// Of its drawing, for a height of 1.
     private var width: Double { switch thing { case .project: 1; case .talk: 1.65; case .copy: 1.42; case .temporary: 1.58; case .build: 1.06 } }
@@ -226,7 +238,8 @@ struct TourFlight: ViewModifier, Animatable {
     var animatableData: Double { get { t } set { t = newValue } }
     func body(content: Content) -> some View {
         let far = min(1, t), back = 1 - far, small = max(0, far)
-        let x = back * far * to.width + far * far * to.width, y = 2 * back * far * (min(0, to.height) - 70) + far * far * to.height
+        let width = Double(to.width), height = Double(to.height), top = min(0, height) - 70
+        let x = far * width, y = 2 * back * far * top + far * far * height
         content
             .scaleEffect(isCalm ? 1 : 1 - 0.86 * small * small)
             .rotationEffect(.degrees(isCalm ? 0 : small * (to.width < 0 ? -14 : 14)))

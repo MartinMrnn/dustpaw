@@ -19,8 +19,14 @@ import Testing
 
 @Test func theTourSpeaksToEverybody() {
     let effects = TourThing.allCases.flatMap { [$0.effects.project, $0.effects.talk] }, notes = TourStep.all.flatMap(\.notes)
-    let all = TourThing.allCases.flatMap { [$0.name, $0.line] } + effects.map(\.brief) + TourStep.all.map(\.title) + notes.flatMap { [$0.label, $0.title, $0.text] }
-        + TourCase.allCases.flatMap { one in [one.title, one.text] + TourThing.allCases.flatMap { [one.verdict($0).title, one.verdict($0).text] } }
+    var all = TourThing.allCases.flatMap { [$0.name, $0.line] }
+    all += effects.map(\.brief)
+    all += TourStep.all.map(\.title)
+    for note in notes { all += [note.label, note.title, note.text] }
+    for one in TourCase.allCases {
+        all += [one.title, one.text]
+        for thing in TourThing.allCases { all += [one.verdict(thing).title, one.verdict(thing).text] }
+    }
     #expect(all.allSatisfy { !$0.isEmpty })
     for word in ["node_modules", "worktree", "branch", "cache", "repo", "commit", "compile"] { #expect(!all.contains { $0.localizedCaseInsensitiveContains(word) }, "\(word)") }
     // Facts only: nothing that leaves a doubt.
