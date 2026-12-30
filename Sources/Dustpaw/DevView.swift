@@ -55,18 +55,27 @@ struct DevHead: View {
     @Environment(AIModel.self) private var ai
     @Environment(FilesModel.self) private var files
     @Environment(Model.self) private var model
+    @Environment(\.isNarrow) private var isNarrow
+    @State private var width = 0.0
 
     var body: some View {
         BlocksHead(page: .dev, root: ai.blocks, eyebrow: "Your AI tools and your code", summary: summary, words: { _ in DevBlocks.words }, read: read, again: { files.readAgain(); ai.reload() }) {
             HStack(spacing: 8) {
                 let page = page
-                // Further in, it would lead out of the page.
-                if model.trail.isEmpty { Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { ai.lens = $0 } }) }
                 // Agents, connectors and instructions have nothing to update.
-                let programs = page.programs.filter(\.canUpdate), gear = page.gear.filter(\.canUpdate)
-                if programs.count + gear.count > 0 { UpdateButton(programs: programs, gear: gear) }
+                let programs = page.programs.filter(\.canUpdate), gear = page.gear.filter(\.canUpdate), hasUpdates = programs.count + gear.count > 0
+                // Further in, they would lead out of the page.
+                if model.trail.isEmpty {
+                    // Below this width, the names of both buttons would cut the title.
+                    TourButton(hasRoom: !hasUpdates || width >= 640)
+                    Choice(options: DevBlocks.Lens.allCases.map { ($0, $0.rawValue) }, chosen: Binding { ai.lens } set: { if $0 != ai.lens { ai.lens = $0 } })
+                }
+                // While the tour says its name, this one keeps its date for the pointer.
+                if hasUpdates { UpdateButton(programs: programs, gear: gear).environment(\.isNarrow, isNarrow || model.isTourCalling) }
             }
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+        .onAppear { model.callForTour() }
     }
 
     /// The tools and the gear of this page, among other things.

@@ -174,6 +174,7 @@ struct RootView: View {
                             .modifier(veil)
                     }
                     .overlay { Arranging().padding(.leading, 208).padding([.top, .trailing, .bottom], 8) }
+                    .modifier(Touring())
                     // Its shortcuts too: a new version is taking its place.
                     .disabled(own.isInstalling)
                     .overlay { SettingsMenu() }

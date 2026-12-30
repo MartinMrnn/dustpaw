@@ -85,14 +85,16 @@ struct SwipesBack: ViewModifier {
     /// How far the fingers are, from 0 to 1.
     let move: (Double) -> Void
     let end: (_ isBack: Bool) -> Void
-    @Environment(Model.self) private var model
+    @Environment(\.isEnabled) private var isEnabled
     @State private var monitor: Any?
     /// The monitor is made once, and what is on the page changes: it asks the last one.
     private final class Last { var start: () -> Bool = { false }, move: (Double) -> Void = { _ in }, end: (Bool) -> Void = { _ in } }
     @State private var last = Last()
 
     func body(content: Content) -> some View {
-        (last.start, last.move, last.end) = (start, move, end)
+        // Nothing moves under the widgets of the menu bar, or under the welcome.
+        let isEnabled = isEnabled
+        (last.start, last.move, last.end) = ({ isEnabled && start() }, move, end)
         return content.onAppear {
             var swipe = Swipe()
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
@@ -100,8 +102,7 @@ struct SwipesBack: ViewModifier {
                 guard NSEvent.isSwipeTrackingFromScrollEventsEnabled, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil,
                       let step = swipe.take(event.phase, x: isForward ? -event.scrollingDeltaX : event.scrollingDeltaX, y: event.scrollingDeltaY, isMomentum: !event.momentumPhase.isEmpty) else { return event }
                 switch step {
-                // Nothing moves under the widgets of the menu bar.
-                case .start: if model.isArranging || !last.start() { swipe.give(); return event }
+                case .start: if !last.start() { swipe.give(); return event }
                 case .move(let far): last.move(far)
                 case .end(let isBack): last.end(isBack)
                 case .rest: break

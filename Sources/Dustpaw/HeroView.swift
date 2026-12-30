@@ -19,7 +19,7 @@ struct HeroView: View {
         let act = [.files, .calendar].contains(model.page) && files.scan == nil || model.page == .dev && ai.date == nil ? .hunting : mood.act
         // The same views either way, so the cat's page never loads again.
         (stage == nil ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 0))) {
-            CatView(act: act, framesPerSecond: model.page.isList ? 2 : activeState == .inactive ? 12 : 30)
+            CatView(act: act, framesPerSecond: model.page.isList || model.tour != nil ? 2 : activeState == .inactive ? 12 : 30)
                 .frame(width: cat * 1.1, height: cat)
                 .contentShape(.rect).onTapGesture { CatWebView.current?.play("hop") }
                 .background(alignment: .bottom) {
