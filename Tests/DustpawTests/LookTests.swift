@@ -64,3 +64,80 @@ import Testing
         for corner in [CGPoint.zero, CGPoint(x: 1080, y: 0), CGPoint(x: 0, y: 770), CGPoint(x: 1080, y: 770)] { #expect(reach > hypot(corner.x - origin.x, corner.y - origin.y)) }
     }
 }
+
+/// macOS draws the words again in the same place: a copy that only shares them would change too.
+@MainActor @Test func theOldPageStaysAsItWas() throws {
+    func pixels(_ layer: CALayer) throws -> [UInt8] {
+        let width = Int(layer.bounds.width), height = Int(layer.bounds.height)
+        var all = [UInt8](repeating: 0, count: width * height * 4)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!, paper = try #require(CGContext(data: &all, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        layer.render(in: paper)
+        return all
+    }
+    func isSame(_ one: [UInt8], _ two: [UInt8]) -> Bool { zip(one, two).allSatisfy { abs(Int($0) - Int($1)) < 4 } }
+    let page = HStack { IconView(.brush); Text("Clean").font(Theme.title); RoundedRectangle(cornerRadius: 8).fill(Theme.raised).shadow(radius: 4).frame(width: 60, height: 30) }
+    let host = NSHostingView(rootView: page.foregroundStyle(Theme.text).frame(width: 240, height: 80).background(Theme.background))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 80), styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false; window.contentView = host; defer { window.contentView = nil }
+    func show(_ look: Look) { window.appearance = look.appearance; host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); CATransaction.flush() }
+    show(.light)
+    let layer = try #require(host.layer), light = try pixels(layer), still = Still.copy(layer), before = try pixels(still)
+    #expect(isSame(before, light))
+    show(.dark)
+    let dark = try pixels(layer), after = try pixels(still)
+    #expect(!isSame(dark, light) && isSame(after, light))
+}
+
+/// In sight or not, whatever macOS thinks: no test shows a window.
+private final class Stand: NSWindow {
+    var isSeen = true
+    override var occlusionState: NSWindow.OcclusionState { isSeen ? .visible : [] }
+}
+
+@MainActor @Test func theWaveStartsFromTheButton() async throws {
+    let app = NSApplication.shared, first = app.appearance
+    defer { app.appearance = first }
+    app.appearance = Look.light.appearance
+    let change = LookChange(), size = CGSize(width: 300, height: 200)
+    let window = Stand(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false; window.identifier = .init("main"); defer { window.identifier = nil; window.contentView = nil }
+    window.contentView = NSHostingView(rootView: Text("Clean").frame(width: 300, height: 200).background(Theme.background))
+    func cover() -> NSView? { window.contentView?.superview?.subviews.first { $0 !== window.contentView } }
+    func wait(_ isDone: () -> Bool) async throws { for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }; try #require(isDone()) }
+    /// From the bottom left. Less motion has a fade, and no origin.
+    func isFrom(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        guard let hole = cover()?.layer?.mask else { return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        return abs(hole.frame.midX - x) < 1 && abs(hole.frame.midY - y) < 1
+    }
+    change.choose(.dark, from: CGPoint(x: 50, y: 40))
+    #expect(window.appearance?.isDark == false, "until the wave starts")
+    try await wait { cover() != nil }
+    #expect(isFrom(50, 160) && window.appearance == nil && window.effectiveAppearance.isDark)
+    #expect(cover()?.hitTest(CGPoint(x: 50, y: 40)) == nil, "clicks go to the page")
+
+    // Three more clicks during the wave: only the last one counts.
+    let wave = cover()
+    for (look, x) in [(Look.light, 90.0), (.dark, 50), (.light, 120)] { change.choose(look, from: CGPoint(x: x, y: 40)) }
+    try await wait { cover() != nil && cover() !== wave }
+    #expect(isFrom(120, 160) && !window.effectiveAppearance.isDark)
+    try await wait { cover() == nil }
+
+    // The same look again, then the Mac on its own: from the middle, not from the last button.
+    change.choose(.light, from: CGPoint(x: 90, y: 40))
+    app.appearance = Look.dark.appearance
+    try await wait { cover() != nil }
+    #expect(isFrom(150, 100))
+    try await wait { cover() == nil }
+
+    // Nobody is looking.
+    window.isSeen = false
+    change.choose(.light, from: CGPoint(x: 90, y: 40))
+    #expect(window.appearance == nil && cover() == nil)
+    try await wait { !window.effectiveAppearance.isDark }
+    window.isSeen = true
+    app.appearance = Look.dark.appearance
+    try await wait { cover() != nil }
+    #expect(isFrom(150, 100), "the click is forgotten")
+    try await wait { cover() == nil }
+    #expect(window.contentView?.layer?.shouldRasterize == false)
+}

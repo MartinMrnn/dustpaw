@@ -31,6 +31,8 @@ struct SettingsCard: View {
     @AppStorage(Look.key) private var look = Look.system
     @AccessibilityFocusState private var isRead: Bool
     @State private var isHovered = false
+    /// The middle of each choice, from the top left of the window.
+    @State private var places: [Look: CGPoint] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -65,7 +67,7 @@ struct SettingsCard: View {
     }
 
     private func choice(_ one: Look) -> some View {
-        Button { look = one } label: {
+        Button { look = one; LookChange.current?.choose(one, from: places[one]) } label: {
             VStack(spacing: 3) {
                 LookPicture(look: one).padding(4)
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent, lineWidth: 2).opacity(look == one ? 1 : 0) }
@@ -74,6 +76,7 @@ struct SettingsCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(one.rawValue).accessibilityAddTraits(look == one ? .isSelected : [])
+        .onGeometryChange(for: CGPoint.self) { let frame = $0.frame(in: .global); return CGPoint(x: frame.midX, y: frame.midY) } action: { places[one] = $0 }
     }
 }
 
