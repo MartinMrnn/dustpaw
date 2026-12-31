@@ -56,9 +56,11 @@
 
 ![AI and dev: projects, command line tools, languages, conversations and skills, with what is no longer used in blue](docs/dev.png)
 
-**Copies of your projects.** AI tools work in copies, and leave them behind. See what can go, what exists only there, and how much space you get back.
+**Copies of your projects.** AI tools work in copies, and leave them behind. See what can go, what it changes for your project and its conversations, and how much space you get back.
 
 ![Claude Code made 14 copies of shop-app: 23.3 GB can go, 198 MB stays](docs/copies.png)
+
+**A tour of what can go.** The ⓘ shows, with a made-up project, what piles up around it, and what stays, comes back or is lost when each thing goes.
 
 **Skills and agents.** Read them in the app, laid out as a page.
 

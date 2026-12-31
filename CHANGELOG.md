@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.17.0 · 2026-12-31 · Know before you delete
+
+### ✨ Features
+- A short animated tour in **AI and dev**, behind the ⓘ: what piles up around a project, why it is there, and what stays, comes back or is lost when each thing goes (#193)
+- **Show Welcome**, in the Dustpaw menu, plays the welcome again. It does not ask about your folders, and brings you back to the page you were on (#192)
+
+### 🎨 Improvements
+- Light and dark change at the click, from the button you clicked. The cat no longer hops first (#190)
+- Before anything from **AI and dev** goes, Dustpaw says what changes for the project and its conversations, and what comes back. A copy with a conversation from the last 30 days is no longer suggested, and a program that runs from a folder now counts as using it (#191)
+
 ## 1.16.0 · 2026-12-30 · a way back from everywhere
 
 - **Overview: what the uptime counts**: the widget and the health score now say “since last restart”. Sleep and an empty battery do not count as a restart, and pointing at the figure says so (#185)
