@@ -36,7 +36,7 @@ The menu on the left opens every page, at its top. Below, what else leads there,
 - **Clean** and **Optimize**: also from ⌘1 and ⌘2, and Clean from the map of Files. Two lines of Clean lead to large files and duplicates in Files. Escape closes the open card first, then the report.
 - **History**: a line with a report opens it. The line “Last cleanup” or “Last tune-up”, on their pages, opens the last one. On an older report, its button, Escape and Back lead to the page where you clicked.
 - **Files**: the map leads to a place, then to blocks, then to a list. Some places lead to Clean, or to AI and dev. The search opens the list that holds what you chose.
-- **AI and dev**: from a block to a list, or to the question about it. “Keep it” goes back.
+- **AI and dev**: from a block to a list, or to the question about it. “Keep it” goes back. The ⓘ at the top opens a short tour of what piles up around a project, and of what changes when each thing goes. Once you have seen it to the end, it opens on its summary. All of it is made up: it reads, shows and removes nothing of yours. Close or Escape goes back, and the page behind it does not answer meanwhile.
 - **Calendar**: from the year to a month, a day, then a list. ⌘← and ⌘→ open the one before and the one after.
 - **Settings** and the **menu bar panel** close with Escape or a click outside. **Menu bar widgets** closes with Done or Escape, and the page behind it does not answer meanwhile.
 

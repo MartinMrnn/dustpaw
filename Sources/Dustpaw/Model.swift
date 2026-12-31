@@ -111,17 +111,26 @@ final class Model {
 
     /// The user's own board, or nil for the one everybody starts with.
     private var ownBoard: Board?
-    var isEditing = false { didSet { if isEditing { isMenuOpen = false; isArranging = false; Task { await sense()() } } } }
+    var isEditing = false { didSet { if isEditing { isMenuOpen = false; isArranging = false; tour = nil; Task { await sense()() } } } }
     /// A widget is held. Set to false, it goes back where it was.
     var isDragging = false
     /// The settings, over the page.
-    var isMenuOpen = false
+    var isMenuOpen = false { didSet { if isMenuOpen { tour = nil } } }
     /// The widgets of the menu bar, in place of the page.
     var isArranging = false { didSet { if isArranging { isMenuOpen = false; isEditing = false } } }
+    /// What can go from AI and dev, step by step, over the window. It opens from there, in the window.
+    var tour: CGPoint?
+    /// Its button stands out for the first five visits, until the tour was seen. After that, only its icon is left.
+    var isTourCalling: Bool { tourCalls < 6 }
+    private(set) var tourCalls = 6 { didSet { defaults.set(tourCalls, forKey: "tourCalls") } }
+    func callForTour() { tourCalls = min(defaults.integer(forKey: "tourCalls") + 1, 6) }
+    func endTourCall() { tourCalls = 6 }
+    /// Seen to the end: from then on, it opens on its summary.
+    var isTourSeen: Bool { get { defaults.bool(forKey: "tourSeen") } set { defaults.set(newValue, forKey: "tourSeen") } }
     /// Escape closes what is on top first.
     var hasTop: Bool { card != nil || isCovered }
-    /// Under one of the two, a run goes on: Escape does not stop it.
-    var isCovered: Bool { isMenuOpen || isArranging }
+    /// Under one of the three, a run goes on: Escape does not stop it.
+    var isCovered: Bool { isMenuOpen || isArranging || tour != nil }
 
     /// The run going on, or the one that failed.
     private(set) var run: Run?
@@ -255,6 +264,7 @@ final class Model {
     func go(_ page: Page, old report: Report? = nil, then: @escaping () -> Void = {}) {
         isMenuOpen = false
         isArranging = false
+        tour = nil
         // A page still on its way in goes first, or it would come after this one.
         let isTurning = heading != self.page
         // An older report is still the history.

@@ -95,7 +95,7 @@ extension Mood.Level {
 
 /// Blue is for actions: solid for the next step, white to step back. Red removes something.
 struct ActionButtonStyle: ButtonStyle {
-    enum Kind { case primary, plain, danger }
+    enum Kind { case primary, soft, plain, danger }
     var kind = Kind.plain
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -103,6 +103,7 @@ struct ActionButtonStyle: ButtonStyle {
     private var background: Color {
         switch kind {
         case .primary: isHovered ? Color(light: 0x0757B5, dark: 0x0A62CC) : Theme.solid
+        case .soft: Theme.selection
         case .plain: isHovered ? Theme.hover : Theme.raised
         case .danger: isHovered ? Theme.danger : Theme.raised
         }
@@ -114,9 +115,9 @@ struct ActionButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .foregroundStyle(kind == .primary ? .white : kind == .danger ? Mood.Level.critical.ink : Theme.text)
+            .foregroundStyle(kind == .primary ? .white : kind == .soft ? Theme.accent : kind == .danger ? Mood.Level.critical.ink : Theme.text)
             .background(background, in: .rect(cornerRadius: 8))
-            .overlay { if kind != .primary { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge) } }
+            .overlay { if kind != .primary { RoundedRectangle(cornerRadius: 8).strokeBorder(kind == .soft ? Theme.accent.opacity(isHovered ? 0.8 : 0.35) : Theme.edge) } }
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

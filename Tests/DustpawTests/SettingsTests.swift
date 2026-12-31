@@ -112,6 +112,38 @@ private struct FakeMole {
     #expect(!model.isArranging && !model.hasTop)
 }
 
+@MainActor @Test func theButtonOfTheTourStandsOutAtFirstOnly() throws {
+    let mole = try FakeMole(), ignored = try mole.model(patience: .seconds(1)), opened = try mole.model(patience: .seconds(1))
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    #expect((0..<7).map { _ in ignored.callForTour(); return ignored.isTourCalling } == [true, true, true, true, true, false, false])
+    opened.callForTour()
+    #expect(opened.isTourCalling)
+    opened.endTourCall()
+    #expect(!opened.isTourCalling)
+    opened.callForTour()
+    #expect(!opened.isTourCalling, "seen once, it is a button like the others")
+    #expect(!opened.isTourSeen, "closed before the end, it starts again")
+    opened.isTourSeen = true
+    #expect(opened.isTourSeen)
+}
+
+@MainActor @Test func theTourLeavesWhenSomethingElseOpens() async throws {
+    let mole = try FakeMole(), model = try mole.model(patience: .seconds(1)), button = CGPoint(x: 700, y: 60)
+    defer { try? FileManager.default.removeItem(at: mole.folder) }
+    model.tour = button
+    #expect(model.isCovered && model.hasTop, "Escape closes the tour, not what is under it")
+    model.isMenuOpen = true
+    #expect(model.tour == nil && model.isMenuOpen)
+    model.isMenuOpen = false
+    model.tour = button
+    model.isEditing = true
+    #expect(model.tour == nil)
+    model.isEditing = false
+    model.tour = button
+    model.go(model.page)
+    #expect(model.tour == nil && !model.isCovered)
+}
+
 /// The small pictures show both looks, whatever the one of the window.
 @MainActor @Test func aPictureHasItsOwnLook() {
     var light = EnvironmentValues(), dark = EnvironmentValues()
