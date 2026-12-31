@@ -20,7 +20,6 @@ struct DustpawApp: App {
     @State private var speed: SpeedTest
     @State private var own: OwnUpdate
     @State private var keeper = Keeper()
-    @AppStorage(Look.key) private var look = Look.system
 
     init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -64,7 +63,6 @@ struct DustpawApp: App {
                 .task { await keeper.refresh() }
                 // Not during the welcome.
                 .task(id: welcome.isOn) { if !welcome.isOn { await own.lookOnceADay() } }
-                .onChange(of: look) { NSApp.appearance = look.appearance }
                 .alert(keeper.failure ?? "", isPresented: Binding { keeper.failure != nil } set: { if !$0 { keeper.failure = nil } }) {}
         }
         .windowStyle(.hiddenTitleBar)

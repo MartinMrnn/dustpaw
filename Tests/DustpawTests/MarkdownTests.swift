@@ -56,6 +56,8 @@ private func words(_ part: Markdown.Part) -> String { String(part.text.character
     let long = String(repeating: "a long command, then its answer ", count: 20)
     let page = Markdown("| Need | Command |\n|---|---|\n| Look for a page by its title | short |\n| Send a picture | \(long) |\n\n[████](https://example.com)")
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 1400), styleMask: .borderless, backing: .buffered, defer: false)
+    // The dark pixels are the words: not on a dark Mac.
+    window.appearance = NSAppearance(named: .aqua)
     window.isReleasedWhenClosed = false
     let view = NSHostingView(rootView: ScrollView { PageText(page: page) }.frame(width: width, height: 1400).background(.white))
     window.contentView = view
