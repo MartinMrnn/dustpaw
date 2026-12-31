@@ -19,7 +19,10 @@ final class Welcome {
     /// macOS forgot what it was told: only the folders are left to show.
     let isUpdate: Bool
 
-    var isOn: Bool { !pages.isEmpty }
+    /// The pages stay once it is over: they are still seen on their way out.
+    private(set) var isOn: Bool
+    /// From the menu: without the folders, macOS is asked nothing and no answer changes.
+    var isReplay: Bool { !pages.contains(.folders) }
     var page: Page { pages.indices.contains(index) ? pages[index] : .folders }
     var isAsking: Bool { doors.contains(.asking) }
     var isAnswered: Bool { !doors.contains { $0 == .next || $0 == .asking } }
@@ -33,15 +36,24 @@ final class Welcome {
         doors = gates.map { _ in .next }
         let known = defaults.string(forKey: "knownAs")
         isUpdate = known != nil
-        pages = known == nil ? Page.allCases : known != name && files.isAllowed ? [.folders] : []
+        let pages: [Page] = known == nil ? Page.allCases : known != name && files.isAllowed ? [.folders] : []
+        self.pages = pages
+        isOn = !pages.isEmpty
         if pages.isEmpty { defaults.set(name, forKey: "knownAs") }
+    }
+
+    func replay() {
+        guard !isOn else { return }
+        (pages, index, isOn) = (Page.allCases.filter { $0 != .folders }, 0, true)
+        // Answered, they would hold the pages where they are.
+        doors = gates.map { _ in .next }
     }
 
     func go(_ to: Int) { if pages.indices.contains(to), !isAsking, !isAnswered { index = to } }
 
     /// One after the other: macOS asks, and waits for the answer.
     func ask() async {
-        guard !isAsking, !isAnswered else { return }
+        guard !isReplay, !isAsking, !isAnswered else { return }
         for (n, gate) in gates.enumerated() {
             doors[n] = .asking
             let isOpen = await Task.detached { [knock] in gate.paths.map(knock).allSatisfy { $0 } }.value
@@ -52,8 +64,8 @@ final class Welcome {
         files.read()
     }
     /// The app opens without them. They are asked about again once a page needs them.
-    func notNow() { files.leaveAlone(); end() }
-    func end() { defaults.set(name, forKey: "knownAs"); pages = [] }
+    func notNow() { if !isReplay { files.leaveAlone() }; end() }
+    func end() { if !isReplay { defaults.set(name, forKey: "knownAs") }; isOn = false }
 
     /// What macOS keeps the answers under. Without a developer's signature, it is another one for each build.
     nonisolated static var name: String {

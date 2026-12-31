@@ -50,6 +50,32 @@ private final class Knocks: @unchecked Sendable {
     let back = mac.launch("three").0; #expect(!back.isOn && mac.defaults.string(forKey: "knownAs") == "three")
 }
 
+/// From the menu: the same pages without the last one, and what was answered stays.
+@MainActor @Test func theReplayAsksNothingAndKeepsTheAnswers() async throws {
+    let mac = try Mac(), (welcome, files) = mac.launch("one", refused: "Documents")
+    welcome.go(2); welcome.replay()
+    #expect(welcome.page == .dev && !welcome.isReplay, "the first one goes on")
+    await welcome.ask(); welcome.end()
+    mac.defaults.set("another", forKey: "knownAs")
+    welcome.replay()
+    #expect(welcome.isOn && welcome.isReplay && welcome.page == .hello && welcome.pages == Array(Welcome.Page.allCases.dropLast()))
+    welcome.go(5); #expect(welcome.page == .menuBar, "the answers of the first time do not hold it")
+    welcome.go(6); #expect(welcome.page == .menuBar)
+    await welcome.ask(); welcome.notNow()
+    #expect(!welcome.isOn && files.isAllowed && mac.knocks.names.count == 3 && mac.defaults.string(forKey: "knownAs") == "another")
+    welcome.replay(); #expect(welcome.isOn && welcome.page == .hello, "from the start, each time")
+    welcome.end(); #expect(!welcome.isOn && mac.defaults.string(forKey: "knownAs") == "another")
+}
+
+/// Refused, the folders stay refused. Nothing to say at launch: it plays all the same.
+@MainActor @Test func theReplayDoesNotReadWhatWasRefused() throws {
+    let mac = try Mac(), (first, _) = mac.launch("one"); first.notNow()
+    let (welcome, files) = mac.launch("one")
+    #expect(!welcome.isOn && !files.isAllowed)
+    welcome.replay(); #expect(welcome.isOn && welcome.isReplay && welcome.pages.count == 6)
+    welcome.end(); #expect(!welcome.isOn && !files.isAllowed && mac.knocks.names.isEmpty)
+}
+
 @MainActor @Test func photosAndMusicAreAskedWithTheFoldersWhenThereAreSome() async throws {
     let mac = try Mac()
     // As in a French macOS.
