@@ -10,38 +10,50 @@ struct DossierView: View {
     @Environment(Model.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        // Long texts in a small window scroll, and the buttons stay in sight.
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 18) { text; buttons }
+            VStack(alignment: .leading, spacing: 12) { ScrollView { text }; buttons.padding(.bottom, 14) }
+        }
+        .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 24).padding(.top, 14)
+    }
+
+    private var text: some View {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 if let owner = dossier.owner, owner != .unknown { OwnerMark(owner: owner, size: 34) }
                 Text(dossier.question).font(.system(size: 19, weight: .semibold)).tracking(-0.3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             }
             Story(days: dossier.story)
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(dossier.proofs, id: \.self) { proof in
-                    HStack(spacing: 8) { IconView(.circleCheckSolid).foregroundStyle(Mood.Level.good.fill); Text(proof).font(Theme.body) }.accessibilityElement(children: .combine)
-                }
+                ForEach(dossier.proofs, id: \.self) { line(.circleCheckSolid, Mood.Level.good.fill, $0) }
+                ForEach(dossier.talks, id: \.self) { line(.warningSolid, Mood.Level.warning.fill, $0) }
             }
             HStack(alignment: .top, spacing: 10) {
                 card("Goes: \(brief(dossier.bytes))", dossier.goes, Theme.selection)
-                card(dossier.kept > 0 ? "Stays: \(brief(dossier.kept))" : "Stays: nothing", dossier.stays, Theme.backdrop)
+                card(dossier.kept > 0 ? "Stays: \(brief(dossier.kept))" : "Stays", dossier.stays, Theme.backdrop)
             }
             .fixedSize(horizontal: false, vertical: true)
             if let disk = ai.disk() { FreeSpace(disk: disk, more: dossier.bytes) }
-            HStack(spacing: 8) {
-                Button("Move \(brief(dossier.bytes)) to the Trash…") { trash.ask(dossier) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
-                Button("Keep \(dossier.ones.count == 1 ? "it" : "them")") { model.goBack(root) }.buttonStyle(ActionButtonStyle()).fixedSize()
-                Spacer(minLength: 0)
-                Button(dossier.ones.count == 1 ? "See the details" : "See each one", action: list).buttonStyle(ActionButtonStyle()).fixedSize()
-            }
         }
-        .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 24).padding(.top, 14)
+    }
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button("Move \(brief(dossier.bytes)) to the Trash…") { trash.ask(dossier) }.buttonStyle(ActionButtonStyle(kind: .primary)).fixedSize()
+            Button("Keep \(dossier.ones.count == 1 ? "it" : "them")") { model.goBack(root) }.buttonStyle(ActionButtonStyle()).fixedSize()
+            Spacer(minLength: 0)
+            Button(dossier.ones.count == 1 ? "See the details" : "See each one", action: list).buttonStyle(ActionButtonStyle()).fixedSize()
+        }
+    }
+    private func line(_ icon: Icon, _ color: Color, _ text: String) -> some View {
+        HStack(spacing: 8) { IconView(icon).foregroundStyle(color); Text(text).font(Theme.body).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
     }
 
-    private func card(_ title: String, _ text: String, _ fill: Color) -> some View {
+    private func card(_ title: String, _ lines: [String], _ fill: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(Theme.title).monospacedDigit()
-            Text(text).font(Theme.body).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(lines, id: \.self) { Text($0).font(Theme.body).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(fill, in: .rect(cornerRadius: 11)).accessibilityElement(children: .combine)

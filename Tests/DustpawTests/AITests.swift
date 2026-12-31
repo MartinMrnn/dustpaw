@@ -254,7 +254,7 @@ private func at(_ text: String) -> Date? { try? Date(text, strategy: .iso8601) }
     #expect(named["started-there"]?.maker == .antigravity && named["started-there"]?.hasGit == true && named["inside"]?.maker == .claude)
     #expect(named["cloned"]?.maker == nil && named["origin-fix"]?.maker == nil, "a copy of something made elsewhere")
     #expect(await repos.risks(of: photos) == [.history])
-    #expect(await repos.risks(of: budget) == [.history, .inUse])
+    #expect(await repos.risks(of: budget) == [.history])
 }
 
 @Test func whatSaysThatAnAIToolWasThere() async throws {

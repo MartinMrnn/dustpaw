@@ -8,6 +8,8 @@ struct Report: Codable, Identifiable {
         var name: String; var bytes: Double; var parts: [String]
         /// Dustpaw may move it to the Trash. Never for what Mole deletes.
         var canGo: Bool?
+        /// How many conversations took place in it, by the name of their tool.
+        var talks: [String: Int]?
         var id: String { name }
     }
     /// One card. `files` is nil in a report of 1.4.2 or before, and empty when Mole gave no list.
@@ -67,6 +69,12 @@ struct Report: Codable, Identifiable {
     var own: [Row] { (block(.leftovers)?.rows ?? []) + (block(.yours)?.rows ?? []) }
     /// What goes to the Trash.
     func binned(_ picks: Set<Pick>) -> [Row] { own.filter(\.canGo).compactMap { row in row.only { picks.contains(Pick(card: row.name, file: $0.name)) } } }
+    /// What becomes of the conversations that took place in there.
+    func talks(_ picks: Set<Pick>) -> [String] {
+        let files = binned(picks).flatMap { $0.files ?? [] }
+        let all = files.compactMap(\.talks).reduce(into: [Tool: Int]()) { all, own in for (name, n) in own { if let tool = Tool(rawValue: name) { all[tool, default: 0] += n } } }
+        return Removal.talks(all, .copy, isOne: files.count == 1)
+    }
 
     /// Everything ticked: what Mole deletes, by its own total when all of it goes, and what goes to the Trash.
     func amount(of picks: Set<Pick>) -> String {
@@ -389,7 +397,7 @@ extension Report {
         "Docker Desktop data": ("Docker data", "Images, containers and volumes. May hold your databases."),
         "Docker storage": ("Docker data", "Images, containers and volumes. Quit Docker and scan again to include them."),
         "OrbStack data": ("OrbStack data", "Images, containers and volumes. May hold your databases."),
-        "Build artifacts": ("Build files", "Packages and compiled code. The next build brings them back."),
+        "Build artifacts": ("Build files", "Your tools download or make them again."),
         "Codex runtimes": ("Codex runtimes", "Codex may still use them."),
         "iOS backups": ("iPhone backups", "Maybe the only copy of your phone."),
         "Mail data": ("Mail", "Your messages. Sort them out in Mail."),

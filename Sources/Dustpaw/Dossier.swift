@@ -10,8 +10,9 @@ struct Dossier: Equatable {
     let owner: Owner?
     /// Four dates at most, the last one is today.
     let story: [Day]
-    let proofs: [String]
-    let goes: String, stays: String
+    let proofs: [String], goes: [String], stays: [String]
+    /// What becomes of the conversations that took place in there.
+    let talks: [String]
     /// Only the ones that can go, biggest first.
     let ones: [Leftover]
     var bytes: Int { ones.reduce(0) { $0 + $1.goes } }
@@ -26,38 +27,32 @@ struct Dossier: Equatable {
         owner = owners.count == 1 ? first.owner : nil
         var who = "AI tools"
         if case .tool(let tool) = owner { who = tool.rawValue }
-        let it = isOne ? "it" : "them", main = sites.count == 1 && first.site != nil ? "on \(first.site!), in the main branch" : "in the main branch"
+        let it = isOne ? "it" : "them", projects = Set(ones.map(\.root)).count
         switch first.kind {
         case .copy:
             name = "\(count(n, "copy")) of \(first.name)"
             question = "\(who) made \(all.count == 1 ? "a copy" : count(all.count, "copy")) of \(first.name). Remove \(n == all.count ? it : isOne ? "the one nobody uses" : "the \(n) nobody uses")?"
-            proofs = ["Every change is \(main).", "No app and no conversation is working in \(it)."]
         case .project:
             name = first.name
             question = "\(first.name) is finished. Remove it from this Mac?"
-            proofs = ["Every branch is \(main).", "Nothing changed in it for 6 months.", "No app and no conversation is working in it."]
         case .build:
-            let projects = Set(ones.map(\.root)).count
             name = "Build files of \(projects == 1 ? first.name : count(projects, "project"))"
             question = "\(name). Remove \(it)?"
-            proofs = ["Your tools make them again the next time they build.", "No app is working in \(projects == 1 ? "this project" : "these projects")."]
         case .temporary:
             name = count(n, "temporary folder")
             question = "\(who) left \(isOne ? "a temporary folder" : name). Remove \(it)?"
-            proofs = [isOne ? "Its conversation is over." : "Their conversations are over.", "No app is working in \(it)."] + (ones.allSatisfy(\.repos.isEmpty) ? [] : ["The projects in \(it) are all in their main branch."])
         }
-        goes = switch first.kind {
-        case .copy, .project: "Build files, and code that is \(sites.count == 1 && first.site != nil ? "on \(first.site!)" : "in the main branch")."
-        case .build: Self.names(ones.map { ($0.path as NSString).lastPathComponent }) + "."
-        case .temporary: "What the conversation\(isOne ? "" : "s") wrote while working."
-        }
+        let removal = Removal(first.kind, isOne: first.kind == .build ? projects == 1 : isOne, project: first.name, site: sites.count == 1 ? first.site : nil, hasRepos: !ones.allSatisfy(\.repos.isEmpty),
+                              talks: ones.reduce(into: [:]) { $0.merge($1.talks, uniquingKeysWith: +) })
+        (proofs, talks) = (removal.why, removal.talks)
+        goes = (first.kind == .build ? [Self.names(ones.map { ($0.path as NSString).lastPathComponent }) + "."] : []) + removal.goes
         let left = ones.flatMap(\.stays).map { ($0 as NSString).lastPathComponent }
-        stays = left.isEmpty ? "Nothing in \(it) exists only here." : "\(Self.names(left)) exist\(Set(left).count == 1 ? "s" : "") only here."
+        stays = removal.stays + (left.isEmpty ? [] : ["\(Self.names(left)), which exist\(Set(left).count == 1 ? "s" : "") only here."])
         story = (first.kind == .project ? [Day(when: Self.day(first.added, now), what: "It came to this Mac"), Day(when: Self.day(first.changed, now), what: "Last change")] : Self.days(ones, now)) + [Day(when: "Today", what: "Nothing uses \(it)")]
     }
 
     /// The most frequent first: "node_modules, .venv and 3 others".
-    private static func names(_ all: [String]) -> String {
+    static func names(_ all: [String]) -> String {
         let names = Dictionary(grouping: all) { $0 }.sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.map(\.key)
         return names.count > 3 ? names.prefix(2).joined(separator: ", ") + " and \(names.count - 2) others" : names.formatted(.list(type: .and).locale(english))
     }
@@ -95,7 +90,17 @@ extension Trash {
     /// Asks, looks at each one again, then moves what can still go.
     func ask(_ dossier: Dossier) {
         let plan = dossier.kept > 0 ? "\(brief(dossier.bytes)) goes, \(brief(dossier.kept)) stays where it is." : "\(brief(dossier.bytes)) goes."
-        question = Question(name: dossier.name, risks: [plan, "You can put it all back until you empty the Trash."]) { [weak self] in Task { await self?.remove(dossier) } }
+        question = Question(name: dossier.name, risks: [plan] + dossier.talks) { [weak self] in Task { await self?.remove(dossier) } }
+    }
+    /// The same for one project of a list, or one copy. What nothing suggests to remove leaves whole, after a question that says what is lost.
+    func ask(_ repo: Repo) async {
+        if let one = ai.leftovers?.first(where: { $0.id == repo.id }), let dossier = Dossier([one]) { return ask(dossier) }
+        let repos = Repos(home: ai.home), only = await repos.onlyHere(repo.folder)?.map { ($0 as NSString).lastPathComponent } ?? [], talks = Talks(ai.conversations ?? []).inside(repo.folder.path)
+        let removal = Removal(repo.original == nil ? .project : .copy, isOne: true, project: repo.original, talks: Talks.count(talks))
+        var lines = await repos.risks(of: repo).map(\.words)
+        if !only.isEmpty { lines.append("\(Dossier.names(only)) exist\(Set(only).count == 1 ? "s" : "") only in this folder.") }
+        lines.append(repo.original == nil ? removal.goes[0] : removal.stays[0])
+        move(repo.name, [repo.folder], risks: lines + removal.talks)
     }
     func remove(_ dossier: Dossier) async {
         let still = await ai.again(dossier.ones).filter { $0.state == .unused }, items = still.flatMap(\.items), others = dossier.ones.count - still.count

@@ -27,6 +27,8 @@ struct Leftover: Identifiable, Equatable, Sendable {
     var kept = 0
     /// Where all its work is: "GitHub".
     var site: String?
+    /// The conversations that took place in it.
+    var talks: [Tool: Int] = [:]
 
     var id: String { path }
     var goes: Int { max(0, bytes - kept) }
@@ -65,6 +67,7 @@ struct Leftovers: Sendable {
     var rooms: [String: Set<String>] = [:]
     /// The ones that go on. Nil when Claude Code does not say.
     var running: Set<String>? = []
+    var talks = Talks([])
     var now = Date.now
 
     func all(_ repos: [Repo], _ pieces: [Piece], _ traces: Traces) async -> [Leftover] {
@@ -109,6 +112,8 @@ struct Leftovers: Sendable {
     /// Asked again right before it goes.
     func judged(_ one: Leftover) async -> Leftover {
         var one = one
+        // In build files, a conversation only passed by: its folder is the project.
+        if one.kind != .build { one.talks = Talks.count(talks.inside(one.path)) }
         (one.state, one.stays, one.site) = await verdict(one)
         one.kept = one.stays.reduce(0) { $0 + HomeScan.weight(of: URL(fileURLWithPath: "\(one.path)/\($1)")) }
         one.isOver = one.kind == .temporary && used?.holds(one.root) == false && isOver(one.path) == true
@@ -160,7 +165,9 @@ struct Leftovers: Sendable {
         case .copy, .project:
             // A copy that was just made has nothing in it yet.
             let limit = Calendar.current.date(byAdding: one.kind == .copy ? .day : .month, value: one.kind == .copy ? -1 : -6, to: now)!
-            return one.changed > limit ? (.inUse, [], nil) : await settled(URL(fileURLWithPath: one.path))
+            // Someone may go back to a recent conversation, and it needs this folder. One without a date may be recent.
+            let isRecent = talks.inside(one.path).contains { ($0.used ?? now) > now - 30 * 86_400 }
+            return one.changed > limit || isRecent ? (.inUse, [], nil) : await settled(URL(fileURLWithPath: one.path))
         }
     }
     /// All its work is somewhere else.

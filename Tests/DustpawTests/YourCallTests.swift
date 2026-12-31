@@ -167,15 +167,32 @@ private let docker = "Library/Containers/com.docker.docker/Data"
     try desk.project("web", copies: ["fix-login", "new-search"])
     let row = try #require(await call.cards(steps("  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n")).first)
     let login = Report.Pick(card: row.name, file: "web / fix-login"), search = Report.Pick(card: row.name, file: "web / new-search")
-    #expect(await call.question(row, [login]).text == "All its changes are committed.")
+    #expect(await call.question(row, [login]).text == "All its changes are saved in the project.")
     try desk.change("dev/web/.claude/worktrees/fix-login")
     let one = await call.question(row, [login])
-    #expect(one.name == "web / fix-login" && one.text == "Some changes are not committed." && one.told == [login: [.changes]])
-    #expect(await call.question(row, [login, search]).text == "web / fix-login: Some changes are not committed.")
+    #expect(one.name == "web / fix-login" && one.text == "Some changes are not committed: they exist only in this folder." && one.told == [login: [.changes]])
+    #expect(await call.question(row, [login, search]).text == "web / fix-login: Some changes are not committed: they exist only in this folder.")
     // Committed, but on no branch: Git forgets it once the copy is gone.
     try desk.git("switch", "-q", "--detach", in: "dev/web/.claude/worktrees/new-search")
     try desk.git("commit", "-q", "--allow-empty", "-m", "More", in: "dev/web/.claude/worktrees/new-search")
-    #expect(await call.question(row, [search]).text == "Some commits are on no branch.")
+    #expect(await call.question(row, [search]).text == "Some commits are on no branch: they are lost without this copy.")
+}
+
+/// The question of a working copy, then the last word before a clean.
+@Test func whatBecomesOfItsConversationsIsSaid() async throws {
+    let desk = try Desk(), call = desk.yourCall(), copy = "\(desk.home)/dev/web/.claude/worktrees/fix-login"
+    try desk.project("web", copies: ["fix-login", "search"]); try desk.folder(".claude/projects/-web")
+    for (id, folder) in [("1", copy), ("2", copy + "/src"), ("3", "\(desk.home)/dev/web")] { try Data("{\"type\":\"user\",\"cwd\":\"\(folder)\",\"timestamp\":\"2026-01-02T10:00:00Z\"}\n".utf8).write(to: URL(fileURLWithPath: "\(desk.home)/.claude/projects/-web/\(id).jsonl")) }
+    let row = try #require(await call.cards(steps("  ⊙ AI agent worktrees · 2GB · web · \(desk.home)/dev/web/.claude/worktrees\n")).first)
+    let said = "2 Claude Code conversations took place in it. Without this folder, you may not be able to continue them."
+    let login = await call.question(row, [.init(card: row.name, file: "web / fix-login")]), search = await call.question(row, [.init(card: row.name, file: "web / search")])
+    #expect(login.text == "All its changes are saved in the project.\n" + said)
+    #expect(search.text == "All its changes are saved in the project.", "none took place there")
+    var one = desk.copy("fix-login"); one.talks = [.claude: 2]
+    let report = Report(Run(action: .clean, isPreview: true), leftovers: await call.sort([one, desk.copy("search")], []).leftovers), picks = Set(report.own.flatMap(\.picks))
+    #expect(report.talks(picks.filter { $0.file == "web / fix-login" }) == [said] && report.talks(picks.filter { $0.file == "web / search" }).isEmpty)
+    let again = try JSONDecoder().decode(Report.self, from: JSONEncoder().encode(report))
+    #expect(again.talks(picks) == Removal.talks([.claude: 2], .copy, isOne: false), "still there after a restart")
 }
 
 @MainActor @Test func tickingAsksFirst() async throws {

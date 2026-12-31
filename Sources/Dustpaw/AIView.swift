@@ -15,7 +15,7 @@ struct ConversationsList: View {
     private func remove(_ entry: Entry) {
         guard let conversation = ai.conversations?.first(where: { $0.id == entry.id }) else { return }
         if Conversations(home: ai.home).isOpen(conversation) { trash.refuse("“\(entry.name)” is open in \(conversation.tool.rawValue). Close it there first.") }
-        else { trash.move(entry.name, conversation.items) }
+        else { trash.move(entry.name, conversation.items, risks: Removal.conversation(conversation.tool)) }
     }
 
     private var listing: Listing {
@@ -76,7 +76,7 @@ struct ReposList: View {
 
     private func remove(_ entry: Entry) {
         guard let repo = ai.repos?.first(where: { $0.id == entry.id }) else { return }
-        Task { trash.move(repo.name, [repo.folder], risks: await Repos(home: ai.home).risks(of: repo).map(\.words)) }
+        Task { await trash.ask(repo) }
     }
 
     private var listing: Listing {
@@ -110,7 +110,9 @@ struct LeftoversList: View {
 
     private func remove(_ entry: Entry) {
         guard let one = ai.leftovers?.first(where: { $0.id == entry.id }) else { return }
-        if let dossier = Dossier([one]) { trash.ask(dossier) } else { trash.move(entry.name, [URL(fileURLWithPath: one.path)], risks: ["Dustpaw can’t tell whether something in it exists only here."]) }
+        if let dossier = Dossier([one]) { return trash.ask(dossier) }
+        let removal = Removal(one.kind, isOne: true, talks: one.talks)
+        trash.move(entry.name, [URL(fileURLWithPath: one.path)], risks: ["Dustpaw can’t tell whether something in it exists only here."] + removal.goes + removal.talks)
     }
 
     private var listing: Listing {
@@ -145,7 +147,10 @@ private struct RepoDetails: View {
             .task(id: repo.id) { let repo = repo, reader = Repos(home: ai.home); libraries = await Task.detached { reader.libraries(of: repo) }.value }
         VStack(alignment: .leading, spacing: 7) {
             SmallTitle("Conversations")
-            if repo.talks.isEmpty { Text("None").font(Theme.caption) } else { Facts(Tool.allCases.compactMap { tool in repo.talks[tool].map { (tool.rawValue, "\($0)") } }) }
+            if repo.talks.isEmpty { Text("None").font(Theme.caption) } else {
+                // The last one can be the only reason why a copy is still in use.
+                Facts(repo.talked(last: Talks(ai.conversations ?? []).inside(repo.folder.path).compactMap(\.used).max()))
+            }
         }
         FileButtons(url: repo.folder, openTitle: opener?.title, open: { _ in opener?.run() }, missing: { ai.forgetMissing() }, remove: remove)
     }
@@ -190,10 +195,10 @@ extension Conversation {
 extension Repos.Risk {
     var words: String {
         switch self {
-        case .unknown: "Dustpaw can’t tell whether everything is committed and pushed."
-        case .changes: "Some changes are not committed."
-        case .commits: "Some commits are not pushed."
-        case .loose: "Some commits are on no branch."
+        case .unknown: "Dustpaw can’t tell whether all its work is saved somewhere else."
+        case .changes: "Some changes are not committed: they exist only in this folder."
+        case .commits: "Some commits are not pushed: that work exists only in this folder."
+        case .loose: "Some commits are on no branch: they are lost without this copy."
         case .copies(let names): names.count == 1 ? "Its other working copy, \(names[0]), stops working without it." : "Its \(names.count) other working copies stop working without it."
         case .history: "It has no Git history: this may be the only copy."
         case .inUse: "Its conversation in Claude still works in this folder."
@@ -211,6 +216,11 @@ extension Repo {
         return (maker != nil ? ["Made by AI", state] : [state, place(of: folder.path, in: home.resolvingSymlinksInPath())]).joined(separator: " · ")
     }
 
+    func talked(last: Date?) -> [(name: String, value: String)] {
+        var facts: [(name: String, value: String)] = Tool.allCases.compactMap { tool in talks[tool].map { (tool.rawValue, "\($0)") } }
+        if let last { facts.append(("Last one", date(last))) }
+        return facts
+    }
     /// `pending` is nil while Git is asked, and without Git.
     func facts(size: Int?, libraries: Repos.Libraries? = nil, pending: Repos.Pending?, home: URL) -> [(name: String, value: String)] {
         var facts = maker.map { [("Made by", $0.rawValue)] } ?? []

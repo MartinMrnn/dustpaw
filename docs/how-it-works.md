@@ -126,13 +126,13 @@ macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
 
 ## What AI and dev reads, and when something turns blue
 
-- A copy made by an AI tool is blue when everything in it is committed, all of it is in the main branch, and no program works in it. A merge that made one commit out of many counts too: Dustpaw compares the files.
+- A copy made by an AI tool is blue when everything in it is committed, all of it is in the main branch, no program works in it, and no conversation took place in it for 30 days: you may go back to that one. A merge that made one commit out of many counts too: Dustpaw compares the files.
 - A project is finished when the same is true of all its branches, nothing is stashed, it has no other working copy, it is online, and nothing changed for 6 months.
 - Build files are recognized by a `CACHEDIR.TAG`, or by the file next to them that makes them again, such as `package.json` or `Cargo.toml`. They are blue when no program works in the project.
 - A temporary folder of Claude Code is blue when its conversation is over, no program works in it, and each project inside passes the test of a copy. Some of these folders only have a number: Claude Code writes in each conversation which one is its own, and Dustpaw reads that line.
 - A tool is blue when it has not run for 90 days, or never in 30 days, and nothing needs it. A skill, when Claude Code has not used it for 90 days, or when its folder is gone. A connector, when its program is gone.
 - A conversation is never blue: it is personal. What Dustpaw could not check is striped, never blue. See `Leftovers.swift`.
-- Whether a program works in a folder comes from macOS: the folder each of your programs is in, and the files it has open. See `InUse.swift`.
+- Whether a program works in a folder comes from macOS: the folder each of your programs is in, the files it has open, its own file and the libraries it has loaded. A script that was started from another folder, such as `node ~/shop/server.js`, is not seen. See `InUse.swift`.
 - Files that Git leaves out and that no tool makes again are listed by name, never opened, and never moved.
 - Who put something there comes from its folder, then the signature of its commits, then the commands that Claude Code ran, such as `brew install` or `git worktree add`. From your conversations, Dustpaw keeps only the names of these tools and folders, and the dates. Without a proof, the page says “No trace of an AI”. See `Owner.swift`.
 - Four tools: Claude Code (and the Claude app), Codex, Grok Build and Antigravity. The conversations and settings of others, such as GitHub Copilot, are not read.
@@ -155,8 +155,10 @@ macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
 
 ## What can go to the Trash
 
-- Dustpaw always asks before it moves copies, finished projects, build files or temporary folders, and checks each one again right after your answer. See `Dossier.swift`.
-- It also asks first for a file in a hidden folder, and for a repo that holds something not committed or not pushed, on any branch or in a stash. A project without Git history may be the only copy, so it asks too.
+- Dustpaw always asks before it moves a project, a copy, build files, a temporary folder or a conversation, and says what goes, what stays and how to have it again. What was blue is checked again right after your answer. See `Dossier.swift`; the sentences are in `Removal.swift`.
+- For a project or a copy that is not blue, the question names what would be lost: what is not committed or not pushed, on any branch or in a stash, and the files that Git leaves out. A project without Git history may be the only copy.
+- A conversation needs its folder. The question says how many took place in there, by the folder each tool wrote down last. Their text stays, but the Claude app refuses to go on once a project is gone. It can make a copy again, as long as its branch is still there, and nothing says what Codex, Grok Build and Antigravity do: for these, Dustpaw says that you may not be able to continue.
+- It also asks first for a file in a hidden folder.
 - An app leaves alone: its settings stay. The ones that need your password, such as those from the App Store, are deleted in the Finder.
 - Skills, agents and instruction files. When a skill is a link, only the link goes, and its folder stays. A plugin of Claude Code is deleted by Claude Code, after a question. Connectors and the other plugins belong to their tool, so you delete them there.
 - Among command line tools: a program without an installer, after a question, a link whose program is gone, or a Go program. The others don’t go to the Trash: what installed them deletes them, or the page gives the command to copy.
@@ -166,7 +168,7 @@ macOS does not tell 4G from 5G. Dustpaw does not read the name of your Wi-Fi.
 From “AI and dev leftovers” in Clean, after Mole is done:
 
 - What AI and dev shows in blue: copies made by AI tools, temporary folders left alone for a day, and build files of projects left alone for 7 days. Also the build files `mo purge` would offer, when nobody works in their project.
-- Nothing is ticked for you, and there is no question: open a card to read why it can go, what changes, and to see each thing in the Finder. What is not proven stays in “Your call”. Finished projects and conversations stay in AI and dev.
+- Nothing is ticked for you: open a card to read why it can go, what changes, and to see each thing in the Finder. The last question before the clean says how many conversations took place in what goes to the Trash. What is not proven stays in “Your call”. Finished projects and conversations stay in AI and dev.
 - Dustpaw reads them while Mole scans. Your projects are only read once you have let Dustpaw read your files: before that, macOS would ask in the middle of a scan.
 - Each one is checked again just before the move, and files that exist only there stay where they are. See `YourCall.swift` and `Leftovers.swift`.
 

@@ -84,9 +84,10 @@ import Testing
     home.ai.open()
     for _ in 0..<100 where home.ai.repos == nil { try await Task.sleep(for: .milliseconds(50)) }
     let project = try #require(home.ai.repos?.first)
-    home.trash.move(project.name, [project.folder], risks: await Repos(home: home.url).risks(of: project).map(\.words))
+    await home.trash.ask(project)
     let question = try #require(home.trash.question)
-    #expect(question.risks == ["It has no Git history: this may be the only copy."] && folder.isThere)
+    #expect(question.risks == ["It has no Git history: this may be the only copy.", "The whole project goes, build files included."] && folder.isThere)
+    #expect(question.text.hasSuffix("\nYou can put it all back until you empty the Trash."), "said once, for every question")
     question.go()
     #expect(!folder.isThere && home.ai.repos?.isEmpty == true)
     let undo = try #require(home.trash.note?.undo)

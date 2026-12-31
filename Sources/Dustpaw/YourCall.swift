@@ -17,7 +17,7 @@ struct YourCall: Sendable {
     static let rooms = "Temporary folders", copies = "Finished copies", drafts = "Unsaved drafts"
     /// What needs no question: its card says why it can go.
     private static let proven: [String: (kind: Leftover.Kind, text: String)] = [
-        rooms: (.temporary, "Drafts of conversations that are over."), copies: (.copy, "All their work is in the main branch."), builds: (.build, "Packages and compiled code. The next build brings them back."),
+        rooms: (.temporary, "Drafts of conversations that are over."), copies: (.copy, "All their work is already in your projects."), builds: (.build, "Your tools download or make them again."),
     ]
     private static let xcode = Closing.App(name: "Xcode", key: "com.apple.dt.Xcode")
     /// They write in these folders all the time.
@@ -130,12 +130,12 @@ struct YourCall: Sendable {
     private func file(_ one: Leftover) -> Report.File {
         let own = one.path.split(separator: "/").map(String.init)
         let name = switch one.kind { case .copy: "\(one.name) / \(own.last ?? "")"; case .build: own.suffix(2).joined(separator: " / "); case .temporary, .project: one.name }
-        return .init(name: name, bytes: Double(one.goes), parts: [one.path], canGo: true)
+        return .init(name: name, bytes: Double(one.goes), parts: [one.path], canGo: true, talks: one.talks.isEmpty ? nil : Dictionary(uniqueKeysWithValues: one.talks.map { ($0.rawValue, $1) }))
     }
     /// Asks macOS and Claude Code at once: a program may have started since.
     private func judge() -> Leftovers {
         let talks = Conversations(home: URL(fileURLWithPath: home))
-        return Leftovers(home: URL(fileURLWithPath: home), used: used(), rooms: talks.rooms(), running: talks.running(), now: now())
+        return Leftovers(home: URL(fileURLWithPath: home), used: used(), rooms: talks.rooms(), running: talks.running(), talks: Talks(talks.all().found), now: now())
     }
 
     /// The working copies of a container. The Codex app keeps them one level lower.
@@ -167,8 +167,12 @@ struct YourCall: Sendable {
         var told: [Report.Pick: [Repos.Risk]] = [:]
         let hasRisks = [Self.worktrees, Self.drafts].contains(row.name), judge = row.name == Self.drafts ? judge() : nil
         if hasRisks { for file in files { told[Report.Pick(card: row.name, file: file.name)] = await risks(file, judge) } }
-        let text = hasRisks ? Self.words(files.map { ($0.name, told[Report.Pick(card: row.name, file: $0.name)] ?? []) }) : row.text
-        return Question(card: row.name, files: files, text: text, told: told, name: files.count == 1 ? files[0].name : row.name)
+        var lines = hasRisks ? [Self.words(files.map { ($0.name, told[Report.Pick(card: row.name, file: $0.name)] ?? []) })] : [row.text]
+        if row.name == Self.worktrees {
+            let talks = Talks(Conversations(home: URL(fileURLWithPath: home)).all().found)
+            lines += Removal.talks(Talks.count(files.flatMap { talks.inside($0.parts[0]) }), .copy, isOne: files.count == 1)
+        }
+        return Question(card: row.name, files: files, text: lines.joined(separator: "\n"), told: told, name: files.count == 1 ? files[0].name : row.name)
     }
     /// `judge` for a temporary folder, nil for a working copy.
     private func risks(_ file: Report.File, _ judge: Leftovers?) async -> [Repos.Risk] {
@@ -179,7 +183,7 @@ struct YourCall: Sendable {
     /// Alone, a copy needs no name. Together, only those with something to lose are named.
     private static func words(_ copies: [(name: String, risks: [Repos.Risk])]) -> String {
         let risky = copies.filter { !$0.risks.isEmpty }
-        if risky.isEmpty { return "All \(copies.count == 1 ? "its" : "their") changes are committed." }
+        if risky.isEmpty { return copies.count == 1 ? "All its changes are saved in the project." : "All their changes are saved in their projects." }
         if copies.count == 1 { return risky[0].risks.map(\.words).joined(separator: "\n") }
         return risky.prefix(4).map { "\($0.name): \($0.risks.map(\.words).joined(separator: " "))" }.joined(separator: "\n") + (risky.count > 4 ? "\nAnd \(risky.count - 4) more with changes." : "")
     }
